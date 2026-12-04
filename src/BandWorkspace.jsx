@@ -284,7 +284,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
             try {
                 const { data, error } = await supabaseClient
                     .from('server_members')
-                    .select('id, name, password_salt, password_hash')
+                    .select('id, name, salt, password_hash')
                     .eq('server_id', String(serverId))
                     .eq('name', name)
                     .maybeSingle();
@@ -294,7 +294,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                         dbAvailable = false;
                     }
                 } else if (data) {
-                    remoteFound = { salt: data.password_salt, hash: data.password_hash };
+                    remoteFound = { salt: data.salt, hash: data.password_hash };
                 }
             } catch {
                 dbAvailable = false;
@@ -339,7 +339,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                     id: `${serverId}::${name}`,
                     server_id: String(serverId),
                     name,
-                    password_salt: salt,
+                    salt,
                     password_hash: hash
                 }])).catch(() => {});
             }
@@ -356,7 +356,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                     id: `${serverId}::${name}`,
                     server_id: String(serverId),
                     name,
-                    password_salt: salt,
+                    salt,
                     password_hash: hash
                 }]);
                 if (error && isDbSetupError(error)) {
