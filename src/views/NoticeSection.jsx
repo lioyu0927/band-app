@@ -14,15 +14,21 @@ export const NoticeSection = React.memo(({ notices, currentUser, onAddNotice, on
     };
 
     return (
-        <section className="animate-fade-in pb-20">
-            <div className="flex flex-wrap gap-4 justify-between items-end mb-8">
-                <SectionHeader title="공지사항 · 게시판" icon="megaphone" subtitle="합주실 공지사항 및 커뮤니티 게시판입니다. 작성자 본인만 글을 수정·삭제할 수 있습니다." />
-                <button onClick={onAddNotice} className={`${STYLES.buttonSecondary} px-8 py-3 mb-2`}>+ 글쓰기</button>
-            </div>
+        <section className="animate-fade-in pb-10">
+            <SectionHeader
+                title="공지사항 · 게시판"
+                icon="megaphone"
+                action={
+                    <button onClick={onAddNotice} className={`${STYLES.buttonAccent} px-5 py-2.5 flex items-center space-x-1.5`}>
+                        <Icon name="plus-circle" className="w-4 h-4" />
+                        <span>새 글쓰기</span>
+                    </button>
+                }
+            />
             {notices.length === 0 ? (
-                <div className={`${STYLES.card} p-14 text-center`}>
+                <div className={`${STYLES.card} p-12 text-center`}>
                     <p className="text-[#A1A1A6] font-normal mb-5">아직 등록된 소식이 없습니다. 첫 공지나 게시글을 남겨보세요!</p>
-                    <button onClick={onAddNotice} className={`${STYLES.buttonPrimary} px-6 py-3`}>첫 소식 작성하기</button>
+                    <button onClick={onAddNotice} className={`${STYLES.buttonAccent} px-6 py-3`}>첫 소식 작성하기</button>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">

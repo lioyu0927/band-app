@@ -3,12 +3,12 @@ import { Icon } from './Icon.jsx';
 import { STYLES } from '../utils/helpers.js';
 
 export const NAV_ITEMS = [
-    { id: 'home', label: '시작 홈', icon: 'home', desc: '전체 메뉴 한눈에 보기' },
-    { id: 'timeline', label: '합주실 예약 캘린더', icon: 'calendar-days', desc: '실시간 예약표 확인·등록' },
-    { id: 'coordinate', label: '팀원 합주 날짜 조율', icon: 'layout-grid', desc: '팀원 가능 날짜 히트맵' },
-    { id: 'songs', label: '합주곡 추천 · 투표', icon: 'music', desc: '하고 싶은 곡 검색·재생·좋아요 투표' },
-    { id: 'notices', label: '공지사항 · 게시판', icon: 'megaphone', desc: '합주실 공지 및 댓글' },
-    { id: 'chat_list', label: '팀 실시간 채팅', icon: 'message-circle', desc: '커뮤니티 채널 채팅' }
+    { id: 'home', label: '시작 홈', shortLabel: '홈', icon: 'home', desc: '전체 메뉴 한눈에 보기' },
+    { id: 'timeline', label: '합주실 예약 캘린더', shortLabel: '예약', icon: 'calendar-days', desc: '실시간 예약표 확인·등록' },
+    { id: 'coordinate', label: '팀원 합주 날짜 조율', shortLabel: '조율', icon: 'layout-grid', desc: '팀원 가능 날짜 히트맵' },
+    { id: 'songs', label: '합주곡 추천 · 투표', shortLabel: '곡', icon: 'music', desc: '하고 싶은 곡 검색·재생·좋아요 투표' },
+    { id: 'notices', label: '공지사항 · 게시판', shortLabel: '공지', icon: 'megaphone', desc: '합주실 공지 및 댓글' },
+    { id: 'chat_list', label: '팀 실시간 채팅', shortLabel: '채팅', icon: 'message-circle', desc: '커뮤니티 채널 채팅' }
 ];
 
 export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, currentView, onNavigate, onOpenHelp, isMobileOpen, onCloseMobile, currentUser, onLogout }) => {
@@ -52,8 +52,8 @@ export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, cu
                             onKeyDown={e => e.key === 'Enter' && handleSelect('home')}
                             className="flex items-center space-x-3 cursor-pointer group min-w-0"
                         >
-                            <div className="w-9 h-9 bg-[#F5F5F7] rounded-xl flex items-center justify-center shadow-md shadow-black/30 transition-transform group-hover:scale-105 shrink-0">
-                                <Icon name="mic-2" className="text-black w-5 h-5" />
+                            <div className="w-9 h-9 bg-[#6EE7B7] rounded-xl flex items-center justify-center shadow-md shadow-[#6EE7B7]/20 transition-transform group-hover:scale-105 shrink-0">
+                                <Icon name="mic-2" className="text-[#042117] w-5 h-5" />
                             </div>
                             <div className="min-w-0">
                                 <div className="text-sm font-medium text-[#F5F5F7] leading-tight tracking-tight truncate">{server?.name || '합주실 대시보드'}</div>
@@ -78,7 +78,7 @@ export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, cu
                             className="w-full px-3.5 py-2.5 rounded-xl apple-surface-2 hover:bg-white/[0.1] flex items-center justify-between gap-2 text-xs font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors"
                         >
                             <span className="flex items-center space-x-2 min-w-0">
-                                <span className={`w-2 h-2 rounded-full shrink-0 ${realtimeConnected ? 'bg-[#30D158] animate-pulse' : 'bg-[#30D158]'}`} aria-hidden="true"></span>
+                                <span className={`w-2 h-2 rounded-full shrink-0 bg-[#6EE7B7] ${realtimeConnected ? 'animate-pulse' : ''}`} aria-hidden="true"></span>
                                 <span className="truncate text-[#F5F5F7]">{server.name}</span>
                             </span>
                             <span className="inline-flex items-center space-x-1 text-[11px] shrink-0">
@@ -100,13 +100,13 @@ export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, cu
                                             onClick={() => handleSelect(item.id)}
                                             title={item.desc}
                                             aria-current={active ? 'page' : undefined}
-                                            className={`touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${active ? 'bg-white/[0.13] text-[#F5F5F7] font-medium shadow-sm' : 'text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/[0.06]'}`}
+                                            className={`touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${active ? 'bg-[#6EE7B7]/14 text-[#F5F5F7] border border-[#6EE7B7]/25 shadow-sm' : 'text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/[0.06] border border-transparent'}`}
                                         >
                                             <span className="flex items-center space-x-3 min-w-0">
-                                                <Icon name={item.icon} className={`w-4 h-4 shrink-0 ${active ? 'text-[#30D158]' : ''}`} />
+                                                <Icon name={item.icon} className={`w-4 h-4 shrink-0 ${active ? 'text-[#6EE7B7]' : ''}`} />
                                                 <span className="truncate">{item.label}</span>
                                             </span>
-                                            {active && <span className="w-1.5 h-1.5 rounded-full bg-[#30D158] shrink-0" aria-hidden="true"></span>}
+                                            {active && <span className="w-1.5 h-1.5 rounded-full bg-[#6EE7B7] shrink-0" aria-hidden="true"></span>}
                                         </button>
                                     );
                                 })}
@@ -124,13 +124,13 @@ export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, cu
                                             onClick={() => handleSelect(item.id)}
                                             title={item.desc}
                                             aria-current={active ? 'page' : undefined}
-                                            className={`touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${active ? 'bg-white/[0.13] text-[#F5F5F7] font-medium shadow-sm' : 'text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/[0.06]'}`}
+                                            className={`touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${active ? 'bg-[#6EE7B7]/14 text-[#F5F5F7] border border-[#6EE7B7]/25 shadow-sm' : 'text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/[0.06] border border-transparent'}`}
                                         >
                                             <span className="flex items-center space-x-3 min-w-0">
-                                                <Icon name={item.icon} className={`w-4 h-4 shrink-0 ${active ? 'text-[#30D158]' : ''}`} />
+                                                <Icon name={item.icon} className={`w-4 h-4 shrink-0 ${active ? 'text-[#6EE7B7]' : ''}`} />
                                                 <span className="truncate">{item.label}</span>
                                             </span>
-                                            {active && <span className="w-1.5 h-1.5 rounded-full bg-[#30D158] shrink-0" aria-hidden="true"></span>}
+                                            {active && <span className="w-1.5 h-1.5 rounded-full bg-[#6EE7B7] shrink-0" aria-hidden="true"></span>}
                                         </button>
                                     );
                                 })}
@@ -143,7 +143,7 @@ export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, cu
                     {currentUser ? (
                         <div className="p-3 rounded-2xl apple-surface-2 flex items-center justify-between gap-2">
                             <div className="flex items-center space-x-2.5 min-w-0">
-                                <div className="w-8 h-8 rounded-full bg-[#30D158]/15 border border-[#30D158]/35 text-[#30D158] flex items-center justify-center text-xs font-medium shrink-0" aria-hidden="true">
+                                <div className="w-8 h-8 rounded-full bg-[#6EE7B7]/15 border border-[#6EE7B7]/35 text-[#6EE7B7] flex items-center justify-center text-xs font-medium shrink-0" aria-hidden="true">
                                     {(currentUser.name || '?').slice(0, 1)}
                                 </div>
                                 <div className="min-w-0">
@@ -162,7 +162,7 @@ export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, cu
                     ) : (
                         <button
                             onClick={() => handleSelect('home')}
-                            className={`w-full flex items-center justify-center space-x-2 px-4 py-2.5 text-xs ${STYLES.buttonPrimary}`}
+                            className={`w-full flex items-center justify-center space-x-2 px-4 py-2.5 text-xs ${STYLES.buttonAccent}`}
                         >
                             <Icon name="user-check" className="w-4 h-4" />
                             <span>게스트 로그인</span>
@@ -211,3 +211,54 @@ export const MobileTopBar = React.memo(({ currentView, onOpenMenu, onNavigate, o
         </header>
     );
 });
+
+export const MobileBottomNav = React.memo(({ currentView, onNavigate }) => {
+    const isActive = (id) => currentView === id || (id === 'chat_list' && currentView === 'chat_room');
+    return (
+        <nav
+            aria-label="하단 빠른 메뉴"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-40 apple-bottom-nav"
+        >
+            <div className="grid grid-cols-6 max-w-xl mx-auto px-1.5 pt-1.5 pb-1">
+                {NAV_ITEMS.map(item => {
+                    const active = isActive(item.id);
+                    return (
+                        <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => onNavigate(item.id)}
+                            aria-current={active ? 'page' : undefined}
+                            aria-label={item.label}
+                            className={`flex flex-col items-center justify-center py-1.5 rounded-2xl transition-all min-h-[50px] ${
+                                active
+                                    ? 'text-[#6EE7B7] bg-[#6EE7B7]/12'
+                                    : 'text-[#8E8E93] hover:text-[#F5F5F7]'
+                            }`}
+                        >
+                            <Icon name={item.icon} className="w-5 h-5" />
+                            <span className={`text-[10px] mt-0.5 leading-none tracking-tight ${active ? 'font-semibold' : 'font-medium'}`}>
+                                {item.shortLabel}
+                            </span>
+                        </button>
+                    );
+                })}
+            </div>
+        </nav>
+    );
+});
+
+export const MobileActionFab = React.memo(({ label, onClick, lifted = false }) => (
+    <button
+        type="button"
+        onClick={onClick}
+        aria-label={label}
+        className={`sm:hidden fixed right-4 z-40 flex items-center space-x-1.5 px-4 py-3 rounded-full bg-[#6EE7B7] text-[#042117] font-semibold text-sm shadow-xl shadow-[#6EE7B7]/30 hover:bg-[#A7F3D0] active:scale-95 transition-all ${
+            lifted
+                ? 'bottom-[calc(14.5rem+env(safe-area-inset-bottom,0px))]'
+                : 'bottom-[calc(4.85rem+env(safe-area-inset-bottom,0px))]'
+        }`}
+    >
+        <Icon name="plus" className="w-4 h-4" />
+        <span>{label}</span>
+    </button>
+));

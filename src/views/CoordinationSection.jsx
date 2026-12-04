@@ -85,16 +85,22 @@ export const CoordinationSection = React.memo(({
 
     return (
         <section className="animate-fade-in">
-            <div className="flex flex-wrap gap-4 justify-between items-end mb-8">
-                <SectionHeader title="팀원 합주 날짜 조율" icon="layout-grid" subtitle="캘린더에서 본인 계정으로 가능한 날짜를 체크하세요. 가장 많은 체크를 받은 날짜는 예약 캘린더에 추천으로 표시됩니다." />
-                <button onClick={onAddGroup} className={`${STYLES.buttonSecondary} px-6 py-3 mb-2`}>+ 새로운 팀 추가</button>
-            </div>
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 lg:gap-10">
+            <SectionHeader
+                title="팀원 합주 날짜 조율"
+                icon="layout-grid"
+                action={
+                    <button onClick={onAddGroup} className={`${STYLES.buttonAccent} px-5 py-2.5 flex items-center space-x-1.5`}>
+                        <Icon name="plus-circle" className="w-4 h-4" />
+                        <span>새 팀 추가</span>
+                    </button>
+                }
+            />
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 lg:gap-8">
                 <div className="lg:col-span-1 space-y-4">
                     {coordinations.length === 0 ? (
                         <div className="p-6 rounded-[2rem] bg-zinc-900/70 border border-dashed border-zinc-800 text-center">
                             <p className="text-xs font-normal text-zinc-400 mb-3">등록된 팀이 없습니다</p>
-                            <button onClick={onAddGroup} className={`${STYLES.buttonPrimary} px-4 py-2.5 text-xs`}>+ 첫 팀 만들기</button>
+                            <button onClick={onAddGroup} className={`${STYLES.buttonAccent} px-4 py-2.5 text-xs`}>+ 첫 팀 만들기</button>
                         </div>
                     ) : coordinations.map(g => {
                         const canDeleteTeam = security.isOwner(g.createdBy, currentUser);
@@ -160,7 +166,7 @@ export const CoordinationSection = React.memo(({
                                             onQuickAddSelf(activeGroupId);
                                             setActiveMemberName(currentUser.name);
                                         }}
-                                        className="w-full flex items-center justify-center space-x-2 p-3 rounded-xl bg-[#30D158]/15 hover:bg-[#30D158]/25 border border-[#30D158]/35 text-[#30D158] text-xs font-medium transition-all"
+                                        className="w-full flex items-center justify-center space-x-2 p-3 rounded-xl bg-[#6EE7B7]/15 hover:bg-[#6EE7B7]/25 border border-[#6EE7B7]/35 text-[#6EE7B7] text-xs font-medium transition-all"
                                     >
                                         <Icon name="user-plus" className="w-4 h-4" />
                                         <span>내 이름 추가 ({currentUser.name})</span>
@@ -303,7 +309,7 @@ export const CoordinationSection = React.memo(({
                                                     {cell.day}
                                                 </span>
                                                 {isTopVoted && (
-                                                    <span className="text-[9px] sm:text-[11px] font-medium bg-[#30D158] text-black px-1 sm:px-1.5 py-0.5 rounded-full leading-none shrink-0" aria-label="최다 가능 날짜">
+                                                    <span className="text-[9px] sm:text-[11px] font-semibold bg-[#6EE7B7] text-[#042117] px-1 sm:px-1.5 py-0.5 rounded-full leading-none shrink-0" aria-label="최다 가능 날짜">
                                                         <span className="sm:hidden">★</span>
                                                         <span className="hidden sm:inline">최다</span>
                                                     </span>
@@ -314,7 +320,7 @@ export const CoordinationSection = React.memo(({
                                             </div>
                                             <div className="w-full">
                                                 {!activeMemberName && count > 0 && (
-                                                    <div className="text-xs font-medium text-[#30D158] tabular-nums">{count}명 가능</div>
+                                                    <div className="text-xs font-medium text-[#6EE7B7] tabular-nums">{count}명 가능</div>
                                                 )}
                                                 {activeMemberName && !isSelectedByCurrent && count > 0 && (
                                                     <div className="text-[11px] font-medium text-[#A1A1A6] tabular-nums">{count}명 체크</div>
@@ -339,7 +345,7 @@ export const CoordinationSection = React.memo(({
                                     )}
                                 </div>
                                 {onGoToReservation && (
-                                    <button onClick={onGoToReservation} className="text-xs font-medium text-emerald-400 hover:text-emerald-300 hover:underline">
+                                    <button onClick={onGoToReservation} className="text-xs font-medium text-[#6EE7B7] hover:text-[#A7F3D0] hover:underline">
                                         추천 날짜 예약하러 가기 →
                                     </button>
                                 )}
@@ -347,14 +353,14 @@ export const CoordinationSection = React.memo(({
                         </div>
                     ) : (
                         <div className="min-h-[340px] lg:h-[500px] flex flex-col items-center justify-center text-center bg-zinc-900/70 backdrop-blur-md rounded-3xl sm:rounded-[3rem] border-2 border-dashed border-zinc-800 p-6 sm:p-8">
-                            <div className="p-4 bg-zinc-800 text-zinc-200 rounded-2xl mb-4">
+                            <div className="p-4 bg-[#6EE7B7]/12 border border-[#6EE7B7]/25 text-[#6EE7B7] rounded-2xl mb-4">
                                 <Icon name="layout-grid" className="w-8 h-8" />
                             </div>
                             <h3 className="text-lg font-medium text-zinc-100 mb-2">합주 일정을 맞출 팀을 선택하거나 새로 만드세요</h3>
                             <p className="text-sm text-zinc-400 font-normal mb-6 max-w-md leading-relaxed">
                                 ① 팀 만들기 → ② 멤버 추가 → ③ 본인 계정으로 가능한 날짜를 체크하면 가장 많이 겹치는 날짜가 자동으로 추천됩니다.
                             </p>
-                            <button onClick={onAddGroup} className={`${STYLES.buttonPrimary} px-6 py-3.5`}>
+                            <button onClick={onAddGroup} className={`${STYLES.buttonAccent} px-6 py-3.5`}>
                                 + 첫 팀 만들기
                             </button>
                         </div>

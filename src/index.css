@@ -15,8 +15,10 @@
     --text-primary: #F5F5F7;
     --text-secondary: #A1A1A6;
     --text-tertiary: #7A7A80;
-    --accent-green: #30D158;
-    --accent-green-soft: rgba(48, 209, 88, 0.14);
+    --accent-green: #6EE7B7;
+    --accent-green-hover: #A7F3D0;
+    --accent-green-soft: rgba(110, 231, 183, 0.14);
+    --accent-green-ink: #042117;
     --danger-red: #FF453A;
     --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -120,6 +122,14 @@ body {
     padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
 }
 
+.apple-bottom-nav {
+    background: rgba(14, 15, 18, 0.88);
+    backdrop-filter: saturate(180%) blur(24px);
+    -webkit-backdrop-filter: saturate(180%) blur(24px);
+    border-top: 1px solid var(--hairline);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 .apple-modal-panel {
     background: var(--surface-elevated);
     backdrop-filter: saturate(180%) blur(28px);
@@ -145,8 +155,8 @@ body {
     .apple-bento-card:hover {
         transform: translateY(-3px);
         background: rgba(34, 34, 38, 0.84);
-        border-color: rgba(48, 209, 88, 0.45);
-        box-shadow: 0 20px 44px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(48, 209, 88, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+        border-color: rgba(110, 231, 183, 0.45);
+        box-shadow: 0 20px 44px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(110, 231, 183, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.09);
     }
 }
 
@@ -183,7 +193,7 @@ body {
     top: -32vw;
     left: -20vw;
     border-radius: 42% 58% 60% 40% / 46% 40% 60% 54%;
-    background: radial-gradient(circle at 65% 65%, rgba(48, 209, 88, 0.24) 0%, rgba(16, 185, 129, 0.12) 28%, rgba(63, 63, 70, 0.16) 62%, transparent 80%);
+    background: radial-gradient(circle at 65% 65%, rgba(110, 231, 183, 0.22) 0%, rgba(52, 211, 153, 0.11) 28%, rgba(63, 63, 70, 0.16) 62%, transparent 80%);
     filter: blur(44px);
     animation: dynamicWave1 12s ease-in-out infinite alternate;
 }
@@ -196,7 +206,7 @@ body {
     top: 10vh;
     right: -24vw;
     border-radius: 56% 44% 42% 58% / 50% 62% 38% 50%;
-    background: radial-gradient(circle at 30% 45%, rgba(48, 209, 88, 0.25) 0%, rgba(52, 211, 153, 0.11) 32%, rgba(39, 39, 42, 0.26) 65%, transparent 82%);
+    background: radial-gradient(circle at 30% 45%, rgba(110, 231, 183, 0.23) 0%, rgba(167, 243, 208, 0.1) 32%, rgba(39, 39, 42, 0.26) 65%, transparent 82%);
     filter: blur(50px);
     animation: dynamicWave2 15s ease-in-out infinite alternate;
 }
@@ -209,7 +219,7 @@ body {
     bottom: -28vw;
     left: 4vw;
     border-radius: 46% 54% 36% 64% / 40% 56% 44% 60%;
-    background: linear-gradient(120deg, rgba(24, 24, 27, 0.65) 15%, rgba(48, 209, 88, 0.22) 50%, rgba(110, 231, 183, 0.18) 62%, rgba(39, 39, 42, 0.32) 85%);
+    background: linear-gradient(120deg, rgba(24, 24, 27, 0.65) 15%, rgba(110, 231, 183, 0.2) 50%, rgba(167, 243, 208, 0.16) 62%, rgba(39, 39, 42, 0.32) 85%);
     filter: blur(42px);
     animation: dynamicWave3 18s ease-in-out infinite alternate;
 }
@@ -222,7 +232,7 @@ body {
     top: 25vh;
     left: 22vw;
     border-radius: 48% 52% 55% 45% / 44% 58% 42% 56%;
-    background: conic-gradient(from 90deg at 50% 50%, transparent 0deg, rgba(48, 209, 88, 0.22) 65deg, rgba(16, 185, 129, 0.08) 140deg, transparent 220deg, rgba(134, 239, 172, 0.16) 295deg, transparent 360deg);
+    background: conic-gradient(from 90deg at 50% 50%, transparent 0deg, rgba(110, 231, 183, 0.2) 65deg, rgba(52, 211, 153, 0.08) 140deg, transparent 220deg, rgba(167, 243, 208, 0.16) 295deg, transparent 360deg);
     filter: blur(38px);
     mix-blend-mode: screen;
     animation: highlightSweep 14s linear infinite;
@@ -297,7 +307,7 @@ body {
     border-radius: 9999px;
     background: #F5F5F7;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-    border: 2px solid #30D158;
+    border: 2px solid #6EE7B7;
     cursor: pointer;
     transition: transform 0.15s var(--ease-apple);
 }
@@ -312,13 +322,13 @@ body {
     border-radius: 9999px;
     background: #F5F5F7;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-    border: 2px solid #30D158;
+    border: 2px solid #6EE7B7;
     cursor: pointer;
 }
 
 .toast-container {
     position: fixed;
-    bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+    bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
     left: 50%;
     transform: translateX(-50%);
     z-index: 1000;
@@ -329,6 +339,12 @@ body {
     align-items: center;
     gap: 0.5rem;
     pointer-events: none;
+}
+
+@media (min-width: 1024px) {
+    .toast-container {
+        bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+    }
 }
 
 .toast {

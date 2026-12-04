@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { supabaseClient } from './config/supabase.js';
 import { security } from './utils/security.js';
-import { helpers } from './utils/helpers.js';
+import { helpers, STYLES } from './utils/helpers.js';
 import { isDbSetupError, dbMappers } from './utils/mappers.js';
 import { trafficTracker } from './utils/traffic.js';
 import { useStorage } from './utils/useStorage.js';
-import { SectionHeader, OnboardingBanner } from './components/Common.jsx';
-import { Sidebar, MobileTopBar } from './components/Layout.jsx';
+import { Icon } from './components/Icon.jsx';
+import { SectionHeader } from './components/Common.jsx';
+import { Sidebar, MobileTopBar, MobileBottomNav, MobileActionFab } from './components/Layout.jsx';
 import {
     AuthRequiredModal,
     GroupModal,
@@ -52,7 +53,6 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
     const [coordinations, setCoordinations] = useStorage(`${prefix}coordinations`, []);
     const [joinedRooms, setJoinedRooms] = useStorage(`${prefix}joined_rooms`, [1, 2], { syncTabs: false });
     const [messages, setMessages] = useStorage(`${prefix}messages`, {});
-    const [guideDismissed, setGuideDismissed] = useStorage('band_guide_dismissed', false, { syncTabs: false });
 
     const initialRoute = useMemo(() => helpers.parseRouteFromPath(window.location.pathname, CHAT_ROOMS), []);
     const [currentView, setCurrentView] = useState(initialRoute.view);
@@ -60,6 +60,8 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isHelpOpen, setIsHelpOpen] = useState(false);
     const [realtimeConnected, setRealtimeConnected] = useState(false);
+    const [selectedResDate, setSelectedResDate] = useState(() => helpers.getDateOffsetStr(0));
+    const [songAddTrigger, setSongAddTrigger] = useState(0);
 
     const [activeModal, setActiveModal] = useState(null);
     const [targetGroupId, setTargetGroupId] = useState(null);
@@ -1002,42 +1004,47 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                     )}
 
                     {currentView === 'timeline' && (
-                        <>
-                            {!guideDismissed && (
-                                <OnboardingBanner onOpenHelp={() => setIsHelpOpen(true)} onDismiss={() => setGuideDismissed(true)} />
-                            )}
-                            <section className="max-w-7xl mx-auto px-4 md:px-8 py-8 md:py-12 animate-fade-in">
-                                <SectionHeader
-                                    title="합주실 예약 캘린더"
-                                    icon="calendar-days"
-                                    subtitle="날짜를 선택해 합주 일정을 등록·수정하세요. 같은 시간대 겹침 시 경고가 표시되며 본인 일정만 편집·삭제할 수 있습니다."
-                                />
-                                <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-                                    <div className="xl:col-span-9">
-                                        <TimetableSection
-                                            reservations={reservations}
-                                            recommendation={recommendation}
-                                            currentUser={currentUser}
-                                            onAddReservationForDate={handleOpenAddReservation}
-                                            onEditReservation={handleOpenEditReservation}
-                                            onDeleteReservation={handleDeleteReservation}
-                                        />
-                                    </div>
-                                    <div className="xl:col-span-3 xl:h-[580px]">
-                                        <ChatPreview
-                                            joinedRooms={joinedRoomObjects}
-                                            messages={messages}
-                                            onEnterRoom={(rid) => navigateTo('chat_room', rid)}
-                                            onSeeAll={() => navigateTo('chat_list')}
-                                        />
-                                    </div>
+                        <section className="max-w-7xl mx-auto px-4 md:px-8 py-4 md:py-7 animate-fade-in">
+                            <SectionHeader
+                                title="합주실 예약 캘린더"
+                                icon="calendar-days"
+                                action={
+                                    <button
+                                        onClick={() => handleOpenAddReservation(selectedResDate)}
+                                        className={`${STYLES.buttonAccent} px-5 py-2.5 flex items-center space-x-1.5`}
+                                    >
+                                        <Icon name="plus-circle" className="w-4 h-4" />
+                                        <span>합주 일정 추가</span>
+                                    </button>
+                                }
+                            />
+                            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+                                <div className="xl:col-span-9">
+                                    <TimetableSection
+                                        reservations={reservations}
+                                        recommendation={recommendation}
+                                        currentUser={currentUser}
+                                        selectedDate={selectedResDate}
+                                        onSelectDate={setSelectedResDate}
+                                        onAddReservationForDate={handleOpenAddReservation}
+                                        onEditReservation={handleOpenEditReservation}
+                                        onDeleteReservation={handleDeleteReservation}
+                                    />
                                 </div>
-                            </section>
-                        </>
+                                <div className="xl:col-span-3 xl:h-[580px]">
+                                    <ChatPreview
+                                        joinedRooms={joinedRoomObjects}
+                                        messages={messages}
+                                        onEnterRoom={(rid) => navigateTo('chat_room', rid)}
+                                        onSeeAll={() => navigateTo('chat_list')}
+                                    />
+                                </div>
+                            </div>
+                        </section>
                     )}
 
                     {currentView === 'coordinate' && (
-                        <div className="max-w-7xl mx-auto px-4 md:px-8 py-8 md:py-12">
+                        <div className="max-w-7xl mx-auto px-4 md:px-8 py-4 md:py-7">
                             <CoordinationSection
                                 coordinations={coordinations}
                                 newestGroupId={newestGroupId}
@@ -1059,6 +1066,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                             songs={songs}
                             likedSongIds={likedSongIds}
                             currentUser={currentUser}
+                            externalAddTrigger={songAddTrigger}
                             onRequestAddSong={(openFn) => requireAuth('곡 추천 올리기', openFn)}
                             onAddSong={handleAddSong}
                             onDeleteSong={handleDeleteSong}
@@ -1069,7 +1077,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                     )}
 
                     {currentView === 'notices' && (
-                        <div className="max-w-7xl mx-auto px-4 md:px-8 py-8 md:py-12">
+                        <div className="max-w-7xl mx-auto px-4 md:px-8 py-4 md:py-7">
                             <NoticeSection
                                 notices={notices}
                                 currentUser={currentUser}
@@ -1102,10 +1110,31 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                     )}
                 </main>
 
-                <footer className={`border-t border-white/[0.07] py-8 safe-bottom text-center text-[#7A7A80] ${isPlayerOpen ? 'pb-44 sm:pb-40' : ''}`}>
+                <footer className={`border-t border-white/[0.07] py-6 text-center text-[#7A7A80] ${
+                    isPlayerOpen ? 'pb-60 sm:pb-48 lg:pb-40' : 'pb-24 lg:pb-8'
+                }`}>
                     <p className="text-xs font-medium tracking-tight">모든 뮤지션을 위하여.</p>
                 </footer>
             </div>
+
+            {!activeModal && !tempRes && !authPrompt && !isHelpOpen && !isMobileMenuOpen && (
+                <>
+                    {currentView === 'timeline' && (
+                        <MobileActionFab label="일정 추가" onClick={() => handleOpenAddReservation(selectedResDate)} />
+                    )}
+                    {currentView === 'coordinate' && (
+                        <MobileActionFab label="팀 추가" onClick={handleOpenAddGroup} />
+                    )}
+                    {currentView === 'songs' && (
+                        <MobileActionFab label="곡 추천" onClick={() => setSongAddTrigger(n => n + 1)} lifted={isPlayerOpen} />
+                    )}
+                    {currentView === 'notices' && (
+                        <MobileActionFab label="글쓰기" onClick={handleOpenAddNotice} />
+                    )}
+                </>
+            )}
+
+            <MobileBottomNav currentView={currentView} onNavigate={(v) => navigateTo(v)} />
 
             {authPrompt && (
                 <AuthRequiredModal

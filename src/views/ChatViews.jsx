@@ -44,22 +44,22 @@ export const ChatPreview = React.memo(({ joinedRooms, messages, onEnterRoom, onS
 ));
 
 export const ChatMainView = React.memo(({ rooms, joinedIds, onJoin, onEnter }) => (
-    <section className="max-w-4xl mx-auto px-4 md:px-8 py-12 animate-fade-in">
-        <SectionHeader title="팀 실시간 채팅" icon="message-circle" subtitle="우리 밴드 멤버들과 실시간으로 소통하고 정보를 나누세요." />
-        <div className="grid gap-6">
+    <section className="max-w-4xl mx-auto px-4 md:px-8 py-4 md:py-7 animate-fade-in">
+        <SectionHeader title="팀 실시간 채팅" icon="message-circle" />
+        <div className="grid gap-4 sm:gap-5">
             {rooms.map(room => (
-                <div key={room.id} className={`${STYLES.card} p-6 md:p-8 flex flex-wrap gap-4 justify-between items-center`}>
-                    <div className="flex items-center space-x-5">
-                        <div className="w-14 h-14 bg-zinc-800 rounded-2xl flex items-center justify-center text-zinc-200 text-xl font-medium shrink-0">#</div>
+                <div key={room.id} className={`${STYLES.card} p-5 md:p-7 flex flex-wrap gap-4 justify-between items-center`}>
+                    <div className="flex items-center space-x-4 sm:space-x-5">
+                        <div className="w-12 h-12 sm:w-14 sm:h-14 bg-[#6EE7B7]/12 border border-[#6EE7B7]/25 rounded-2xl flex items-center justify-center text-[#6EE7B7] text-xl font-semibold shrink-0">#</div>
                         <div>
-                            <h4 className="font-medium text-xl text-zinc-100">{room.name}</h4>
-                            <p className="text-sm text-zinc-400 font-normal">{room.description}</p>
+                            <h4 className="font-medium text-lg sm:text-xl text-zinc-100">{room.name}</h4>
+                            <p className="text-xs sm:text-sm text-zinc-400 font-normal">{room.description}</p>
                         </div>
                     </div>
                     {joinedIds.includes(room.id) ? (
-                        <button onClick={() => onEnter(room.id)} className={`${STYLES.buttonPrimary} px-8 py-3`}>입장하기</button>
+                        <button onClick={() => onEnter(room.id)} className={`${STYLES.buttonAccent} px-7 py-2.5`}>입장하기</button>
                     ) : (
-                        <button onClick={() => onJoin(room.id)} className={`${STYLES.buttonSecondary} px-8 py-3`}>채널 참여</button>
+                        <button onClick={() => onJoin(room.id)} className={`${STYLES.buttonSecondary} px-7 py-2.5`}>채널 참여</button>
                     )}
                 </div>
             ))}
@@ -79,7 +79,7 @@ export const ChatRoomView = React.memo(({ room, messages, onSendMessage, onBack,
     };
 
     return (
-        <section className="max-w-3xl mx-3 sm:mx-auto h-[calc(100dvh-145px)] sm:h-[82vh] flex flex-col apple-glass rounded-3xl sm:rounded-[2rem] overflow-hidden my-3 sm:my-6 animate-fade-in">
+        <section className="max-w-3xl mx-3 sm:mx-auto h-[calc(100dvh-146px)] lg:h-[82vh] flex flex-col apple-glass rounded-3xl sm:rounded-[2rem] overflow-hidden my-3 lg:my-6 animate-fade-in">
             <div className="px-4 py-3.5 sm:px-6 sm:py-5 border-b border-white/[0.08] bg-black/25 text-[#F5F5F7] flex items-center justify-between">
                 <div className="flex items-center space-x-3 min-w-0">
                     <button onClick={onBack} className="touch-target flex items-center space-x-1 px-3 py-1.5 hover:bg-white/10 rounded-full transition-colors text-xs font-medium text-[#A1A1A6] hover:text-[#F5F5F7] shrink-0" aria-label="채널 목록으로 돌아가기" title="채널 목록으로 돌아가기">
@@ -124,7 +124,7 @@ export const ChatRoomView = React.memo(({ room, messages, onSendMessage, onBack,
                     onChange={e => setText(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleSend(); } }}
                 />
-                <button onClick={handleSend} title="메시지 전송" aria-label="메시지 전송" className="touch-target bg-[#F5F5F7] text-black px-4 sm:px-5 py-2.5 rounded-full shadow-lg hover:bg-white transition-all active:scale-95 flex items-center justify-center space-x-1.5 font-medium text-sm shrink-0">
+                <button onClick={handleSend} title="메시지 전송" aria-label="메시지 전송" className="touch-target bg-[#6EE7B7] text-[#042117] px-4 sm:px-5 py-2.5 rounded-full shadow-lg shadow-[#6EE7B7]/20 hover:bg-[#A7F3D0] transition-all active:scale-95 flex items-center justify-center space-x-1.5 font-semibold text-sm shrink-0">
                     <Icon name="send" className="w-4 h-4" />
                     <span className="hidden sm:inline">전송</span>
                 </button>

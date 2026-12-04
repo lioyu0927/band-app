@@ -53,16 +53,16 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
     ];
 
     return (
-        <section className="min-h-screen flex flex-col justify-center max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-16 animate-fade-in">
+        <section className="max-w-6xl mx-auto px-4 sm:px-8 py-5 sm:py-10 animate-fade-in">
             <h1 className="sr-only">{server ? `${server.name} 합주실 대시보드` : '합주실 대시보드'}</h1>
 
             {server && (
                 <div className="mb-4 apple-glass rounded-2xl px-4 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center space-x-2.5 min-w-0">
-                        <span className={`w-2 h-2 rounded-full bg-[#30D158] shrink-0 ${realtimeConnected ? 'animate-pulse' : ''}`} aria-hidden="true"></span>
+                        <span className={`w-2 h-2 rounded-full bg-[#6EE7B7] shrink-0 ${realtimeConnected ? 'animate-pulse' : ''}`} aria-hidden="true"></span>
                         <span className="text-sm font-medium text-[#F5F5F7] truncate">{server.name}</span>
                         {realtimeConnected && (
-                            <span className="text-[11px] font-medium text-[#30D158] bg-[#30D158]/12 border border-[#30D158]/25 px-2 py-0.5 rounded-full hidden sm:inline">
+                            <span className="text-[11px] font-medium text-[#6EE7B7] bg-[#6EE7B7]/12 border border-[#6EE7B7]/25 px-2 py-0.5 rounded-full hidden sm:inline">
                                 실시간
                             </span>
                         )}
@@ -89,16 +89,16 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
                         className="group text-left apple-bento-card rounded-[1.75rem] p-6 sm:p-7 flex flex-col justify-between min-h-[140px] sm:min-h-[156px] lg:col-span-6"
                     >
                         <div className="flex items-start justify-between gap-3 mb-7">
-                            <div className="p-3.5 bg-white/[0.08] group-hover:bg-[#F5F5F7] text-[#F5F5F7] group-hover:text-black rounded-2xl border border-white/[0.1] transition-colors">
+                            <div className="p-3.5 bg-[#6EE7B7]/12 group-hover:bg-[#6EE7B7] text-[#6EE7B7] group-hover:text-[#042117] rounded-2xl border border-[#6EE7B7]/25 transition-colors">
                                 <Icon name={block.icon} className="w-6 h-6" />
                             </div>
-                            <span className={`text-xs font-medium px-3 py-1 rounded-full tabular-nums ${block.highlight ? 'bg-[#30D158]/18 text-[#30D158] border border-[#30D158]/35' : 'bg-white/[0.08] text-[#F5F5F7] border border-white/[0.1]'}`}>
+                            <span className={`text-xs font-medium px-3 py-1 rounded-full tabular-nums ${block.highlight ? 'bg-[#6EE7B7]/18 text-[#6EE7B7] border border-[#6EE7B7]/35' : 'bg-white/[0.08] text-[#F5F5F7] border border-white/[0.1]'}`}>
                                 {block.highlight ? `★ ${block.badge}` : block.badge}
                             </span>
                         </div>
                         <div className="flex items-center justify-between gap-2">
                             <h2 className="text-xl sm:text-2xl font-semibold text-[#F5F5F7] tracking-tight">{block.title}</h2>
-                            <Icon name="arrow-right" className="w-5 h-5 text-[#7A7A80] group-hover:text-[#30D158] group-hover:translate-x-1 transition-all shrink-0" />
+                            <Icon name="arrow-right" className="w-5 h-5 text-[#7A7A80] group-hover:text-[#6EE7B7] group-hover:translate-x-1 transition-all shrink-0" />
                         </div>
                     </button>
                 ))}
@@ -111,7 +111,7 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
                         className="group text-left apple-bento-card rounded-[1.75rem] p-5 sm:p-6 flex flex-col justify-between min-h-[124px] sm:min-h-[136px] lg:col-span-3"
                     >
                         <div className="flex items-start justify-between gap-2 mb-6">
-                            <div className="p-3 bg-white/[0.07] group-hover:bg-[#F5F5F7] text-[#F5F5F7] group-hover:text-black rounded-2xl border border-white/[0.09] transition-colors">
+                            <div className="p-3 bg-[#6EE7B7]/10 group-hover:bg-[#6EE7B7] text-[#6EE7B7] group-hover:text-[#042117] rounded-2xl border border-[#6EE7B7]/20 transition-colors">
                                 <Icon name={block.icon} className="w-5 h-5" />
                             </div>
                             <span className="text-xs font-medium text-[#A1A1A6] bg-white/[0.06] border border-white/[0.08] px-2.5 py-1 rounded-full tabular-nums">
@@ -120,7 +120,7 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
                         </div>
                         <div className="flex items-center justify-between gap-2">
                             <h2 className="text-base sm:text-lg font-semibold text-[#F5F5F7] tracking-tight">{block.title}</h2>
-                            <Icon name="arrow-right" className="w-4 h-4 text-[#7A7A80] group-hover:text-[#30D158] group-hover:translate-x-1 transition-all shrink-0" />
+                            <Icon name="arrow-right" className="w-4 h-4 text-[#7A7A80] group-hover:text-[#6EE7B7] group-hover:translate-x-1 transition-all shrink-0" />
                         </div>
                     </button>
                 ))}

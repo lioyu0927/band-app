@@ -28,15 +28,18 @@ export class ErrorBoundary extends React.Component {
     }
 }
 
-export const SectionHeader = React.memo(({ title, icon, subtitle }) => (
-    <div className="mb-6 md:mb-8">
-        <div className="flex items-center space-x-3 mb-1.5">
-            <div className="p-2.5 bg-white/[0.07] border border-white/[0.1] rounded-2xl text-[#F5F5F7] shrink-0">
-                <Icon name={icon} className="w-5 h-5" />
+export const SectionHeader = React.memo(({ title, icon, subtitle, action }) => (
+    <div className="mb-4 md:mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
+                <div className="p-2 sm:p-2.5 bg-[#6EE7B7]/10 border border-[#6EE7B7]/25 rounded-2xl text-[#6EE7B7] shrink-0">
+                    <Icon name={icon} className="w-5 h-5" />
+                </div>
+                <h2 className={`${STYLES.sectionTitle} truncate`}>{title}</h2>
             </div>
-            <h2 className={STYLES.sectionTitle}>{title}</h2>
+            {action && <div className="shrink-0 hidden sm:block">{action}</div>}
         </div>
-        {subtitle && <p className="text-sm text-[#A1A1A6] font-normal sm:ml-[3.25rem] leading-relaxed">{subtitle}</p>}
+        {subtitle && <p className="text-xs sm:text-sm text-[#A1A1A6] font-normal sm:ml-[3.25rem] mt-1.5 leading-relaxed">{subtitle}</p>}
     </div>
 ));
 

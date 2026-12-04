@@ -3,13 +3,18 @@ import { Icon } from '../components/Icon.jsx';
 import { CALENDAR_DAYS, STYLES, helpers } from '../utils/helpers.js';
 import { security } from '../utils/security.js';
 
-export const TimetableSection = React.memo(({ reservations, recommendation, currentUser, onAddReservationForDate, onEditReservation, onDeleteReservation }) => {
+export const TimetableSection = React.memo(({ reservations, recommendation, currentUser, selectedDate: controlledDate, onSelectDate, onAddReservationForDate, onEditReservation, onDeleteReservation }) => {
     const todayKey = helpers.getDateOffsetStr(0);
     const [viewDate, setViewDate] = useState(() => {
         const now = new Date();
         return { year: now.getFullYear(), month: now.getMonth() };
     });
-    const [selectedDate, setSelectedDate] = useState(todayKey);
+    const [internalDate, setInternalDate] = useState(todayKey);
+    const selectedDate = controlledDate || internalDate;
+    const setSelectedDate = (dk) => {
+        setInternalDate(dk);
+        if (onSelectDate) onSelectDate(dk);
+    };
 
     const cells = useMemo(() => helpers.getMonthCells(viewDate.year, viewDate.month), [viewDate.year, viewDate.month]);
 
@@ -44,11 +49,11 @@ export const TimetableSection = React.memo(({ reservations, recommendation, curr
     return (
         <div className="space-y-4">
             {recommendation && recommendation.topDates.length > 0 && (
-                <div className="apple-glass border-[#30D158]/35 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
+                <div className="apple-glass border-[#6EE7B7]/35 rounded-2xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
                     <div className="flex items-start sm:items-center space-x-2.5">
-                        <Icon name="sparkles" className="w-4 h-4 text-[#30D158] shrink-0 mt-0.5 sm:mt-0" />
+                        <Icon name="sparkles" className="w-4 h-4 text-[#6EE7B7] shrink-0 mt-0.5 sm:mt-0" />
                         <div className="text-xs sm:text-sm font-medium text-[#F5F5F7]">
-                            <span className="text-[#30D158] font-medium">일정 조율 추천 날짜</span> <span className="text-[#A1A1A6] tabular-nums">(최다 {recommendation.maxCount}명 가능)</span>
+                            <span className="text-[#6EE7B7] font-medium">일정 조율 추천 날짜</span> <span className="text-[#A1A1A6] tabular-nums">(최다 {recommendation.maxCount}명 가능)</span>
                         </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -57,7 +62,7 @@ export const TimetableSection = React.memo(({ reservations, recommendation, curr
                                 key={dk}
                                 type="button"
                                 onClick={() => jumpToDate(dk)}
-                                className="touch-target px-3.5 py-1.5 rounded-full bg-[#30D158]/16 hover:bg-[#30D158]/28 border border-[#30D158]/40 text-[#F5F5F7] text-xs font-medium tabular-nums transition-all"
+                                className="touch-target px-3.5 py-1.5 rounded-full bg-[#6EE7B7]/16 hover:bg-[#6EE7B7]/28 border border-[#6EE7B7]/40 text-[#F5F5F7] text-xs font-medium tabular-nums transition-all"
                             >
                                 ★ {helpers.formatKoreanDate(dk)}
                             </button>
@@ -67,7 +72,7 @@ export const TimetableSection = React.memo(({ reservations, recommendation, curr
             )}
 
             <div className={STYLES.card}>
-                <div className="p-4 sm:p-6 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+                <div className="p-3.5 sm:p-5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center space-x-2">
                         <button onClick={() => moveMonth(-1)} className="touch-target p-2 rounded-full bg-white/[0.07] border border-white/[0.1] text-[#F5F5F7] hover:bg-white/[0.14] transition-colors flex items-center justify-center" aria-label="이전 달">
                             <Icon name="chevron-left" className="w-4 h-4" />
@@ -82,13 +87,7 @@ export const TimetableSection = React.memo(({ reservations, recommendation, curr
                             오늘
                         </button>
                     </div>
-                    <button
-                        onClick={() => onAddReservationForDate(selectedDate)}
-                        className={`${STYLES.buttonPrimary} px-4 py-2 text-xs flex items-center space-x-1.5`}
-                    >
-                        <Icon name="plus-circle" className="w-4 h-4" />
-                        <span>합주 일정 추가</span>
-                    </button>
+                    <span className="text-xs text-[#7A7A80] hidden sm:inline tabular-nums">선택: {helpers.formatKoreanDate(selectedDate)}</span>
                 </div>
 
                 <div className="p-3 sm:p-5">
@@ -118,18 +117,18 @@ export const TimetableSection = React.memo(({ reservations, recommendation, curr
                                     aria-pressed={isSelected}
                                     className={`min-h-[72px] sm:min-h-[96px] p-1 sm:p-2 rounded-2xl border text-left flex flex-col justify-between transition-all touch-manipulation relative overflow-hidden ${
                                         isTopRec
-                                            ? (isSelected ? 'bg-[#30D158]/20 border-[#30D158] ring-2 ring-[#30D158]/40 shadow-lg shadow-[#30D158]/15' : 'bg-[#30D158]/10 border-[#30D158]/55 hover:bg-[#30D158]/18')
-                                            : (isSelected ? 'bg-white/[0.12] border-white/50 shadow-md' : 'bg-white/[0.03] border-white/[0.07] hover:border-white/[0.18] hover:bg-white/[0.06]')
+                                            ? (isSelected ? 'bg-[#6EE7B7]/20 border-[#6EE7B7] ring-2 ring-[#6EE7B7]/40 shadow-lg shadow-[#6EE7B7]/15' : 'bg-[#6EE7B7]/10 border-[#6EE7B7]/55 hover:bg-[#6EE7B7]/18')
+                                            : (isSelected ? 'bg-white/[0.12] border-[#6EE7B7]/60 shadow-md' : 'bg-white/[0.03] border-white/[0.07] hover:border-white/[0.18] hover:bg-white/[0.06]')
                                     }`}
                                 >
                                     <div className="flex items-center justify-between gap-0.5 sm:gap-1 w-full min-w-0">
                                         <span className={`text-[11px] sm:text-xs font-medium tabular-nums w-4 h-4 sm:w-6 sm:h-6 rounded-full flex items-center justify-center shrink-0 ${
-                                            isToday ? 'bg-[#F5F5F7] text-black font-medium' : isTopRec ? 'text-[#30D158]' : 'text-[#F5F5F7]'
+                                            isToday ? 'bg-[#6EE7B7] text-[#042117] font-semibold' : isTopRec ? 'text-[#6EE7B7]' : 'text-[#F5F5F7]'
                                         }`}>
                                             {cell.day}
                                         </span>
                                         {isTopRec && (
-                                            <span className="text-[9px] sm:text-[11px] font-medium bg-[#30D158] text-black px-1 sm:px-1.5 py-0.5 rounded-full leading-none shrink-0" aria-label="추천 날짜">
+                                            <span className="text-[9px] sm:text-[11px] font-semibold bg-[#6EE7B7] text-[#042117] px-1 sm:px-1.5 py-0.5 rounded-full leading-none shrink-0" aria-label="추천 날짜">
                                                 <span className="sm:hidden">★</span>
                                                 <span className="hidden sm:inline">추천</span>
                                             </span>
@@ -158,13 +157,13 @@ export const TimetableSection = React.memo(({ reservations, recommendation, curr
                         <div className="flex flex-wrap items-center gap-2">
                             <h4 className="text-base sm:text-lg font-medium text-[#F5F5F7] tabular-nums tracking-tight">{helpers.formatKoreanDate(selectedDate)}</h4>
                             {isSelectedTopRec && selectedRecInfo && (
-                                <span className="text-xs font-medium bg-[#30D158] text-black px-2.5 py-0.5 rounded-full tabular-nums">
+                                <span className="text-xs font-semibold bg-[#6EE7B7] text-[#042117] px-2.5 py-0.5 rounded-full tabular-nums">
                                     ★ 추천 ({selectedRecInfo.count}명 가능)
                                 </span>
                             )}
                         </div>
                         {selectedRecInfo && (
-                            <p className="text-xs sm:text-sm text-[#30D158]/90 font-medium mt-1">
+                            <p className="text-xs sm:text-sm text-[#6EE7B7]/90 font-medium mt-1">
                                 일정 조율 가능 멤버: {selectedRecInfo.teams.map(t => `${t.teamName}(${t.members.join(', ')})`).join(' · ')}
                             </p>
                         )}

@@ -9,6 +9,7 @@ export const SongSelectorView = React.memo(({
     songs,
     likedSongIds,
     currentUser,
+    externalAddTrigger = 0,
     onRequestAddSong,
     onAddSong,
     onDeleteSong,
@@ -192,7 +193,7 @@ export const SongSelectorView = React.memo(({
         setAudioError('');
     };
 
-    const openAddModal = () => {
+    const openAddModal = useCallback(() => {
         if (!currentUser) {
             onRequestAddSong(() => {
                 if (audioRef.current && isPlaying) {
@@ -208,12 +209,16 @@ export const SongSelectorView = React.memo(({
             setIsPlaying(false);
         }
         setIsAdding(true);
-    };
+    }, [currentUser, onRequestAddSong, isPlaying]);
+
+    useEffect(() => {
+        if (externalAddTrigger > 0) openAddModal();
+    }, [externalAddTrigger]);
 
     const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
     return (
-        <section className={`max-w-7xl mx-auto px-4 md:px-8 py-8 md:py-12 animate-fade-in ${activeSong ? 'pb-12' : 'pb-16'}`}>
+        <section className={`max-w-7xl mx-auto px-4 md:px-8 py-4 md:py-7 animate-fade-in ${activeSong ? 'pb-12' : 'pb-10'}`}>
             <audio
                 ref={audioRef}
                 onTimeUpdate={() => audioRef.current && setCurrentTime(audioRef.current.currentTime)}
@@ -228,22 +233,21 @@ export const SongSelectorView = React.memo(({
                 }}
             />
 
-            <div className="flex flex-wrap gap-4 justify-between items-end mb-8 md:mb-10">
-                <SectionHeader
-                    title="합주곡 추천 · 투표"
-                    icon="music"
-                    subtitle="하고 싶은 곡을 자유롭게 올려보세요. 블록을 누르면 추천자가 표시되며 자동으로 재생되고, 좋아요 많은 순으로 정렬됩니다."
-                />
-                <button onClick={openAddModal} className={`${STYLES.buttonPrimary} px-6 py-3 flex items-center space-x-2 mb-2`}>
-                    <Icon name="plus-circle" className="w-5 h-5" />
-                    <span>곡 추천 올리기</span>
-                </button>
-            </div>
+            <SectionHeader
+                title="합주곡 추천 · 투표"
+                icon="music"
+                action={
+                    <button onClick={openAddModal} className={`${STYLES.buttonAccent} px-5 py-2.5 flex items-center space-x-1.5`}>
+                        <Icon name="plus-circle" className="w-4 h-4" />
+                        <span>곡 추천 올리기</span>
+                    </button>
+                }
+            />
 
             {sortedSongs.length === 0 ? (
-                <div className={`${STYLES.card} p-14 text-center`}>
+                <div className={`${STYLES.card} p-12 text-center`}>
                     <p className="text-[#A1A1A6] font-normal mb-5">아직 추천된 곡이 없습니다. 합주하고 싶은 첫 곡을 올려보세요!</p>
-                    <button onClick={openAddModal} className={`${STYLES.buttonPrimary} px-6 py-3`}>첫 곡 추천하기</button>
+                    <button onClick={openAddModal} className={`${STYLES.buttonAccent} px-6 py-3`}>첫 곡 추천하기</button>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
@@ -261,11 +265,11 @@ export const SongSelectorView = React.memo(({
                                 onClick={() => handleCardClick(song)}
                                 onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleCardClick(song); } }}
                                 aria-label={`${song.title} - ${song.artist}, 좋아요 ${song.likes || 0}개. 클릭하면 추천자 확인 및 자동 재생`}
-                                className={`group apple-bento-card rounded-[1.75rem] p-5 sm:p-6 flex flex-col justify-between cursor-pointer text-left ${isSelected ? 'border-[#30D158]/70 ring-1 ring-[#30D158]/40 bg-white/[0.08]' : ''}`}
+                                className={`group apple-bento-card rounded-[1.75rem] p-5 sm:p-6 flex flex-col justify-between cursor-pointer text-left ${isSelected ? 'border-[#6EE7B7]/70 ring-1 ring-[#6EE7B7]/40 bg-white/[0.08]' : ''}`}
                             >
                                 <div>
                                     <div className="flex items-center justify-between gap-2 mb-4">
-                                        <span className={`text-xs font-medium px-2.5 py-0.5 rounded-full tabular-nums ${rank === 1 && (song.likes || 0) > 0 ? 'bg-[#30D158] text-black' : 'bg-white/[0.08] text-[#A1A1A6]'}`}>
+                                        <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full tabular-nums ${rank === 1 && (song.likes || 0) > 0 ? 'bg-[#6EE7B7] text-[#042117]' : 'bg-white/[0.08] text-[#A1A1A6]'}`}>
                                             {rank === 1 && (song.likes || 0) > 0 ? '★ 인기 1위' : `${rank}위`}
                                         </span>
                                         <div className="flex items-center space-x-1">
@@ -274,7 +278,7 @@ export const SongSelectorView = React.memo(({
                                                 onClick={(e) => { e.stopPropagation(); onToggleLike(song.id); }}
                                                 aria-pressed={isLiked}
                                                 aria-label={isLiked ? '좋아요 취소' : '좋아요'}
-                                                className={`touch-target flex items-center space-x-1.5 px-3 py-1.5 rounded-full border text-xs font-medium tabular-nums transition-all ${isLiked ? 'bg-[#30D158]/18 border-[#30D158]/50 text-[#30D158]' : 'bg-white/[0.06] border-white/[0.1] text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/[0.12]'}`}
+                                                className={`touch-target flex items-center space-x-1.5 px-3 py-1.5 rounded-full border text-xs font-medium tabular-nums transition-all ${isLiked ? 'bg-[#6EE7B7]/18 border-[#6EE7B7]/50 text-[#6EE7B7]' : 'bg-white/[0.06] border-white/[0.1] text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/[0.12]'}`}
                                             >
                                                 <Icon name="heart" className="w-3.5 h-3.5" />
                                                 <span>{song.likes || 0}</span>
@@ -321,7 +325,7 @@ export const SongSelectorView = React.memo(({
                                 {isSelected ? (
                                     <div className="mt-2 pt-3 border-t border-white/[0.1] space-y-1.5 animate-fade-in">
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="inline-flex items-center space-x-1.5 text-xs font-medium text-[#30D158]">
+                                            <span className="inline-flex items-center space-x-1.5 text-xs font-medium text-[#6EE7B7]">
                                                 <Icon name="user" className="w-3.5 h-3.5" />
                                                 <span>{song.recommendedBy}님이 올린 곡</span>
                                             </span>
@@ -344,7 +348,7 @@ export const SongSelectorView = React.memo(({
             )}
 
             {activeSong && (
-                <div className="fixed bottom-3 left-3 right-3 lg:left-[272px] lg:right-6 z-40 safe-bottom pointer-events-none">
+                <div className="fixed bottom-[calc(4.6rem+env(safe-area-inset-bottom,0px))] lg:bottom-3 left-3 right-3 lg:left-[272px] lg:right-6 z-40 pointer-events-none">
                     <div className="max-w-4xl mx-auto apple-modal-panel rounded-[1.5rem] p-4 sm:px-6 sm:py-4 pointer-events-auto animate-fade-in">
                         <div className="flex flex-col gap-3">
                             <div className="flex items-center justify-between gap-3">
@@ -359,7 +363,7 @@ export const SongSelectorView = React.memo(({
                                     <div className="min-w-0">
                                         <div className="flex items-center space-x-2">
                                             <span className="text-sm font-medium text-[#F5F5F7] truncate">{activeSong.title}</span>
-                                            <span className="text-xs font-medium text-[#30D158] bg-[#30D158]/15 px-2 py-0.5 rounded-full shrink-0">
+                                            <span className="text-xs font-medium text-[#6EE7B7] bg-[#6EE7B7]/15 px-2 py-0.5 rounded-full shrink-0">
                                                 {activeSong.recommendedBy}님 추천
                                             </span>
                                         </div>
@@ -409,7 +413,7 @@ export const SongSelectorView = React.memo(({
                                         onChange={handleSeekInput}
                                         disabled={!duration || isLoadingAudio}
                                         aria-label="재생 위치 조절"
-                                        style={{ background: `linear-gradient(to right, #30D158 ${progressPct}%, rgba(255,255,255,0.16) ${progressPct}%)` }}
+                                        style={{ background: `linear-gradient(to right, #6EE7B7 ${progressPct}%, rgba(255,255,255,0.16) ${progressPct}%)` }}
                                         className="apple-range flex-1 disabled:opacity-50"
                                     />
                                     <span className="text-xs text-[#A1A1A6] tabular-nums w-9 shrink-0">

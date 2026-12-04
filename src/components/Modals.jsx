@@ -34,7 +34,7 @@ export const ServerPasscodeModal = ({ server, onVerify, onClose }) => {
             footer={
                 <>
                     <button onClick={onClose} className="flex-1 py-3.5 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                    <button onClick={handleSubmit} disabled={isChecking} className={`flex-[2] py-3.5 ${STYLES.buttonPrimary}`}>
+                    <button onClick={handleSubmit} disabled={isChecking} className={`flex-[2] py-3.5 ${STYLES.buttonAccent}`}>
                         {isChecking ? '확인 중...' : '입장하기'}
                     </button>
                 </>
@@ -115,7 +115,7 @@ export const AuthRequiredModal = ({ actionLabel, onLogin, onAdminAccess, onClose
             footer={
                 <>
                     <button onClick={() => onClose(false)} className="flex-1 py-3.5 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                    <button onClick={handleSubmit} disabled={isBusy} className={`flex-[2] py-3.5 ${STYLES.buttonPrimary}`}>
+                    <button onClick={handleSubmit} disabled={isBusy} className={`flex-[2] py-3.5 ${STYLES.buttonAccent}`}>
                         {isBusy ? '확인 중...' : '로그인하고 계속하기'}
                     </button>
                 </>
@@ -187,7 +187,7 @@ export const GroupModal = ({ onSave, onClose }) => {
         <ModalLayout title="새로운 팀 추가" description="조율할 밴드나 팀 이름을 입력하세요." onClose={onClose} footer={
             <>
                 <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonPrimary}`}>팀 만들기</button>
+                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonAccent}`}>팀 만들기</button>
             </>
         }>
             <div>
@@ -221,7 +221,7 @@ export const MemberModal = ({ defaultName = '', onSave, onClose }) => {
         <ModalLayout title="멤버 초대" description="일정을 함께 맞출 팀원 이름(로그인 닉네임)을 입력하세요." onClose={onClose} footer={
             <>
                 <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonPrimary}`}>멤버 추가</button>
+                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonAccent}`}>멤버 추가</button>
             </>
         }>
             <div>
@@ -260,7 +260,7 @@ export const NoticeModal = ({ onSave, onClose }) => {
         <ModalLayout title="새 소식 작성" description="공지사항이나 게시글을 작성하세요." onClose={onClose} footer={
             <>
                 <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonPrimary}`}>등록하기</button>
+                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonAccent}`}>등록하기</button>
             </>
         }>
             <div className="space-y-4">
@@ -294,7 +294,7 @@ export const EditNoticeModal = ({ notice, onSave, onClose }) => {
         <ModalLayout title="소식 수정하기" description="게시글 내용을 수정하세요." onClose={onClose} footer={
             <>
                 <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonPrimary}`}>수정 완료</button>
+                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonAccent}`}>수정 완료</button>
             </>
         }>
             <div className="space-y-4">
@@ -324,7 +324,7 @@ export const CommentModal = ({ onSave, onClose }) => {
         <ModalLayout title="댓글 작성" description="의견을 남겨주세요." onClose={onClose} footer={
             <>
                 <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonPrimary}`}>댓글 달기</button>
+                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonAccent}`}>댓글 달기</button>
             </>
         }>
             <div>
@@ -367,7 +367,7 @@ export const ReservationModal = ({ tempData, existingReservations = [], isEdit =
             footer={
                 <>
                     <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                    <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonPrimary}`}>
+                    <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonAccent}`}>
                         {isEdit ? '수정 저장하기' : conflicts.length > 0 ? '겹침 확인 후 저장' : '일정 저장하기'}
                     </button>
                 </>
@@ -548,7 +548,7 @@ export const SongAddModal = ({ onClose, onSave, currentUserName, existingSongs =
         <ModalLayout title="하고 싶은 곡 추천하기" description="음악을 검색해 바로 등록하고 함께 들어보세요." onClose={() => { stopPreview(); onClose(); }} footer={
             <>
                 <button onClick={() => { stopPreview(); onClose(); }} className="flex-1 py-3 text-sm font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-3 ${STYLES.buttonPrimary}`}>곡 등록하기</button>
+                <button onClick={handleSubmit} className={`flex-[2] py-3 ${STYLES.buttonAccent}`}>곡 등록하기</button>
             </>
         }>
             <div className="space-y-4">
@@ -582,7 +582,7 @@ export const SongAddModal = ({ onClose, onSave, currentUserName, existingSongs =
                                 onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); runSearch(); } }}
                                 autoFocus
                             />
-                            <button type="button" onClick={() => runSearch()} disabled={isSearching} className={`${STYLES.buttonPrimary} px-5 shrink-0`}>
+                            <button type="button" onClick={() => runSearch()} disabled={isSearching} className={`${STYLES.buttonAccent} px-5 shrink-0`}>
                                 {isSearching ? '검색중' : '검색'}
                             </button>
                         </div>
@@ -606,7 +606,7 @@ export const SongAddModal = ({ onClose, onSave, currentUserName, existingSongs =
                         {searchError && <p className="text-xs text-[#FF453A]">{searchError}</p>}
 
                         {selectedTrack && (
-                            <div className="p-3 rounded-2xl bg-[#30D158]/12 border border-[#30D158]/35 flex items-center justify-between gap-3">
+                            <div className="p-3 rounded-2xl bg-[#6EE7B7]/12 border border-[#6EE7B7]/35 flex items-center justify-between gap-3">
                                 <div className="flex items-center space-x-3 min-w-0">
                                     {security.sanitizeHttpsUrl(selectedTrack.artworkUrl) ? (
                                         <img src={security.sanitizeHttpsUrl(selectedTrack.artworkUrl)} alt="" className="w-11 h-11 rounded-xl object-cover shrink-0" />
@@ -614,7 +614,7 @@ export const SongAddModal = ({ onClose, onSave, currentUserName, existingSongs =
                                         <div className="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center shrink-0"><Icon name="music" className="w-5 h-5" /></div>
                                     )}
                                     <div className="min-w-0">
-                                        <div className="text-xs text-[#30D158] font-medium">선택된 곡</div>
+                                        <div className="text-xs text-[#6EE7B7] font-medium">선택된 곡</div>
                                         <div className="text-sm font-medium text-[#F5F5F7] truncate">{selectedTrack.title}</div>
                                         <div className="text-xs text-[#A1A1A6] truncate">{selectedTrack.artist}</div>
                                     </div>
@@ -635,7 +635,7 @@ export const SongAddModal = ({ onClose, onSave, currentUserName, existingSongs =
                                         <div
                                             key={item.trackId}
                                             onClick={() => { setSelectedTrack(item); if (error) setError(''); }}
-                                            className={`p-2.5 rounded-2xl border flex items-center justify-between gap-2.5 cursor-pointer transition-all ${isChosen ? 'bg-white/[0.12] border-[#30D158]/60' : 'bg-white/[0.03] border-white/[0.07] hover:bg-white/[0.08]'}`}
+                                            className={`p-2.5 rounded-2xl border flex items-center justify-between gap-2.5 cursor-pointer transition-all ${isChosen ? 'bg-white/[0.12] border-[#6EE7B7]/60' : 'bg-white/[0.03] border-white/[0.07] hover:bg-white/[0.08]'}`}
                                         >
                                             <div className="flex items-center space-x-3 min-w-0">
                                                 {security.sanitizeHttpsUrl(item.artworkUrl) ? (
@@ -654,12 +654,12 @@ export const SongAddModal = ({ onClose, onSave, currentUserName, existingSongs =
                                                         type="button"
                                                         onClick={(e) => { e.stopPropagation(); toggleResultPreview(item); }}
                                                         aria-label={isPreviewing ? '미리듣기 중지' : '미리듣기'}
-                                                        className={`p-2 rounded-full border transition-colors ${isPreviewing ? 'bg-[#30D158] text-black border-[#30D158]' : 'bg-white/[0.07] text-[#F5F5F7] border-white/[0.1] hover:bg-white/[0.16]'}`}
+                                                        className={`p-2 rounded-full border transition-colors ${isPreviewing ? 'bg-[#6EE7B7] text-[#042117] border-[#6EE7B7]' : 'bg-white/[0.07] text-[#F5F5F7] border-white/[0.1] hover:bg-white/[0.16]'}`}
                                                     >
                                                         <Icon name={isPreviewing ? 'pause' : 'play'} className="w-3.5 h-3.5" />
                                                     </button>
                                                 )}
-                                                <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${isDuplicate ? 'bg-amber-400/20 text-amber-300' : isChosen ? 'bg-[#30D158] text-black' : 'bg-white/[0.08] text-[#F5F5F7]'}`}>
+                                                <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${isDuplicate ? 'bg-amber-400/20 text-amber-300' : isChosen ? 'bg-[#6EE7B7] text-[#042117]' : 'bg-white/[0.08] text-[#F5F5F7]'}`}>
                                                     {isDuplicate ? '등록됨' : isChosen ? '선택됨' : '선택'}
                                                 </span>
                                             </div>
@@ -723,7 +723,7 @@ export const HelpModal = ({ onClose }) => {
     ];
     return (
         <ModalLayout title="사용 방법 안내" description="처음 오신 분들을 위한 핵심 기능 안내입니다." onClose={onClose} footer={
-            <button onClick={onClose} className={`w-full py-4 ${STYLES.buttonPrimary}`}>확인했어요</button>
+            <button onClick={onClose} className={`w-full py-4 ${STYLES.buttonAccent}`}>확인했어요</button>
         }>
             <div className="space-y-4">
                 {guides.map((g, i) => (

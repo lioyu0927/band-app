@@ -382,7 +382,7 @@ export const App = () => {
                                         t.undoAction();
                                         dismissToast(t.id);
                                     }}
-                                    className="text-[#30D158] font-medium hover:underline shrink-0"
+                                    className="text-[#6EE7B7] font-medium hover:underline shrink-0"
                                 >
                                     되돌리기
                                 </button>

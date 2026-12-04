@@ -40,16 +40,13 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
     return (
         <div className="min-h-screen flex flex-col">
             <main id="main-content" tabIndex="-1" className="flex-grow outline-none flex flex-col justify-center max-w-5xl w-full mx-auto px-5 sm:px-8 py-10 sm:py-16 animate-fade-in">
-                <div className="mb-8 flex flex-col items-start gap-2.5">
+                <div className="mb-6 flex flex-col items-start gap-2">
                     <div className="flex items-center space-x-3">
-                        <div className="w-11 h-11 bg-[#F5F5F7] rounded-2xl flex items-center justify-center shadow-lg shadow-black/30 shrink-0">
-                            <Icon name="mic-2" className="text-black w-5 h-5" />
+                        <div className="w-11 h-11 bg-[#6EE7B7] rounded-2xl flex items-center justify-center shadow-lg shadow-[#6EE7B7]/25 shrink-0">
+                            <Icon name="mic-2" className="text-[#042117] w-5 h-5" />
                         </div>
                         <h1 className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tracking-tight">밴드 서버 선택</h1>
                     </div>
-                    <p className="text-sm text-[#A1A1A6] font-normal leading-relaxed max-w-2xl">
-                        목록에서 우리 밴드 서버를 선택해 입장하거나 새 서버를 만드세요. 서버마다 예약·일정·곡·채팅이 독립적으로 관리됩니다.
-                    </p>
                 </div>
 
                 <section aria-labelledby="create-server-heading" className="apple-glass rounded-[1.75rem] p-5 sm:p-6 mb-8">
@@ -90,7 +87,7 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
                             </button>
                         </div>
                         <div className="md:col-span-3">
-                            <button type="submit" disabled={isCreating} className={`w-full ${STYLES.buttonPrimary} px-5 py-3 flex items-center justify-center space-x-1.5`}>
+                            <button type="submit" disabled={isCreating} className={`w-full ${STYLES.buttonAccent} px-5 py-3 flex items-center justify-center space-x-1.5`}>
                                 <Icon name="plus-circle" className="w-4 h-4" />
                                 <span>{isCreating ? '생성 중...' : '서버 만들기'}</span>
                             </button>
@@ -105,8 +102,8 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
                         <div className="flex items-center space-x-2.5">
                             <h2 id="server-list-heading" className="text-sm font-medium text-[#A1A1A6]">서버 목록 ({servers.length})</h2>
                             {dbStatus === 'connected' && (
-                                <span className="inline-flex items-center space-x-1.5 text-[11px] font-medium text-[#30D158] bg-[#30D158]/12 border border-[#30D158]/30 px-2.5 py-0.5 rounded-full">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-[#30D158]" aria-hidden="true"></span>
+                                <span className="inline-flex items-center space-x-1.5 text-[11px] font-medium text-[#6EE7B7] bg-[#6EE7B7]/12 border border-[#6EE7B7]/30 px-2.5 py-0.5 rounded-full">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#6EE7B7]" aria-hidden="true"></span>
                                     <span>실시간 동기화</span>
                                 </span>
                             )}
@@ -152,7 +149,7 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
                                         className="group apple-bento-card rounded-[1.5rem] p-5 flex items-center justify-between gap-3 cursor-pointer text-left"
                                     >
                                         <div className="flex items-center space-x-3.5 min-w-0">
-                                            <div className="w-11 h-11 rounded-2xl bg-[#30D158]/15 border border-[#30D158]/30 text-[#30D158] flex items-center justify-center font-medium text-base shrink-0">
+                                            <div className="w-11 h-11 rounded-2xl bg-[#6EE7B7]/15 border border-[#6EE7B7]/30 text-[#6EE7B7] flex items-center justify-center font-semibold text-base shrink-0">
                                                 {(srv.name || '?').slice(0, 1)}
                                             </div>
                                             <div className="min-w-0">
@@ -169,7 +166,7 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
                                                 </div>
                                             </div>
                                         </div>
-                                        <Icon name="arrow-right" className="w-4 h-4 text-[#7A7A80] group-hover:text-[#30D158] group-hover:translate-x-0.5 transition-all shrink-0" />
+                                        <Icon name="arrow-right" className="w-4 h-4 text-[#7A7A80] group-hover:text-[#6EE7B7] group-hover:translate-x-0.5 transition-all shrink-0" />
                                     </div>
                                 );
                             })}

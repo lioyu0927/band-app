@@ -12,19 +12,16 @@ export const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout, onAd
 
     if (currentUser) {
         return (
-            <div className="mb-8 apple-glass rounded-3xl px-5 py-4 sm:px-6 sm:py-5 border-[#30D158]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in">
+            <div className="mb-5 apple-glass rounded-3xl px-5 py-3.5 sm:px-6 sm:py-4 border-[#6EE7B7]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
                 <div className="flex items-center space-x-3.5 min-w-0">
-                    <div className="w-11 h-11 rounded-full bg-[#30D158]/15 border border-[#30D158]/35 text-[#30D158] flex items-center justify-center font-medium text-base shrink-0" aria-hidden="true">
+                    <div className="w-10 h-10 rounded-full bg-[#6EE7B7]/15 border border-[#6EE7B7]/35 text-[#6EE7B7] flex items-center justify-center font-semibold text-base shrink-0" aria-hidden="true">
                         {(currentUser.name || '?').slice(0, 1)}
                     </div>
                     <div className="min-w-0">
                         <div className="flex items-center space-x-2">
                             <span className="text-sm sm:text-base font-medium text-[#F5F5F7] truncate">{currentUser.name}님으로 접속 중</span>
-                            <span className="text-xs font-medium text-[#30D158] bg-[#30D158]/15 px-2.5 py-0.5 rounded-full shrink-0">인증됨</span>
+                            <span className="text-xs font-medium text-[#6EE7B7] bg-[#6EE7B7]/15 px-2.5 py-0.5 rounded-full shrink-0">인증됨</span>
                         </div>
-                        <p className="text-xs sm:text-sm text-[#A1A1A6] font-normal mt-0.5 leading-relaxed">
-                            내 이름으로 작성한 예약·공지·추천곡·일정은 내 계정에서만 수정·삭제할 수 있습니다.
-                        </p>
                     </div>
                 </div>
                 <button
@@ -78,18 +75,18 @@ export const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout, onAd
     };
 
     return (
-        <section aria-labelledby="guest-login-heading" className="mb-8 apple-glass rounded-[1.75rem] p-5 sm:p-7 animate-fade-in">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="lg:max-w-sm space-y-2.5">
-                    <div className="inline-flex items-center space-x-1.5 text-xs font-medium text-[#30D158] bg-[#30D158]/12 border border-[#30D158]/25 px-3 py-1 rounded-full">
+        <section aria-labelledby="guest-login-heading" className="mb-6 apple-glass rounded-[1.75rem] p-5 sm:p-6 animate-fade-in">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                <div className="lg:max-w-sm space-y-2">
+                    <div className="inline-flex items-center space-x-1.5 text-xs font-medium text-[#6EE7B7] bg-[#6EE7B7]/12 border border-[#6EE7B7]/25 px-3 py-1 rounded-full">
                         <Icon name="user-check" className="w-3.5 h-3.5" />
                         <span>간편 게스트 로그인</span>
                     </div>
                     <h2 id="guest-login-heading" className="text-lg sm:text-xl font-medium text-[#F5F5F7] tracking-tight">
                         이름과 비밀번호만으로 바로 시작
                     </h2>
-                    <p id="guest-login-help" className="text-sm text-[#A1A1A6] font-normal leading-relaxed">
-                        <strong className="text-[#F5F5F7] font-medium">사용할 이름</strong>과 <strong className="text-[#F5F5F7] font-medium">비밀번호(4자 이상)</strong>로 로그인하면 다른 기기에서도 내 계정으로 이어서 작성·수정·삭제할 수 있습니다.
+                    <p id="guest-login-help" className="text-xs sm:text-sm text-[#A1A1A6] font-normal leading-relaxed">
+                        <strong className="text-[#F5F5F7] font-medium">이름</strong>과 <strong className="text-[#F5F5F7] font-medium">비밀번호(4자 이상)</strong>로 로그인하면 다른 기기에서도 내 계정으로 이어서 사용할 수 있습니다.
                     </p>
                 </div>
 
@@ -159,7 +156,7 @@ export const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout, onAd
                         </p>
                     )}
 
-                    <button type="submit" disabled={isBusy} className={`w-full py-3 ${STYLES.buttonPrimary}`}>
+                    <button type="submit" disabled={isBusy} className={`w-full py-3 ${STYLES.buttonAccent}`}>
                         {isBusy ? '확인 중...' : '게스트로 시작하기'}
                     </button>
                 </form>
