@@ -302,6 +302,54 @@ const helpers = {
     }
 };
 
+const ADMIN_PASSCODE = '220424';
+const TRAFFIC_STORAGE_KEY = 'band_traffic_logs';
+
+const trafficTracker = (() => {
+    let dbDisabled = false;
+    const readLocal = () => {
+        try {
+            const raw = localStorage.getItem(TRAFFIC_STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            return [];
+        }
+    };
+    const writeLocal = (list) => {
+        try {
+            localStorage.setItem(TRAFFIC_STORAGE_KEY, JSON.stringify(list.slice(0, 400)));
+        } catch (e) {}
+    };
+    return {
+        getLocalLogs: readLocal,
+        clearLocalLogs: () => {
+            writeLocal([]);
+            window.dispatchEvent(new CustomEvent('band-traffic-event', { detail: { cleared: true } }));
+        },
+        track: (eventType, { serverId = '', path = '', actor = 'guest', detail = '' } = {}) => {
+            const entry = {
+                id: `tr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                server_id: String(serverId || ''),
+                event_type: String(eventType || 'event'),
+                path: String(path || window.location.pathname || '/'),
+                actor: String(actor || 'guest'),
+                detail: String(detail || ''),
+                created_at: new Date().toISOString()
+            };
+            const next = [entry, ...readLocal()].slice(0, 400);
+            writeLocal(next);
+            window.dispatchEvent(new CustomEvent('band-traffic-event', { detail: entry }));
+            if (supabaseClient && !dbDisabled) {
+                supabaseClient.from('traffic_logs').insert([entry]).then(({ error }) => {
+                    if (error && isDbSetupError(error)) dbDisabled = true;
+                }).catch(() => {});
+            }
+            return entry;
+        }
+    };
+})();
+
 // --- 3. Custom Hooks ---
 const useStorage = (key, initialValue) => {
     const [state, setState] = useState(() => {
@@ -978,7 +1026,7 @@ const NAV_ITEMS = [
     { id: 'chat_list', label: '메시지', icon: 'message-circle', desc: '커뮤니티 채널 채팅' }
 ];
 
-const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout }) => {
+const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout, onAdminAccess }) => {
     const [name, setName] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -1015,6 +1063,12 @@ const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout }) => {
     const handleSubmit = (e) => {
         e.preventDefault();
         const trimmedName = name.trim();
+        if (!trimmedName && password === ADMIN_PASSCODE && onAdminAccess) {
+            setError('');
+            setPassword('');
+            onAdminAccess();
+            return;
+        }
         if (!trimmedName) {
             setError('사용할 이름(닉네임)을 입력해 주세요.');
             return;
@@ -1079,7 +1133,15 @@ const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout }) => {
                                     className={`${STYLES.input} pr-11`}
                                     placeholder="••••"
                                     value={password}
-                                    onChange={e => { setPassword(e.target.value); if (error) setError(''); }}
+                                    onChange={e => {
+                                        const val = e.target.value;
+                                        setPassword(val);
+                                        if (error) setError('');
+                                        if (!name.trim() && val === ADMIN_PASSCODE && onAdminAccess) {
+                                            setPassword('');
+                                            onAdminAccess();
+                                        }
+                                    }}
                                 />
                                 <button
                                     type="button"
@@ -1277,7 +1339,7 @@ const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, onRefresh
     );
 });
 
-const HomeView = React.memo(({ server, onExitServer, onNavigate, onOpenHelp, counts, recommendation, currentUser, onLogin, onLogout }) => {
+const HomeView = React.memo(({ server, onExitServer, onNavigate, onOpenHelp, counts, recommendation, currentUser, onLogin, onLogout, onAdminAccess }) => {
     const topRecLabel = recommendation && recommendation.topDates.length > 0
         ? `추천 ${helpers.formatKoreanDate(recommendation.topDates[0])}`
         : `예약 ${counts.reservations}건`;
@@ -1353,7 +1415,7 @@ const HomeView = React.memo(({ server, onExitServer, onNavigate, onOpenHelp, cou
                 </div>
             )}
 
-            <GuestLoginCard currentUser={currentUser} onLogin={onLogin} onLogout={onLogout} />
+            <GuestLoginCard currentUser={currentUser} onLogin={onLogin} onLogout={onLogout} onAdminAccess={onAdminAccess} />
 
             <div aria-label="주요 메뉴" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4 sm:gap-5">
                 {featuredBlocks.map(block => (
@@ -2771,8 +2833,1369 @@ const NoticeSection = React.memo(({ notices, onAddNotice, onAddComment, onDelete
     );
 });
 
+// --- 6.5. Admin Visualizations & Management Console ---
+const ADMIN_TABLES = [
+    { id: 'servers', label: '서버', color: '#30D158', localSuffix: null },
+    { id: 'reservations', label: '합주 예약', color: '#6366F1', localSuffix: 'reservations' },
+    { id: 'coordinations', label: '일정 조율', color: '#10B981', localSuffix: 'coordinations' },
+    { id: 'songs', label: '추천곡', color: '#EC4899', localSuffix: 'songs' },
+    { id: 'notices', label: '소식통', color: '#F59E0B', localSuffix: 'notices' },
+    { id: 'messages', label: '채팅', color: '#06B6D4', localSuffix: 'messages' },
+    { id: 'traffic_logs', label: '트래픽 로그', color: '#A855F7', localSuffix: null }
+];
+
+const EVENT_TYPE_META = {
+    page_view: { label: '페이지 조회', color: '#38BDF8' },
+    server_enter: { label: '서버 입장', color: '#30D158' },
+    server_create: { label: '서버 생성', color: '#10B981' },
+    server_delete: { label: '서버 삭제', color: '#FF453A' },
+    guest_login: { label: '게스트 로그인', color: '#818CF8' },
+    reservation_add: { label: '예약 등록', color: '#6366F1' },
+    reservation_delete: { label: '예약 삭제', color: '#F87171' },
+    coord_update: { label: '일정 체크', color: '#34D399' },
+    song_add: { label: '곡 추천', color: '#EC4899' },
+    song_like: { label: '곡 좋아요', color: '#F472B6' },
+    song_delete: { label: '곡 삭제', color: '#FB7185' },
+    notice_add: { label: '소식 등록', color: '#F59E0B' },
+    comment_add: { label: '댓글 등록', color: '#FBBF24' },
+    chat_send: { label: '채팅 전송', color: '#06B6D4' },
+    admin_ping: { label: '어드민 핑', color: '#A855F7' }
+};
+
+const LiveTrafficChart = React.memo(({ series, isLive, onToggleLive, onTestPing }) => {
+    const [hoverIdx, setHoverIdx] = useState(null);
+    const width = 680;
+    const height = 210;
+    const pad = { top: 20, right: 44, bottom: 28, left: 36 };
+    const plotW = width - pad.left - pad.right;
+    const plotH = height - pad.top - pad.bottom;
+
+    const maxEvents = Math.max(4, ...series.map(p => p.events || 0));
+    const maxLatency = Math.max(50, ...series.map(p => p.latency || 0));
+    const count = Math.max(2, series.length);
+
+    const getX = (i) => pad.left + (i / (count - 1)) * plotW;
+    const getEventY = (v) => pad.top + plotH - ((v || 0) / maxEvents) * plotH;
+    const getLatY = (v) => pad.top + plotH - ((v || 0) / maxLatency) * plotH;
+
+    const eventPoints = series.map((p, i) => ({ x: getX(i), y: getEventY(p.events), ...p }));
+    const latPoints = series.map((p, i) => ({ x: getX(i), y: getLatY(p.latency), ...p }));
+
+    const buildSmoothPath = (pts) => {
+        if (pts.length === 0) return '';
+        if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+        let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+        for (let i = 0; i < pts.length - 1; i++) {
+            const p0 = pts[i];
+            const p1 = pts[i + 1];
+            const cx = ((p0.x + p1.x) / 2).toFixed(1);
+            d += ` C ${cx} ${p0.y.toFixed(1)}, ${cx} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+        }
+        return d;
+    };
+
+    const eventLinePath = buildSmoothPath(eventPoints);
+    const eventAreaPath = eventPoints.length > 0
+        ? `${eventLinePath} L ${eventPoints[eventPoints.length - 1].x.toFixed(1)} ${(pad.top + plotH).toFixed(1)} L ${eventPoints[0].x.toFixed(1)} ${(pad.top + plotH).toFixed(1)} Z`
+        : '';
+    const latLinePath = buildSmoothPath(latPoints);
+
+    const latest = series[series.length - 1] || { events: 0, latency: 0, label: '-' };
+    const avgLatency = series.length > 0 ? Math.round(series.reduce((sum, p) => sum + (p.latency || 0), 0) / series.length) : 0;
+    const totalWindowEvents = series.reduce((sum, p) => sum + (p.events || 0), 0);
+    const activePoint = hoverIdx !== null && series[hoverIdx] ? series[hoverIdx] : null;
+
+    return (
+        <div className={`${STYLES.card} p-5 sm:p-6`}>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                    <div className="flex items-center space-x-2.5">
+                        <span className={`inline-flex items-center space-x-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${isLive ? 'bg-[#30D158]/15 text-[#30D158] border-[#30D158]/35' : 'bg-white/[0.06] text-[#A1A1A6] border-white/[0.1]'}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${isLive ? 'bg-[#30D158] animate-pulse' : 'bg-[#7A7A80]'}`}></span>
+                            <span>{isLive ? 'LIVE · 2초 자동갱신' : '일시정지됨'}</span>
+                        </span>
+                        <h3 className="text-base sm:text-lg font-medium text-[#F5F5F7] tracking-tight">실시간 트래픽 & DB 응답속도</h3>
+                    </div>
+                    <p className="text-xs text-[#A1A1A6] mt-1">
+                        초록 영역: 실시간 이벤트 수 · 파란 선: DB 응답 지연(ms)
+                    </p>
+                </div>
+                <div className="flex items-center space-x-2">
+                    <button
+                        type="button"
+                        onClick={onTestPing}
+                        className="px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.1] text-xs font-medium text-[#F5F5F7] transition-colors inline-flex items-center space-x-1.5"
+                    >
+                        <Icon name="zap" className="w-3.5 h-3.5 text-[#30D158]" />
+                        <span>테스트 핑</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onToggleLive}
+                        className="px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.1] text-xs font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors inline-flex items-center space-x-1.5"
+                    >
+                        <Icon name={isLive ? 'pause' : 'play'} className="w-3.5 h-3.5" />
+                        <span>{isLive ? '정지' : '재개'}</span>
+                    </button>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5 mb-4">
+                <div className="rounded-2xl apple-surface-2 px-3.5 py-2.5">
+                    <div className="text-[11px] text-[#A1A1A6]">최근 40초 이벤트</div>
+                    <div className="text-lg font-semibold text-[#30D158] tabular-nums mt-0.5">{totalWindowEvents}건</div>
+                </div>
+                <div className="rounded-2xl apple-surface-2 px-3.5 py-2.5">
+                    <div className="text-[11px] text-[#A1A1A6]">현재 응답속도</div>
+                    <div className="text-lg font-semibold text-sky-400 tabular-nums mt-0.5">{latest.latency}ms</div>
+                </div>
+                <div className="rounded-2xl apple-surface-2 px-3.5 py-2.5">
+                    <div className="text-[11px] text-[#A1A1A6]">평균 응답속도</div>
+                    <div className="text-lg font-semibold text-[#F5F5F7] tabular-nums mt-0.5">{avgLatency}ms</div>
+                </div>
+            </div>
+
+            <div className="relative w-full overflow-hidden">
+                <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto block select-none" role="img" aria-label="실시간 트래픽 및 응답속도 그래프">
+                    <defs>
+                        <linearGradient id="adminTrafficAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#30D158" stopOpacity="0.42" />
+                            <stop offset="100%" stopColor="#30D158" stopOpacity="0.02" />
+                        </linearGradient>
+                    </defs>
+
+                    {[0, 0.25, 0.5, 0.75, 1].map((ratio, idx) => {
+                        const y = pad.top + plotH * (1 - ratio);
+                        const evVal = Math.round(maxEvents * ratio);
+                        const latVal = Math.round(maxLatency * ratio);
+                        return (
+                            <g key={idx}>
+                                <line x1={pad.left} y1={y} x2={width - pad.right} y2={y} stroke="rgba(255,255,255,0.08)" strokeDasharray="3 4" />
+                                <text x={pad.left - 8} y={y + 4} textAnchor="end" fill="#7A7A80" fontSize="10">{evVal}</text>
+                                <text x={width - pad.right + 6} y={y + 4} textAnchor="start" fill="#38BDF8" fillOpacity="0.75" fontSize="10">{latVal}ms</text>
+                            </g>
+                        );
+                    })}
+
+                    {eventAreaPath && <path d={eventAreaPath} fill="url(#adminTrafficAreaGrad)" />}
+                    {eventLinePath && <path d={eventLinePath} fill="none" stroke="#30D158" strokeWidth="2.5" strokeLinecap="round" />}
+                    {latLinePath && <path d={latLinePath} fill="none" stroke="#38BDF8" strokeWidth="2" strokeDasharray="5 3" strokeLinecap="round" />}
+
+                    {series.map((p, i) => {
+                        const x = getX(i);
+                        const showLabel = i === 0 || i === series.length - 1 || i % 4 === 0;
+                        const isHover = hoverIdx === i;
+                        return (
+                            <g key={p.ts || i}>
+                                {showLabel && (
+                                    <text x={x} y={height - 6} textAnchor="middle" fill="#7A7A80" fontSize="10">{p.label}</text>
+                                )}
+                                {isHover && (
+                                    <line x1={x} y1={pad.top} x2={x} y2={pad.top + plotH} stroke="rgba(255,255,255,0.3)" strokeWidth="1" />
+                                )}
+                                <circle cx={x} cy={getEventY(p.events)} r={isHover ? 5 : 2.5} fill="#30D158" stroke="#060708" strokeWidth="1.5" />
+                                <circle cx={x} cy={getLatY(p.latency)} r={isHover ? 4.5 : 2} fill="#38BDF8" stroke="#060708" strokeWidth="1.5" />
+                                <rect
+                                    x={x - plotW / (count * 2)}
+                                    y={pad.top}
+                                    width={plotW / count}
+                                    height={plotH}
+                                    fill="transparent"
+                                    className="cursor-crosshair"
+                                    onMouseEnter={() => setHoverIdx(i)}
+                                    onMouseLeave={() => setHoverIdx(null)}
+                                />
+                            </g>
+                        );
+                    })}
+                </svg>
+
+                {activePoint && (
+                    <div className="mt-2 px-3.5 py-2 rounded-xl bg-black/50 border border-white/[0.12] flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                        <span className="text-[#A1A1A6]">시각 <strong className="text-[#F5F5F7]">{activePoint.label}</strong></span>
+                        <span className="text-[#30D158]">이벤트 <strong>{activePoint.events}건</strong></span>
+                        <span className="text-sky-400">DB 응답 <strong>{activePoint.latency}ms</strong></span>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+});
+
+const HourlyTrafficBarChart = React.memo(({ trafficLogs }) => {
+    const [hoverHour, setHoverHour] = useState(null);
+    const currentHour = new Date().getHours();
+
+    const buckets = useMemo(() => {
+        const now = Date.now();
+        const result = [];
+        for (let offset = 11; offset >= 0; offset--) {
+            const dt = new Date(now - offset * 3600000);
+            const y = dt.getFullYear();
+            const m = dt.getMonth();
+            const d = dt.getDate();
+            const h = dt.getHours();
+            result.push({ key: `${y}-${m}-${d}-${h}`, hour: h, label: `${String(h).padStart(2, '0')}시`, count: 0 });
+        }
+        const map = Object.fromEntries(result.map(b => [b.key, b]));
+        (trafficLogs || []).forEach(log => {
+            const ts = log.created_at ? new Date(log.created_at).getTime() : 0;
+            if (!ts) return;
+            const dt = new Date(ts);
+            const k = `${dt.getFullYear()}-${dt.getMonth()}-${dt.getDate()}-${dt.getHours()}`;
+            if (map[k]) map[k].count += 1;
+        });
+        return result;
+    }, [trafficLogs]);
+
+    const maxVal = Math.max(3, ...buckets.map(b => b.count));
+
+    return (
+        <div className={`${STYLES.card} p-5 sm:p-6 flex flex-col justify-between`}>
+            <div className="flex items-center justify-between gap-2 mb-4">
+                <div>
+                    <h3 className="text-base font-medium text-[#F5F5F7] tracking-tight">최근 12시간 트래픽 추이</h3>
+                    <p className="text-xs text-[#A1A1A6] mt-0.5">시간대별 누적 이벤트 분포</p>
+                </div>
+                {hoverHour !== null && buckets[hoverHour] && (
+                    <span className="text-xs font-medium text-[#30D158] bg-[#30D158]/15 border border-[#30D158]/30 px-2.5 py-1 rounded-full tabular-nums">
+                        {buckets[hoverHour].label} · {buckets[hoverHour].count}건
+                    </span>
+                )}
+            </div>
+            <div className="h-44 flex items-end justify-between gap-1.5 sm:gap-2 pt-4">
+                {buckets.map((b, idx) => {
+                    const pct = Math.max(6, Math.round((b.count / maxVal) * 100));
+                    const isNow = b.hour === currentHour && idx === buckets.length - 1;
+                    const isHovered = hoverHour === idx;
+                    return (
+                        <div
+                            key={b.key}
+                            className="flex-1 flex flex-col items-center justify-end h-full group cursor-pointer"
+                            onMouseEnter={() => setHoverHour(idx)}
+                            onMouseLeave={() => setHoverHour(null)}
+                            title={`${b.label}: ${b.count}건`}
+                        >
+                            <div className={`text-[10px] tabular-nums mb-1 transition-opacity ${b.count > 0 || isHovered ? 'text-[#F5F5F7] opacity-100' : 'opacity-0'}`}>
+                                {b.count}
+                            </div>
+                            <div className="w-full flex-1 flex items-end">
+                                <div
+                                    style={{ height: `${b.count === 0 ? 6 : pct}%` }}
+                                    className={`w-full rounded-t-lg transition-all duration-300 ${
+                                        isNow
+                                            ? 'bg-gradient-to-t from-[#30D158]/70 to-[#30D158] shadow-lg shadow-[#30D158]/25'
+                                            : b.count > 0
+                                                ? 'bg-gradient-to-t from-indigo-500/60 to-emerald-400/90 group-hover:brightness-125'
+                                                : 'bg-white/[0.08] group-hover:bg-white/[0.16]'
+                                    }`}
+                                ></div>
+                            </div>
+                            <div className={`text-[10px] tabular-nums mt-2 ${isNow ? 'text-[#30D158] font-medium' : 'text-[#7A7A80]'}`}>
+                                {b.hour}h
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+});
+
+const DbDistributionDonutChart = React.memo(({ tableData }) => {
+    const [hoveredId, setHoveredId] = useState(null);
+    const items = useMemo(() => ADMIN_TABLES.map(t => ({
+        ...t,
+        count: (tableData[t.id] || []).length
+    })), [tableData]);
+
+    const total = items.reduce((sum, it) => sum + it.count, 0);
+    const radius = 56;
+    const circumference = 2 * Math.PI * radius;
+
+    let cumulative = 0;
+    const segments = items.filter(it => it.count > 0).map(it => {
+        const fraction = total > 0 ? it.count / total : 0;
+        const dash = fraction * circumference;
+        const offset = -cumulative * circumference;
+        cumulative += fraction;
+        return { ...it, dash, offset, pct: Math.round(fraction * 100) };
+    });
+
+    const focused = items.find(i => i.id === hoveredId) || null;
+
+    return (
+        <div className={`${STYLES.card} p-5 sm:p-6`}>
+            <div className="mb-4">
+                <h3 className="text-base font-medium text-[#F5F5F7] tracking-tight">DB 테이블별 데이터 비중</h3>
+                <p className="text-xs text-[#A1A1A6] mt-0.5">전체 테이블 레코드 분포</p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-center gap-6">
+                <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
+                    <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90" role="img" aria-label="DB 테이블 데이터 분포 도넛 차트">
+                        <circle cx="70" cy="70" r={radius} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="16" />
+                        {segments.map(seg => (
+                            <circle
+                                key={seg.id}
+                                cx="70"
+                                cy="70"
+                                r={radius}
+                                fill="none"
+                                stroke={seg.color}
+                                strokeWidth={hoveredId === seg.id ? 20 : 16}
+                                strokeDasharray={`${seg.dash} ${circumference}`}
+                                strokeDashoffset={seg.offset}
+                                className="transition-all duration-300 cursor-pointer"
+                                onMouseEnter={() => setHoveredId(seg.id)}
+                                onMouseLeave={() => setHoveredId(null)}
+                            />
+                        ))}
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                        <span className="text-[11px] text-[#A1A1A6]">{focused ? focused.label : '총 레코드'}</span>
+                        <span className="text-xl font-semibold text-[#F5F5F7] tabular-nums">{focused ? focused.count : total}</span>
+                    </div>
+                </div>
+                <div className="flex-1 w-full grid grid-cols-2 gap-2">
+                    {items.map(it => {
+                        const pct = total > 0 ? Math.round((it.count / total) * 100) : 0;
+                        return (
+                            <div
+                                key={it.id}
+                                onMouseEnter={() => setHoveredId(it.id)}
+                                onMouseLeave={() => setHoveredId(null)}
+                                className={`px-3 py-2 rounded-xl border transition-colors cursor-default ${hoveredId === it.id ? 'bg-white/[0.1] border-white/[0.2]' : 'bg-white/[0.03] border-white/[0.07]'}`}
+                            >
+                                <div className="flex items-center justify-between gap-1.5">
+                                    <span className="flex items-center space-x-1.5 min-w-0">
+                                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: it.color }}></span>
+                                        <span className="text-xs text-[#D1D1D6] truncate">{it.label}</span>
+                                    </span>
+                                    <span className="text-xs font-medium text-[#F5F5F7] tabular-nums shrink-0">{it.count}</span>
+                                </div>
+                                <div className="text-[10px] text-[#7A7A80] tabular-nums mt-0.5 text-right">{pct}%</div>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        </div>
+    );
+});
+
+const ServerActivityChart = React.memo(({ servers, tableData }) => {
+    const rows = useMemo(() => {
+        const list = (servers || []).map(srv => {
+            const countOf = (tbl) => (tableData[tbl] || []).filter(r => String(r.server_id || '') === String(srv.id)).length;
+            const res = countOf('reservations');
+            const coord = countOf('coordinations');
+            const songs = countOf('songs');
+            const notices = countOf('notices');
+            const msgs = countOf('messages');
+            const total = res + coord + songs + notices + msgs;
+            return { id: srv.id, name: srv.name, res, coord, songs, notices, msgs, total };
+        });
+        return list.sort((a, b) => b.total - a.total);
+    }, [servers, tableData]);
+
+    const maxTotal = Math.max(1, ...rows.map(r => r.total));
+
+    return (
+        <div className={`${STYLES.card} p-5 sm:p-6`}>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                    <h3 className="text-base font-medium text-[#F5F5F7] tracking-tight">서버별 활성도 비교</h3>
+                    <p className="text-xs text-[#A1A1A6] mt-0.5">각 밴드 서버의 누적 데이터 구성</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[10px] text-[#A1A1A6]">
+                    <span className="inline-flex items-center space-x-1"><span className="w-2 h-2 rounded-full bg-[#6366F1]"></span><span>예약</span></span>
+                    <span className="inline-flex items-center space-x-1"><span className="w-2 h-2 rounded-full bg-[#10B981]"></span><span>조율</span></span>
+                    <span className="inline-flex items-center space-x-1"><span className="w-2 h-2 rounded-full bg-[#EC4899]"></span><span>곡</span></span>
+                    <span className="inline-flex items-center space-x-1"><span className="w-2 h-2 rounded-full bg-[#F59E0B]"></span><span>소식</span></span>
+                    <span className="inline-flex items-center space-x-1"><span className="w-2 h-2 rounded-full bg-[#06B6D4]"></span><span>채팅</span></span>
+                </div>
+            </div>
+            {rows.length === 0 ? (
+                <p className="text-xs text-[#7A7A80] py-8 text-center">등록된 밴드 서버가 없습니다.</p>
+            ) : (
+                <div className="space-y-3 max-h-60 overflow-y-auto custom-scrollbar pr-1">
+                    {rows.map(r => {
+                        const segs = [
+                            { key: 'res', val: r.res, color: '#6366F1' },
+                            { key: 'coord', val: r.coord, color: '#10B981' },
+                            { key: 'songs', val: r.songs, color: '#EC4899' },
+                            { key: 'notices', val: r.notices, color: '#F59E0B' },
+                            { key: 'msgs', val: r.msgs, color: '#06B6D4' }
+                        ];
+                        return (
+                            <div key={r.id} className="space-y-1">
+                                <div className="flex items-center justify-between text-xs">
+                                    <span className="font-medium text-[#F5F5F7] truncate">{r.name}</span>
+                                    <span className="text-[#A1A1A6] tabular-nums shrink-0 ml-2">{r.total}건</span>
+                                </div>
+                                <div className="w-full h-2.5 rounded-full bg-white/[0.06] overflow-hidden flex">
+                                    {r.total === 0 ? (
+                                        <div className="w-1 bg-white/15"></div>
+                                    ) : segs.filter(s => s.val > 0).map(s => (
+                                        <div
+                                            key={s.key}
+                                            style={{ width: `${(s.val / maxTotal) * 100}%`, backgroundColor: s.color }}
+                                            className="h-full transition-all duration-300"
+                                            title={`${s.key}: ${s.val}`}
+                                        ></div>
+                                    ))}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+        </div>
+    );
+});
+
+const RouteBreakdownBars = React.memo(({ trafficLogs }) => {
+    const items = useMemo(() => {
+        const counts = {};
+        (trafficLogs || []).forEach(log => {
+            const k = log.event_type || 'page_view';
+            counts[k] = (counts[k] || 0) + 1;
+        });
+        const total = Math.max(1, (trafficLogs || []).length);
+        return Object.entries(counts)
+            .map(([type, count]) => ({
+                type,
+                count,
+                pct: Math.round((count / total) * 100),
+                label: EVENT_TYPE_META[type]?.label || type,
+                color: EVENT_TYPE_META[type]?.color || '#30D158'
+            }))
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 6);
+    }, [trafficLogs]);
+
+    return (
+        <div className={`${STYLES.card} p-5 sm:p-6`}>
+            <div className="mb-4">
+                <h3 className="text-base font-medium text-[#F5F5F7] tracking-tight">이벤트 유형별 트래픽 비중</h3>
+                <p className="text-xs text-[#A1A1A6] mt-0.5">가장 활발히 사용되는 기능 상위 6개</p>
+            </div>
+            {items.length === 0 ? (
+                <p className="text-xs text-[#7A7A80] py-8 text-center">수집된 트래픽 이벤트가 아직 없습니다.</p>
+            ) : (
+                <div className="space-y-3">
+                    {items.map(it => (
+                        <div key={it.type} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                                <span className="text-[#F5F5F7] font-medium">{it.label}</span>
+                                <span className="text-[#A1A1A6] tabular-nums">{it.count}건 ({it.pct}%)</span>
+                            </div>
+                            <div className="w-full h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                                <div
+                                    style={{ width: `${Math.max(4, it.pct)}%`, backgroundColor: it.color }}
+                                    className="h-full rounded-full transition-all duration-300"
+                                ></div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+});
+
+const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServer, onCreateServer, onRenameServer, onPurgeServer, onRefreshGlobalServers, addToast }) => {
+    const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'servers' | 'database' | 'system'
+    const [selectedTable, setSelectedTable] = useState('servers');
+    const [serverFilter, setServerFilter] = useState('all');
+    const [searchQuery, setSearchQuery] = useState('');
+    const [inspectedRow, setInspectedRow] = useState(null);
+    const [newServerName, setNewServerName] = useState('');
+    const [editingServerId, setEditingServerId] = useState(null);
+    const [editingServerName, setEditingServerName] = useState('');
+    const [isLoadingSnapshot, setIsLoadingSnapshot] = useState(false);
+    const [isLive, setIsLive] = useState(true);
+
+    const [tableData, setTableData] = useState({
+        servers: [],
+        reservations: [],
+        coordinations: [],
+        songs: [],
+        notices: [],
+        messages: [],
+        traffic_logs: []
+    });
+    const [tableHealth, setTableHealth] = useState({});
+    const [liveSeries, setLiveSeries] = useState(() => {
+        const now = Date.now();
+        return Array.from({ length: 18 }, (_, i) => {
+            const dt = new Date(now - (17 - i) * 2000);
+            return {
+                ts: dt.getTime(),
+                label: dt.toLocaleTimeString('ko-KR', { minute: '2-digit', second: '2-digit', hour12: false }),
+                events: 0,
+                latency: 0
+            };
+        });
+    });
+
+    const pendingEventsRef = useRef(0);
+    const serversRef = useRef(servers);
+    serversRef.current = servers;
+
+    useEffect(() => {
+        document.title = '관리자 콘솔 · 시스템 모니터링';
+    }, []);
+
+    // 로컬 스토리지 전체 서버 데이터 수집 (DB 미설정 테이블 폴백용)
+    const collectLocalTableData = useCallback((srvList) => {
+        const list = srvList || [];
+        const reservations = [];
+        const coordinations = [];
+        const songs = [];
+        const notices = [];
+        const messages = [];
+
+        const safeRead = (key, fallback) => {
+            try {
+                const raw = localStorage.getItem(key);
+                return raw ? JSON.parse(raw) : fallback;
+            } catch (e) {
+                return fallback;
+            }
+        };
+
+        list.forEach(srv => {
+            const p = `band_s_${srv.id}_`;
+            (safeRead(`${p}reservations`, []) || []).forEach(r => reservations.push({ ...r, server_id: srv.id }));
+            (safeRead(`${p}coordinations`, []) || []).forEach(c => coordinations.push({ ...c, server_id: srv.id }));
+            (safeRead(`${p}songs`, []) || []).forEach(s => songs.push({ ...s, server_id: srv.id }));
+            (safeRead(`${p}notices`, []) || []).forEach(n => notices.push({ ...n, server_id: srv.id }));
+            const msgMap = safeRead(`${p}messages`, {});
+            if (msgMap && typeof msgMap === 'object') {
+                Object.entries(msgMap).forEach(([roomId, arr]) => {
+                    (Array.isArray(arr) ? arr : []).forEach(m => messages.push({ ...m, room_id: Number(roomId), server_id: srv.id }));
+                });
+            }
+        });
+
+        return {
+            servers: list,
+            reservations,
+            coordinations,
+            songs,
+            notices,
+            messages,
+            traffic_logs: trafficTracker.getLocalLogs()
+        };
+    }, []);
+
+    const fetchAllTables = useCallback(async (silent = false) => {
+        if (!silent) setIsLoadingSnapshot(true);
+        const localSnap = collectLocalTableData(serversRef.current);
+
+        if (!supabaseClient) {
+            const localHealth = {};
+            ADMIN_TABLES.forEach(t => {
+                localHealth[t.id] = { status: 'local', count: (localSnap[t.id] || []).length, latency: 1 };
+            });
+            setTableData(localSnap);
+            setTableHealth(localHealth);
+            if (!silent) setIsLoadingSnapshot(false);
+            return 1;
+        }
+
+        const nextData = { ...localSnap };
+        const nextHealth = {};
+        const startAll = performance.now();
+
+        await Promise.all(ADMIN_TABLES.map(async (tbl) => {
+            const t0 = performance.now();
+            try {
+                const orderCol = tbl.id === 'messages' ? 'time' : 'created_at';
+                const { data, error } = await supabaseClient
+                    .from(tbl.id)
+                    .select('*')
+                    .order(orderCol, { ascending: false })
+                    .limit(300);
+                const ms = Math.max(1, Math.round(performance.now() - t0));
+                if (error) {
+                    nextHealth[tbl.id] = {
+                        status: isDbSetupError(error) ? 'setup_needed' : 'error',
+                        count: (localSnap[tbl.id] || []).length,
+                        latency: ms,
+                        message: error.message
+                    };
+                } else {
+                    const rows = Array.isArray(data) ? data : [];
+                    nextData[tbl.id] = tbl.id === 'traffic_logs'
+                        ? [...rows, ...localSnap.traffic_logs.filter(l => !rows.some(r => r.id === l.id))].slice(0, 400)
+                        : rows;
+                    nextHealth[tbl.id] = { status: 'connected', count: nextData[tbl.id].length, latency: ms };
+                }
+            } catch (e) {
+                nextHealth[tbl.id] = { status: 'error', count: (localSnap[tbl.id] || []).length, latency: 0, message: e?.message || '연결 오류' };
+            }
+        }));
+
+        const totalLatency = Math.max(1, Math.round(performance.now() - startAll));
+        setTableData(nextData);
+        setTableHealth(nextHealth);
+        if (!silent) setIsLoadingSnapshot(false);
+        return totalLatency;
+    }, [collectLocalTableData]);
+
+    useEffect(() => {
+        fetchAllTables(false);
+    }, [fetchAllTables, servers]);
+
+    // 브라우저 내 트래픽 이벤트 실시간 수신
+    useEffect(() => {
+        const onTraffic = (e) => {
+            if (e?.detail?.cleared) {
+                setTableData(prev => ({ ...prev, traffic_logs: [] }));
+                return;
+            }
+            pendingEventsRef.current += 1;
+            if (e?.detail && e.detail.id) {
+                setTableData(prev => ({
+                    ...prev,
+                    traffic_logs: [e.detail, ...(prev.traffic_logs || []).filter(item => item.id !== e.detail.id)].slice(0, 400)
+                }));
+            }
+        };
+        window.addEventListener('band-traffic-event', onTraffic);
+        return () => window.removeEventListener('band-traffic-event', onTraffic);
+    }, []);
+
+    // Supabase Realtime 실시간 트래픽 로그 구독
+    useEffect(() => {
+        if (!supabaseClient) return;
+        const channel = supabaseClient
+            .channel('admin-realtime-traffic')
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'traffic_logs' }, (payload) => {
+                if (!payload.new) return;
+                pendingEventsRef.current += 1;
+                setTableData(prev => ({
+                    ...prev,
+                    traffic_logs: [payload.new, ...(prev.traffic_logs || []).filter(i => i.id !== payload.new.id)].slice(0, 400)
+                }));
+            })
+            .subscribe();
+        return () => { supabaseClient.removeChannel(channel); };
+    }, []);
+
+    // 2초 간격 실시간 그래프 업데이트 & DB 응답속도 측정
+    useEffect(() => {
+        if (!isLive) return;
+        let active = true;
+        const tick = async () => {
+            const t0 = performance.now();
+            let latency = 1;
+            if (supabaseClient) {
+                try {
+                    await supabaseClient.from('servers').select('id').limit(1);
+                    latency = Math.max(1, Math.round(performance.now() - t0));
+                } catch (e) {
+                    latency = Math.max(1, Math.round(performance.now() - t0));
+                }
+            } else {
+                try { localStorage.getItem('band_servers'); } catch (e) {}
+                latency = Math.max(1, Math.round(performance.now() - t0));
+            }
+            if (!active) return;
+            const evCount = pendingEventsRef.current;
+            pendingEventsRef.current = 0;
+            const now = new Date();
+            setLiveSeries(prev => [
+                ...prev.slice(-19),
+                {
+                    ts: now.getTime(),
+                    label: now.toLocaleTimeString('ko-KR', { minute: '2-digit', second: '2-digit', hour12: false }),
+                    events: evCount,
+                    latency
+                }
+            ]);
+        };
+        tick();
+        const timer = setInterval(tick, 2000);
+        return () => { active = false; clearInterval(timer); };
+    }, [isLive]);
+
+    const serverNameMap = useMemo(() => {
+        const map = {};
+        (tableData.servers || []).forEach(s => { map[s.id] = s.name; });
+        (servers || []).forEach(s => { if (!map[s.id]) map[s.id] = s.name; });
+        return map;
+    }, [tableData.servers, servers]);
+
+    const totalDbRecords = useMemo(() => {
+        return ADMIN_TABLES.reduce((sum, t) => sum + (tableData[t.id] || []).length, 0);
+    }, [tableData]);
+
+    const todayTrafficCount = useMemo(() => {
+        const todayKey = helpers.getDateOffsetStr(0);
+        return (tableData.traffic_logs || []).filter(l => {
+            if (!l.created_at) return false;
+            return helpers.formatDateKey(new Date(l.created_at)) === todayKey;
+        }).length;
+    }, [tableData.traffic_logs]);
+
+    const currentLatency = liveSeries[liveSeries.length - 1]?.latency || 0;
+
+    const filteredRows = useMemo(() => {
+        const rows = tableData[selectedTable] || [];
+        const q = searchQuery.trim().toLowerCase();
+        return rows.filter(row => {
+            if (serverFilter !== 'all' && selectedTable !== 'servers') {
+                if (String(row.server_id || '') !== String(serverFilter)) return false;
+            }
+            if (!q) return true;
+            return JSON.stringify(row).toLowerCase().includes(q);
+        });
+    }, [tableData, selectedTable, serverFilter, searchQuery]);
+
+    const storageStats = useMemo(() => {
+        let totalBytes = 0;
+        const keys = [];
+        try {
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                const v = localStorage.getItem(k) || '';
+                const bytes = (k.length + v.length) * 2;
+                totalBytes += bytes;
+                keys.push({ key: k, bytes });
+            }
+        } catch (e) {}
+        keys.sort((a, b) => b.bytes - a.bytes);
+        const quotaBytes = 5 * 1024 * 1024;
+        return {
+            totalKB: (totalBytes / 1024).toFixed(1),
+            pct: Math.min(100, Number(((totalBytes / quotaBytes) * 100).toFixed(2))),
+            topKeys: keys.slice(0, 8),
+            keyCount: keys.length
+        };
+    }, [tableData, activeTab]);
+
+    const handleDeleteRow = async (tbl, row) => {
+        if (!row || !row.id) return;
+        if (tbl === 'servers') {
+            await onPurgeServer(row.id, row.name);
+            fetchAllTables(true);
+            return;
+        }
+        // Supabase 삭제
+        if (supabaseClient && tableHealth[tbl]?.status === 'connected') {
+            try {
+                await supabaseClient.from(tbl).delete().eq('id', String(row.id));
+            } catch (e) {}
+        }
+        // localStorage 삭제
+        if (tbl === 'traffic_logs') {
+            const nextLogs = trafficTracker.getLocalLogs().filter(l => l.id !== row.id);
+            try { localStorage.setItem(TRAFFIC_STORAGE_KEY, JSON.stringify(nextLogs)); } catch (e) {}
+        } else if (row.server_id) {
+            const key = `band_s_${row.server_id}_${tbl}`;
+            try {
+                const raw = localStorage.getItem(key);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) {
+                        localStorage.setItem(key, JSON.stringify(parsed.filter(item => String(item.id) !== String(row.id))));
+                    } else if (tbl === 'messages' && parsed && typeof parsed === 'object') {
+                        const updated = {};
+                        Object.entries(parsed).forEach(([rid, list]) => {
+                            updated[rid] = (Array.isArray(list) ? list : []).filter(m => String(m.id) !== String(row.id));
+                        });
+                        localStorage.setItem(key, JSON.stringify(updated));
+                    }
+                }
+            } catch (e) {}
+        }
+        setTableData(prev => ({
+            ...prev,
+            [tbl]: (prev[tbl] || []).filter(item => String(item.id) !== String(row.id))
+        }));
+        addToast(`'${tbl}' 테이블에서 레코드를 삭제했습니다.`);
+    };
+
+    const handleExportJson = () => {
+        try {
+            const payload = {
+                exportedAt: new Date().toISOString(),
+                summary: {
+                    servers: (tableData.servers || []).length,
+                    totalRecords: totalDbRecords
+                },
+                tables: tableData
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `band-admin-backup-${helpers.getDateOffsetStr(0)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            addToast('전체 DB JSON 백업 파일이 다운로드되었습니다.');
+        } catch (e) {
+            addToast('백업 내보내기에 실패했습니다.');
+        }
+    };
+
+    const handleClearTrafficLogs = async () => {
+        trafficTracker.clearLocalLogs();
+        if (supabaseClient && tableHealth.traffic_logs?.status === 'connected') {
+            try {
+                await supabaseClient.from('traffic_logs').delete().neq('id', '');
+            } catch (e) {}
+        }
+        setTableData(prev => ({ ...prev, traffic_logs: [] }));
+        addToast('트래픽 로그가 초기화되었습니다.');
+    };
+
+    const handleAdminCreateServer = async (e) => {
+        e.preventDefault();
+        const trimmed = newServerName.trim();
+        if (!trimmed) return;
+        const res = await onCreateServer(trimmed, { stayInAdmin: true });
+        if (res && res.error) {
+            addToast(res.error);
+            return;
+        }
+        setNewServerName('');
+        fetchAllTables(true);
+    };
+
+    const handleTestPing = () => {
+        trafficTracker.track('admin_ping', { path: '/admin', actor: 'admin', detail: '관리자 수동 핑 테스트' });
+        addToast('실시간 트래픽 테스트 이벤트를 발생시켰습니다.');
+    };
+
+    const tabs = [
+        { id: 'overview', label: '실시간 모니터링', icon: 'activity' },
+        { id: 'servers', label: '서버 관리', icon: 'server' },
+        { id: 'database', label: 'DB 탐색기', icon: 'database' },
+        { id: 'system', label: '시스템 · 진단', icon: 'hard-drive' }
+    ];
+
+    return (
+        <div className="min-h-screen flex flex-col animate-fade-in">
+            <header className="sticky top-0 z-30 apple-topbar px-4 sm:px-8 pb-3.5">
+                <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center space-x-3 min-w-0">
+                        <div className="w-10 h-10 rounded-2xl bg-[#30D158]/15 border border-[#30D158]/40 text-[#30D158] flex items-center justify-center shrink-0">
+                            <Icon name="shield" className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                            <div className="flex items-center space-x-2">
+                                <h1 className="text-base sm:text-lg font-semibold text-[#F5F5F7] tracking-tight truncate">관리자 콘솔</h1>
+                                <span className="inline-flex items-center space-x-1 text-[11px] font-medium text-[#30D158] bg-[#30D158]/15 border border-[#30D158]/30 px-2 py-0.5 rounded-full shrink-0">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#30D158] animate-pulse"></span>
+                                    <span>ADMIN</span>
+                                </span>
+                            </div>
+                            <p className="text-xs text-[#A1A1A6] truncate">실시간 트래픽 · 서버 · DB 통합 관리</p>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center space-x-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => { onRefreshGlobalServers(); fetchAllTables(false); }}
+                            disabled={isLoadingSnapshot}
+                            className={`${STYLES.buttonSecondary} px-3.5 py-2 text-xs flex items-center space-x-1.5`}
+                        >
+                            <Icon name="refresh-cw" className="w-3.5 h-3.5" />
+                            <span>{isLoadingSnapshot ? '동기화 중' : '전체 새로고침'}</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleExportJson}
+                            className={`${STYLES.buttonSecondary} px-3.5 py-2 text-xs hidden sm:inline-flex items-center space-x-1.5`}
+                        >
+                            <Icon name="download" className="w-3.5 h-3.5" />
+                            <span>JSON 백업</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className={`${STYLES.buttonPrimary} px-4 py-2 text-xs inline-flex items-center space-x-1.5`}
+                        >
+                            <Icon name="log-out" className="w-3.5 h-3.5" />
+                            <span>어드민 나가기</span>
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <main id="main-content" tabIndex="-1" className="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-6 outline-none">
+                <nav aria-label="어드민 메뉴" className="flex flex-wrap gap-2 p-1.5 rounded-2xl apple-glass w-fit">
+                    {tabs.map(t => (
+                        <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => setActiveTab(t.id)}
+                            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center space-x-2 transition-all ${
+                                activeTab === t.id
+                                    ? 'bg-[#F5F5F7] text-black shadow-md'
+                                    : 'text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/[0.06]'
+                            }`}
+                        >
+                            <Icon name={t.icon} className="w-4 h-4" />
+                            <span>{t.label}</span>
+                        </button>
+                    ))}
+                </nav>
+
+                {activeTab === 'overview' && (
+                    <div className="space-y-6 animate-fade-in">
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+                            <div className="apple-glass rounded-2xl p-4 sm:p-5">
+                                <div className="flex items-center justify-between text-xs text-[#A1A1A6] mb-2">
+                                    <span>전체 밴드 서버</span>
+                                    <Icon name="server" className="w-4 h-4 text-[#30D158]" />
+                                </div>
+                                <div className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tabular-nums">{(tableData.servers || []).length}</div>
+                                <div className="text-[11px] text-[#7A7A80] mt-1">독립 운영 중인 서버</div>
+                            </div>
+                            <div className="apple-glass rounded-2xl p-4 sm:p-5">
+                                <div className="flex items-center justify-between text-xs text-[#A1A1A6] mb-2">
+                                    <span>총 DB 레코드</span>
+                                    <Icon name="database" className="w-4 h-4 text-indigo-400" />
+                                </div>
+                                <div className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tabular-nums">{totalDbRecords}</div>
+                                <div className="text-[11px] text-[#7A7A80] mt-1">7개 테이블 합계</div>
+                            </div>
+                            <div className="apple-glass rounded-2xl p-4 sm:p-5">
+                                <div className="flex items-center justify-between text-xs text-[#A1A1A6] mb-2">
+                                    <span>오늘 / 누적 트래픽</span>
+                                    <Icon name="activity" className="w-4 h-4 text-pink-400" />
+                                </div>
+                                <div className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tabular-nums">
+                                    {todayTrafficCount} <span className="text-sm font-normal text-[#7A7A80]">/ {(tableData.traffic_logs || []).length}</span>
+                                </div>
+                                <div className="text-[11px] text-[#7A7A80] mt-1">실시간 집계 이벤트</div>
+                            </div>
+                            <div className="apple-glass rounded-2xl p-4 sm:p-5">
+                                <div className="flex items-center justify-between text-xs text-[#A1A1A6] mb-2">
+                                    <span>실시간 접속 · 응답</span>
+                                    <Icon name="radio" className="w-4 h-4 text-sky-400" />
+                                </div>
+                                <div className="text-2xl sm:text-3xl font-semibold text-[#30D158] tabular-nums">
+                                    {onlineCount}명 <span className="text-sm font-normal text-sky-400">· {currentLatency}ms</span>
+                                </div>
+                                <div className="text-[11px] text-[#7A7A80] mt-1">현재 활성 세션 기준</div>
+                            </div>
+                        </div>
+
+                        <LiveTrafficChart
+                            series={liveSeries}
+                            isLive={isLive}
+                            onToggleLive={() => setIsLive(prev => !prev)}
+                            onTestPing={handleTestPing}
+                        />
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                            <HourlyTrafficBarChart trafficLogs={tableData.traffic_logs} />
+                            <DbDistributionDonutChart tableData={tableData} />
+                        </div>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                            <ServerActivityChart servers={tableData.servers} tableData={tableData} />
+                            <RouteBreakdownBars trafficLogs={tableData.traffic_logs} />
+                        </div>
+
+                        <div className={`${STYLES.card} p-5 sm:p-6`}>
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                <div>
+                                    <h3 className="text-base font-medium text-[#F5F5F7] tracking-tight">실시간 이벤트 스트림</h3>
+                                    <p className="text-xs text-[#A1A1A6] mt-0.5">최근 발생한 사용자 접속 및 DB 활동 로그 (최신 20건)</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleClearTrafficLogs}
+                                    className="px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-[#FF453A]/15 text-xs text-[#A1A1A6] hover:text-[#FF453A] transition-colors"
+                                >
+                                    로그 비우기
+                                </button>
+                            </div>
+                            {(tableData.traffic_logs || []).length === 0 ? (
+                                <p className="text-xs text-[#7A7A80] py-8 text-center">아직 기록된 활동 로그가 없습니다.</p>
+                            ) : (
+                                <div className="space-y-1.5 max-h-72 overflow-y-auto custom-scrollbar pr-1">
+                                    {(tableData.traffic_logs || []).slice(0, 20).map((log, idx) => {
+                                        const meta = EVENT_TYPE_META[log.event_type] || { label: log.event_type, color: '#A1A1A6' };
+                                        const timeStr = log.created_at
+                                            ? new Date(log.created_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+                                            : '';
+                                        const srvLabel = log.server_id ? (serverNameMap[log.server_id] || log.server_id) : '로비';
+                                        return (
+                                            <div key={log.id || idx} className="px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs">
+                                                <div className="flex items-center space-x-2.5 min-w-0">
+                                                    <span className="text-[11px] font-mono text-[#7A7A80] tabular-nums shrink-0">{timeStr}</span>
+                                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0" style={{ backgroundColor: `${meta.color}22`, color: meta.color }}>
+                                                        {meta.label}
+                                                    </span>
+                                                    <span className="text-[#A1A1A6] shrink-0">[{srvLabel}]</span>
+                                                    <span className="text-[#F5F5F7] truncate">{log.detail || log.path}</span>
+                                                </div>
+                                                <span className="text-[11px] text-[#7A7A80] shrink-0">{log.actor || 'guest'}</span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {activeTab === 'servers' && (
+                    <div className="space-y-5 animate-fade-in">
+                        <div className={`${STYLES.card} p-5 sm:p-6`}>
+                            <h3 className="text-base font-medium text-[#F5F5F7] mb-3">어드민에서 새 서버 즉시 생성</h3>
+                            <form onSubmit={handleAdminCreateServer} className="flex flex-col sm:flex-row gap-3">
+                                <input
+                                    type="text"
+                                    className={`${STYLES.input} flex-1`}
+                                    placeholder="새 서버 제목 입력"
+                                    value={newServerName}
+                                    onChange={e => setNewServerName(e.target.value)}
+                                />
+                                <button type="submit" className={`${STYLES.buttonPrimary} px-6 py-3 shrink-0`}>서버 생성</button>
+                            </form>
+                        </div>
+
+                        <div className={`${STYLES.card} p-5 sm:p-6`}>
+                            <div className="flex items-center justify-between mb-4">
+                                <h3 className="text-base font-medium text-[#F5F5F7]">전체 서버 관리 ({(tableData.servers || []).length}개)</h3>
+                                <span className="text-xs text-[#7A7A80]">이름 수정 · 바로 입장 · 데이터 일괄 삭제</span>
+                            </div>
+                            {(tableData.servers || []).length === 0 ? (
+                                <p className="text-sm text-[#7A7A80] py-10 text-center">생성된 서버가 없습니다.</p>
+                            ) : (
+                                <div className="space-y-3">
+                                    {(tableData.servers || []).map(srv => {
+                                        const countOf = (tbl) => (tableData[tbl] || []).filter(r => String(r.server_id || '') === String(srv.id)).length;
+                                        const isEditing = editingServerId === srv.id;
+                                        return (
+                                            <div key={srv.id} className="p-4 rounded-2xl apple-surface-2 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                                <div className="min-w-0 flex-1">
+                                                    {isEditing ? (
+                                                        <div className="flex items-center gap-2">
+                                                            <input
+                                                                type="text"
+                                                                className={`${STYLES.input} py-2`}
+                                                                value={editingServerName}
+                                                                onChange={e => setEditingServerName(e.target.value)}
+                                                                onKeyDown={async (e) => {
+                                                                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                                                        e.preventDefault();
+                                                                        if (editingServerName.trim()) {
+                                                                            await onRenameServer(srv.id, editingServerName.trim());
+                                                                            setEditingServerId(null);
+                                                                            fetchAllTables(true);
+                                                                        }
+                                                                    }
+                                                                }}
+                                                                autoFocus
+                                                            />
+                                                            <button
+                                                                type="button"
+                                                                onClick={async () => {
+                                                                    if (!editingServerName.trim()) return;
+                                                                    await onRenameServer(srv.id, editingServerName.trim());
+                                                                    setEditingServerId(null);
+                                                                    fetchAllTables(true);
+                                                                }}
+                                                                className={`${STYLES.buttonPrimary} px-4 py-2 text-xs shrink-0`}
+                                                            >
+                                                                저장
+                                                            </button>
+                                                            <button type="button" onClick={() => setEditingServerId(null)} className="px-3 py-2 text-xs text-[#A1A1A6] hover:text-[#F5F5F7]">취소</button>
+                                                        </div>
+                                                    ) : (
+                                                        <div>
+                                                            <div className="flex items-center space-x-2">
+                                                                <span className="w-2 h-2 rounded-full bg-[#30D158]"></span>
+                                                                <span className="text-base font-medium text-[#F5F5F7] truncate">{srv.name}</span>
+                                                                <span className="text-[11px] font-mono text-[#7A7A80] hidden sm:inline">{srv.id}</span>
+                                                            </div>
+                                                            <div className="flex flex-wrap gap-2 mt-2 text-[11px] text-[#A1A1A6] tabular-nums">
+                                                                <span className="px-2 py-0.5 rounded-full bg-white/[0.05]">예약 {countOf('reservations')}</span>
+                                                                <span className="px-2 py-0.5 rounded-full bg-white/[0.05]">조율 {countOf('coordinations')}</span>
+                                                                <span className="px-2 py-0.5 rounded-full bg-white/[0.05]">추천곡 {countOf('songs')}</span>
+                                                                <span className="px-2 py-0.5 rounded-full bg-white/[0.05]">소식 {countOf('notices')}</span>
+                                                                <span className="px-2 py-0.5 rounded-full bg-white/[0.05]">채팅 {countOf('messages')}</span>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                {!isEditing && (
+                                                    <div className="flex items-center space-x-2 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { setEditingServerId(srv.id); setEditingServerName(srv.name); }}
+                                                            className="px-3 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.14] text-xs text-[#F5F5F7] inline-flex items-center space-x-1"
+                                                        >
+                                                            <Icon name="edit-3" className="w-3.5 h-3.5" />
+                                                            <span>이름 변경</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { onClose(); onEnterServer(srv); }}
+                                                            className="px-3 py-2 rounded-full bg-[#30D158]/15 hover:bg-[#30D158]/25 border border-[#30D158]/35 text-xs text-[#30D158] inline-flex items-center space-x-1"
+                                                        >
+                                                            <span>입장</span>
+                                                            <Icon name="arrow-right" className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={async () => {
+                                                                await onPurgeServer(srv.id, srv.name);
+                                                                fetchAllTables(true);
+                                                            }}
+                                                            className="px-3 py-2 rounded-full bg-[#FF453A]/10 hover:bg-[#FF453A]/20 text-xs text-[#FF453A] inline-flex items-center space-x-1"
+                                                        >
+                                                            <Icon name="trash-2" className="w-3.5 h-3.5" />
+                                                            <span>삭제</span>
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {activeTab === 'database' && (
+                    <div className="space-y-5 animate-fade-in">
+                        <div className="flex flex-wrap gap-2">
+                            {ADMIN_TABLES.map(tbl => {
+                                const active = selectedTable === tbl.id;
+                                const cnt = (tableData[tbl.id] || []).length;
+                                return (
+                                    <button
+                                        key={tbl.id}
+                                        type="button"
+                                        onClick={() => setSelectedTable(tbl.id)}
+                                        className={`px-3.5 py-2 rounded-full text-xs font-medium border transition-all tabular-nums flex items-center space-x-1.5 ${
+                                            active
+                                                ? 'bg-[#F5F5F7] text-black border-[#F5F5F7]'
+                                                : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7] hover:bg-white/[0.1]'
+                                        }`}
+                                    >
+                                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: tbl.color }}></span>
+                                        <span>{tbl.label}</span>
+                                        <span className={active ? 'text-black/70' : 'text-[#7A7A80]'}>({cnt})</span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <div className={`${STYLES.card} p-5 sm:p-6 space-y-4`}>
+                            <div className="flex flex-col sm:flex-row gap-3 justify-between">
+                                <div className="relative flex-1">
+                                    <input
+                                        type="text"
+                                        className={`${STYLES.input} pl-10`}
+                                        placeholder={`${selectedTable} 테이블 검색...`}
+                                        value={searchQuery}
+                                        onChange={e => setSearchQuery(e.target.value)}
+                                    />
+                                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7A7A80]">
+                                        <Icon name="search" className="w-4 h-4" />
+                                    </span>
+                                </div>
+                                {selectedTable !== 'servers' && (
+                                    <select
+                                        aria-label="서버별 필터"
+                                        className={`${STYLES.input} sm:w-52`}
+                                        value={serverFilter}
+                                        onChange={e => setServerFilter(e.target.value)}
+                                    >
+                                        <option value="all" className="bg-zinc-900">전체 서버</option>
+                                        {(tableData.servers || []).map(s => (
+                                            <option key={s.id} value={s.id} className="bg-zinc-900">{s.name}</option>
+                                        ))}
+                                    </select>
+                                )}
+                                {selectedTable === 'traffic_logs' && (
+                                    <button type="button" onClick={handleClearTrafficLogs} className={`${STYLES.buttonSecondary} px-4 py-2 text-xs text-[#FF453A] shrink-0`}>
+                                        트래픽 로그 비우기
+                                    </button>
+                                )}
+                            </div>
+
+                            <div className="overflow-x-auto custom-scrollbar">
+                                {filteredRows.length === 0 ? (
+                                    <p className="text-sm text-[#7A7A80] py-10 text-center">표시할 레코드가 없습니다.</p>
+                                ) : (
+                                    <table className="w-full text-left border-collapse text-xs">
+                                        <thead>
+                                            <tr className="border-b border-white/[0.1] text-[#A1A1A6]">
+                                                <th className="py-2.5 px-3 font-medium">ID</th>
+                                                {selectedTable !== 'servers' && <th className="py-2.5 px-3 font-medium">서버</th>}
+                                                <th className="py-2.5 px-3 font-medium">주요 내용</th>
+                                                <th className="py-2.5 px-3 font-medium">세부 정보</th>
+                                                <th className="py-2.5 px-3 font-medium text-right">관리</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-white/[0.06]">
+                                            {filteredRows.slice(0, 100).map((row, idx) => {
+                                                const mainText = row.title || row.name || row.text || row.event_type || '-';
+                                                const subText = row.artist
+                                                    ? `${row.artist} · 좋아요 ${row.likes || 0}`
+                                                    : row.date
+                                                        ? `${row.date} ${row.time || ''} · ${row.name || ''}`
+                                                        : row.sender
+                                                            ? `${row.sender} (방 #${row.room_id || ''})`
+                                                            : row.detail || row.content?.slice(0, 45) || (row.members ? `멤버 ${row.members.length}명` : '');
+                                                return (
+                                                    <tr key={row.id || idx} className="hover:bg-white/[0.04] transition-colors">
+                                                        <td className="py-2.5 px-3 font-mono text-[11px] text-[#7A7A80] max-w-[120px] truncate">{String(row.id || '-')}</td>
+                                                        {selectedTable !== 'servers' && (
+                                                            <td className="py-2.5 px-3 text-[#A1A1A6] max-w-[130px] truncate">
+                                                                {row.server_id ? (serverNameMap[row.server_id] || row.server_id) : '-'}
+                                                            </td>
+                                                        )}
+                                                        <td className="py-2.5 px-3 text-[#F5F5F7] font-medium max-w-[220px] truncate">{mainText}</td>
+                                                        <td className="py-2.5 px-3 text-[#A1A1A6] max-w-[260px] truncate">{subText}</td>
+                                                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setInspectedRow({ table: selectedTable, row })}
+                                                                className="p-1.5 rounded-lg text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 mr-1"
+                                                                title="JSON 상세 보기"
+                                                                aria-label="JSON 상세 보기"
+                                                            >
+                                                                <Icon name="eye" className="w-3.5 h-3.5" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDeleteRow(selectedTable, row)}
+                                                                className="p-1.5 rounded-lg text-[#A1A1A6] hover:text-[#FF453A] hover:bg-[#FF453A]/10"
+                                                                title="레코드 삭제"
+                                                                aria-label="레코드 삭제"
+                                                            >
+                                                                <Icon name="trash-2" className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {activeTab === 'system' && (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 animate-fade-in">
+                        <div className={`${STYLES.card} p-5 sm:p-6 space-y-4`}>
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <h3 className="text-base font-medium text-[#F5F5F7]">Supabase 테이블 헬스체크</h3>
+                                    <p className="text-xs text-[#A1A1A6] mt-0.5">각 테이블의 실시간 DB 연결 및 응답속도</p>
+                                </div>
+                                <button type="button" onClick={() => fetchAllTables(false)} className={`${STYLES.buttonSecondary} px-3.5 py-2 text-xs`}>재검사</button>
+                            </div>
+                            <div className="space-y-2.5">
+                                {ADMIN_TABLES.map(tbl => {
+                                    const h = tableHealth[tbl.id] || { status: 'local', count: 0, latency: 0 };
+                                    const isOk = h.status === 'connected';
+                                    const isLocal = h.status === 'local';
+                                    return (
+                                        <div key={tbl.id} className="p-3.5 rounded-2xl apple-surface-2 flex items-center justify-between gap-3">
+                                            <div className="flex items-center space-x-2.5 min-w-0">
+                                                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: tbl.color }}></span>
+                                                <div className="min-w-0">
+                                                    <div className="text-sm font-medium text-[#F5F5F7] font-mono">{tbl.id}</div>
+                                                    <div className="text-[11px] text-[#7A7A80]">{tbl.label} · {h.count}건</div>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center space-x-2 shrink-0">
+                                                <span className="text-[11px] font-mono text-[#A1A1A6] tabular-nums">{h.latency}ms</span>
+                                                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
+                                                    isOk
+                                                        ? 'bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30'
+                                                        : isLocal
+                                                            ? 'bg-white/[0.08] text-[#A1A1A6]'
+                                                            : 'bg-amber-400/15 text-amber-300 border border-amber-400/30'
+                                                }`}>
+                                                    {isOk ? 'DB 정상' : isLocal ? '로컬 모드' : 'SQL 필요'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className={`${STYLES.card} p-5 sm:p-6 space-y-5`}>
+                            <div>
+                                <h3 className="text-base font-medium text-[#F5F5F7]">브라우저 스토리지 사용량</h3>
+                                <p className="text-xs text-[#A1A1A6] mt-0.5">localStorage 캐시 점유 현황 ({storageStats.keyCount}개 키)</p>
+                            </div>
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between text-xs tabular-nums">
+                                    <span className="text-[#F5F5F7] font-medium">{storageStats.totalKB} KB 사용 중</span>
+                                    <span className="text-[#A1A1A6]">{storageStats.pct}% / 5,120 KB</span>
+                                </div>
+                                <div className="w-full h-3 rounded-full bg-white/[0.08] overflow-hidden">
+                                    <div style={{ width: `${Math.max(2, storageStats.pct)}%` }} className="h-full rounded-full bg-gradient-to-r from-[#30D158] to-sky-400 transition-all"></div>
+                                </div>
+                            </div>
+                            <div className="space-y-1.5 max-h-56 overflow-y-auto custom-scrollbar pr-1">
+                                {storageStats.topKeys.map(item => (
+                                    <div key={item.key} className="px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-between gap-2 text-xs">
+                                        <span className="font-mono text-[#A1A1A6] truncate">{item.key}</span>
+                                        <span className="tabular-nums text-[#F5F5F7] shrink-0">{(item.bytes / 1024).toFixed(2)} KB</span>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="pt-2 flex flex-wrap gap-2">
+                                <button type="button" onClick={handleTestPing} className={`${STYLES.buttonSecondary} px-4 py-2 text-xs`}>
+                                    테스트 트래픽 발생
+                                </button>
+                                <button type="button" onClick={handleExportJson} className={`${STYLES.buttonSecondary} px-4 py-2 text-xs`}>
+                                    전체 JSON 백업
+                                </button>
+                                <button type="button" onClick={handleClearTrafficLogs} className="px-4 py-2 rounded-full bg-[#FF453A]/12 hover:bg-[#FF453A]/20 border border-[#FF453A]/30 text-xs font-medium text-[#FF453A]">
+                                    트래픽 로그 비우기
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </main>
+
+            {inspectedRow && (
+                <ModalLayout
+                    title={`${inspectedRow.table} 레코드 상세`}
+                    description={`ID: ${inspectedRow.row?.id || '-'}`}
+                    onClose={() => setInspectedRow(null)}
+                    footer={
+                        <button onClick={() => setInspectedRow(null)} className={`w-full py-3 ${STYLES.buttonPrimary}`}>닫기</button>
+                    }
+                >
+                    <pre className="p-4 rounded-2xl bg-black/50 border border-white/[0.1] text-xs font-mono text-[#D1D1D6] overflow-x-auto custom-scrollbar whitespace-pre-wrap break-all">
+                        {JSON.stringify(inspectedRow.row, null, 2)}
+                    </pre>
+                </ModalLayout>
+            )}
+        </div>
+    );
+};
+
 // --- 7. Band Workspace (서버별 완전 독립 공간) ---
-const BandWorkspace = ({ server, onExitServer, addToast }) => {
+const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast }) => {
     const serverId = server.id;
     const storagePrefix = `band_s_${serverId}_`;
 
@@ -2827,14 +4250,16 @@ const BandWorkspace = ({ server, onExitServer, addToast }) => {
                 return { error: '이미 등록된 이름이며 비밀번호가 일치하지 않습니다. 비밀번호를 확인하거나 다른 이름을 사용해 주세요.' };
             }
             setCurrentUser({ name });
+            trafficTracker.track('guest_login', { serverId, path: '/', actor: name, detail: `${name} 로그인` });
             addToast(`${name}님, 다시 오신 걸 환영합니다!`);
             return { ok: true };
         }
         setGuestUsers(prev => ({ ...prev, [name]: { password, createdAt: Date.now() } }));
         setCurrentUser({ name });
+        trafficTracker.track('guest_login', { serverId, path: '/', actor: name, detail: `${name} 첫 로그인` });
         addToast(`${name}님으로 게스트 로그인되었습니다!`);
         return { ok: true };
-    }, [guestUsers, setGuestUsers, setCurrentUser, addToast]);
+    }, [serverId, guestUsers, setGuestUsers, setCurrentUser, addToast]);
 
     const handleGuestLogout = useCallback(() => {
         setCurrentUser(null);
@@ -2952,7 +4377,13 @@ const BandWorkspace = ({ server, onExitServer, addToast }) => {
         } else {
             document.title = server?.name || '합주실 대시보드';
         }
-    }, [view, activeChatId, chatRooms, server]);
+        trafficTracker.track('page_view', {
+            serverId,
+            path: helpers.buildPathFromRoute(view, activeChatId),
+            actor: currentUser?.name || 'guest',
+            detail: `${server?.name || ''} · ${view}`
+        });
+    }, [view, activeChatId, chatRooms, server, serverId]);
 
     const handleAddSong = useCallback((songData) => {
         const newSong = {
@@ -2963,6 +4394,7 @@ const BandWorkspace = ({ server, onExitServer, addToast }) => {
         };
         setSongs(prev => [newSong, ...prev]);
         syncDb('songs', db => db.from('songs').upsert([dbMappers.fromSong(newSong, serverId)]));
+        trafficTracker.track('song_add', { serverId, path: '/songs', actor: newSong.recommendedBy || 'guest', detail: `${newSong.title} - ${newSong.artist}` });
         addToast(`'${newSong.title}' 곡이 추천 목록에 등록되었습니다.`);
     }, [serverId, setSongs, syncDb, addToast]);
 
@@ -2975,7 +4407,8 @@ const BandWorkspace = ({ server, onExitServer, addToast }) => {
         setLikedSongIds(prev => alreadyLiked ? prev.filter(id => id !== songId) : [...prev, songId]);
         setSongs(prev => prev.map(s => s.id === songId ? { ...s, likes: nextLikes } : s));
         syncDb('songs', db => db.from('songs').update({ likes: nextLikes }).eq('id', String(songId)).eq('server_id', String(serverId)));
-    }, [serverId, likedSongIds, setLikedSongIds, setSongs, syncDb]);
+        trafficTracker.track('song_like', { serverId, path: '/songs', actor: currentUser?.name || 'guest', detail: `${target.title} (${alreadyLiked ? '-1' : '+1'})` });
+    }, [serverId, likedSongIds, setLikedSongIds, setSongs, syncDb, currentUser]);
 
     const handleUpdateSongMeta = useCallback((songId, patch) => {
         const target = songsRef.current.find(s => s.id === songId);
@@ -2995,6 +4428,7 @@ const BandWorkspace = ({ server, onExitServer, addToast }) => {
         if (!target) return;
         setReservations(prev => prev.filter(r => r.id !== id));
         syncDb('reservations', db => db.from('reservations').delete().eq('id', String(id)).eq('server_id', String(serverId)));
+        trafficTracker.track('reservation_delete', { serverId, path: '/timeline', actor: currentUser?.name || target.name || 'guest', detail: target.title });
         addToast(`'${target.title}' 예약이 취소되었습니다.`, () => {
             setReservations(prev => prev.some(r => r.id === target.id) ? prev : [...prev, target]);
             syncDb('reservations', db => db.from('reservations').upsert([dbMappers.fromReservation(target, serverId)]));
@@ -3008,6 +4442,7 @@ const BandWorkspace = ({ server, onExitServer, addToast }) => {
         const target = songs[idx];
         setSongs(prev => prev.filter(s => s.id !== id));
         syncDb('songs', db => db.from('songs').delete().eq('id', String(id)).eq('server_id', String(serverId)));
+        trafficTracker.track('song_delete', { serverId, path: '/songs', actor: currentUser?.name || 'guest', detail: target.title });
         addToast(`'${target.title}' 추천곡이 삭제되었습니다.`, () => {
             setSongs(prev => {
                 if (prev.some(s => s.id === target.id)) return prev;
@@ -3050,6 +4485,7 @@ const BandWorkspace = ({ server, onExitServer, addToast }) => {
         const nextSlots = { ...slots, [key]: updated };
         setCoordinations(prev => prev.map(g => g.id === groupId ? { ...g, slots: nextSlots } : g));
         syncDb('coordinations', db => db.from('coordinations').update({ slots: nextSlots }).eq('id', String(groupId)).eq('server_id', String(serverId)));
+        trafficTracker.track('coord_update', { serverId, path: '/coordinate', actor: memberName, detail: `${targetGroup.name} · ${key}` });
     }, [serverId, setCoordinations, syncDb]);
 
     const renderSubView = () => {
@@ -3136,7 +4572,7 @@ const BandWorkspace = ({ server, onExitServer, addToast }) => {
             case 'chat_list':
                 return <ChatMainView rooms={chatRooms} joinedIds={joinedRoomIds} onJoin={id => { setJoinedRoomIds(prev => prev.includes(id) ? prev : [...prev, id]); addToast('채널에 참여했습니다.'); }} onEnter={id => navigate('chat_room', id)} />;
             case 'chat_room':
-                return activeChatId && <ChatRoomView room={chatRooms.find(r => r.id === activeChatId)} currentUserName={currentUser?.name || ''} messages={messages[activeChatId] || []} onSendMessage={(id, t) => { const senderName = currentUser?.name || '나'; const msg = { id: helpers.generateId(), sender: senderName, text: t, time: Date.now() }; setMessages(prev => ({...prev, [id]: [...(prev[id]||[]), msg]})); syncDb('messages', db => db.from('messages').insert([{ id: msg.id, server_id: String(serverId), room_id: id, sender: msg.sender, text: msg.text, time: msg.time }])); }} onBack={() => navigate('chat_list')} />;
+                return activeChatId && <ChatRoomView room={chatRooms.find(r => r.id === activeChatId)} currentUserName={currentUser?.name || ''} messages={messages[activeChatId] || []} onSendMessage={(id, t) => { const senderName = currentUser?.name || '나'; const msg = { id: helpers.generateId(), sender: senderName, text: t, time: Date.now() }; setMessages(prev => ({...prev, [id]: [...(prev[id]||[]), msg]})); syncDb('messages', db => db.from('messages').insert([{ id: msg.id, server_id: String(serverId), room_id: id, sender: msg.sender, text: msg.text, time: msg.time }])); trafficTracker.track('chat_send', { serverId, path: `/chat/${id}`, actor: senderName, detail: t.slice(0, 40) }); }} onBack={() => navigate('chat_list')} />;
             default:
                 return null;
         }
@@ -3155,6 +4591,7 @@ const BandWorkspace = ({ server, onExitServer, addToast }) => {
                             currentUser={currentUser}
                             onLogin={handleGuestLogin}
                             onLogout={handleGuestLogout}
+                            onAdminAccess={onAdminAccess}
                             recommendation={recommendation}
                             counts={{
                                 reservations: reservations.length,
@@ -3205,7 +4642,7 @@ const BandWorkspace = ({ server, onExitServer, addToast }) => {
                     </div>
                 </div>
             )}
-            {isResModalOpen && tempRes && <ReservationModal tempData={tempRes} onSave={d => { setReservations(prev => [...prev, d]); syncDb('reservations', db => db.from('reservations').upsert([dbMappers.fromReservation(d, serverId)])); setIsResModalOpen(false); addToast('예약이 완료되었습니다.'); }} onClose={() => setIsResModalOpen(false)} />}
+            {isResModalOpen && tempRes && <ReservationModal tempData={tempRes} onSave={d => { setReservations(prev => [...prev, d]); syncDb('reservations', db => db.from('reservations').upsert([dbMappers.fromReservation(d, serverId)])); trafficTracker.track('reservation_add', { serverId, path: '/timeline', actor: d.name || currentUser?.name || 'guest', detail: `${d.date} · ${d.title}` }); setIsResModalOpen(false); addToast('예약이 완료되었습니다.'); }} onClose={() => setIsResModalOpen(false)} />}
             {isGroupModalOpen && <GroupModal onSave={n => { const newGroup = {id: helpers.generateId(), name: n, members: [], slots: {}}; setCoordinations(prev => [newGroup, ...prev]); setNewestCoordGroupId(newGroup.id); syncDb('coordinations', db => db.from('coordinations').upsert([dbMappers.fromCoordination(newGroup, serverId)])); setIsGroupModalOpen(false); addToast('팀이 추가되었습니다.'); }} onClose={() => setIsGroupModalOpen(false)} />}
             {isMemberModalOpen && <MemberModal onSave={n => {
                 const targetGroup = coordinationsRef.current.find(g => g.id === activeCoordGroupId);
@@ -3223,7 +4660,7 @@ const BandWorkspace = ({ server, onExitServer, addToast }) => {
                 setIsMemberModalOpen(false);
                 addToast('멤버가 초대되었습니다.');
             }} onClose={() => setIsMemberModalOpen(false)} />}
-            {isNoticeModalOpen && <NoticeModal onSave={d => { const newNotice = {...d, id: helpers.generateId(), comments:[]}; setNotices(prev => [newNotice, ...prev]); syncDb('notices', db => db.from('notices').upsert([dbMappers.fromNotice(newNotice, serverId)])); setIsNoticeModalOpen(false); addToast('글이 등록되었습니다.'); }} onClose={() => setIsNoticeModalOpen(false)} />}
+            {isNoticeModalOpen && <NoticeModal onSave={d => { const newNotice = {...d, id: helpers.generateId(), comments:[]}; setNotices(prev => [newNotice, ...prev]); syncDb('notices', db => db.from('notices').upsert([dbMappers.fromNotice(newNotice, serverId)])); trafficTracker.track('notice_add', { serverId, path: '/notices', actor: currentUser?.name || 'guest', detail: newNotice.title }); setIsNoticeModalOpen(false); addToast('글이 등록되었습니다.'); }} onClose={() => setIsNoticeModalOpen(false)} />}
             {isCommentModalOpen && <CommentModal onSave={t => {
                 const targetNotice = noticesRef.current.find(nt => nt.id === activeNoticeId);
                 if (!targetNotice) {
@@ -3233,6 +4670,7 @@ const BandWorkspace = ({ server, onExitServer, addToast }) => {
                 const nextComments = [...(targetNotice.comments || []), { name: currentUser?.name || '익명 뮤지션', text: t, time: Date.now() }];
                 setNotices(prev => prev.map(nt => nt.id === activeNoticeId ? { ...nt, comments: nextComments } : nt));
                 syncDb('notices', db => db.from('notices').update({ comments: nextComments }).eq('id', String(targetNotice.id)).eq('server_id', String(serverId)));
+                trafficTracker.track('comment_add', { serverId, path: '/notices', actor: currentUser?.name || 'guest', detail: `${targetNotice.title} 댓글` });
                 setIsCommentModalOpen(false);
                 addToast('댓글이 등록되었습니다.');
             }} onClose={() => setIsCommentModalOpen(false)} />}
@@ -3241,10 +4679,12 @@ const BandWorkspace = ({ server, onExitServer, addToast }) => {
     );
 };
 
-// --- 8. Root App (서버 목록 로비 + 워크스페이스 라우팅) ---
+// --- 8. Root App (서버 목록 로비 + 워크스페이스 + 어드민 라우팅) ---
 const App = () => {
     const [servers, setServers] = useStorage('band_servers', []);
     const [activeServerId, setActiveServerId] = useStorage('band_active_server_id', null);
+    const [isAdminOpen, setIsAdminOpen] = useState(false);
+    const [onlineCount, setOnlineCount] = useState(1);
     const [toasts, setToasts] = useState([]);
     const [serverDbStatus, setServerDbStatus] = useState(() => supabaseClient ? 'loading' : 'local');
     const [isRefreshingServers, setIsRefreshingServers] = useState(false);
@@ -3261,10 +4701,36 @@ const App = () => {
     const activeServer = useMemo(() => servers.find(s => s.id === activeServerId) || null, [servers, activeServerId]);
 
     useEffect(() => {
-        if (!activeServer) {
+        if (!activeServer && !isAdminOpen) {
             document.title = '밴드 서버 선택';
+            trafficTracker.track('page_view', { path: '/', actor: 'visitor', detail: '서버 선택 로비' });
         }
-    }, [activeServer]);
+    }, [activeServer, isAdminOpen]);
+
+    // 실시간 동시 접속자 Presence 추적
+    useEffect(() => {
+        if (!supabaseClient) return;
+        const sessionKey = `sess-${helpers.generateId()}`;
+        const channel = supabaseClient.channel('band-online-presence', {
+            config: { presence: { key: sessionKey } }
+        });
+        channel
+            .on('presence', { event: 'sync' }, () => {
+                const state = channel.presenceState();
+                const cnt = Object.keys(state || {}).length;
+                setOnlineCount(Math.max(1, cnt));
+            })
+            .subscribe(async (status) => {
+                if (status === 'SUBSCRIBED') {
+                    try {
+                        await channel.track({ online_at: new Date().toISOString() });
+                    } catch (e) {}
+                }
+            });
+        return () => {
+            supabaseClient.removeChannel(channel);
+        };
+    }, []);
 
     const loadServersFromDb = useCallback(async (showFeedback = false) => {
         if (!supabaseClient) {
@@ -3338,11 +4804,19 @@ const App = () => {
 
     const handleEnterServer = useCallback((srv) => {
         setActiveServerId(srv.id);
+        setIsAdminOpen(false);
         window.history.replaceState({ view: 'home', activeChatId: null }, '', '/');
+        trafficTracker.track('server_enter', { serverId: srv.id, path: '/', actor: 'visitor', detail: `${srv.name} 입장` });
         addToast(`'${srv.name}' 서버에 입장했습니다.`);
     }, [setActiveServerId, addToast]);
 
-    const handleCreateServer = useCallback(async (name) => {
+    const handleOpenAdmin = useCallback(() => {
+        setIsAdminOpen(true);
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        addToast('관리자 콘솔에 접속했습니다.');
+    }, [addToast]);
+
+    const handleCreateServer = useCallback(async (name, options = {}) => {
         const trimmedName = String(name || '').trim();
         if (!trimmedName) return { error: '서버 제목을 입력해 주세요.' };
 
@@ -3400,8 +4874,11 @@ const App = () => {
         }
 
         setServers(prev => prev.some(s => s.id === newServer.id) ? prev : [newServer, ...prev]);
-        setActiveServerId(newServer.id);
-        window.history.replaceState({ view: 'home', activeChatId: null }, '', '/');
+        trafficTracker.track('server_create', { serverId: newServer.id, path: '/', actor: options.stayInAdmin ? 'admin' : 'visitor', detail: `${newServer.name} 생성` });
+        if (!options.stayInAdmin) {
+            setActiveServerId(newServer.id);
+            window.history.replaceState({ view: 'home', activeChatId: null }, '', '/');
+        }
         if (savedToDb) {
             addToast(`'${newServer.name}' 서버가 생성되어 전체 목록에 공유되었습니다.`);
         } else if (supabaseClient) {
@@ -3411,6 +4888,43 @@ const App = () => {
         }
         return { ok: true };
     }, [setServers, setActiveServerId, addToast, loadServersFromDb]);
+
+    const handleRenameServer = useCallback(async (id, nextName) => {
+        const trimmed = String(nextName || '').trim();
+        if (!trimmed) return;
+        setServers(prev => prev.map(s => s.id === id ? { ...s, name: trimmed } : s));
+        if (supabaseClient && !serversTableDisabledRef.current) {
+            try {
+                await supabaseClient.from('servers').update({ name: trimmed }).eq('id', String(id));
+            } catch (e) {}
+        }
+        addToast(`서버 이름이 '${trimmed}'(으)로 변경되었습니다.`);
+    }, [setServers, addToast]);
+
+    const handlePurgeServer = useCallback(async (id, name = '') => {
+        setServers(prev => prev.filter(s => s.id !== id));
+        if (activeServerId === id) setActiveServerId(null);
+        // 로컬 서버 데이터 키 일괄 삭제
+        try {
+            const prefix = `band_s_${id}_`;
+            const keysToRemove = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.startsWith(prefix)) keysToRemove.push(k);
+            }
+            keysToRemove.forEach(k => localStorage.removeItem(k));
+        } catch (e) {}
+        // Supabase 연관 데이터 일괄 삭제
+        if (supabaseClient) {
+            const childTables = ['reservations', 'coordinations', 'songs', 'notices', 'messages'];
+            await Promise.all([
+                ...childTables.map(tbl => Promise.resolve(supabaseClient.from(tbl).delete().eq('server_id', String(id))).catch(() => {})),
+                Promise.resolve(supabaseClient.from('servers').delete().eq('id', String(id))).catch(() => {})
+            ]);
+        }
+        trafficTracker.track('server_delete', { serverId: id, path: '/admin', actor: 'admin', detail: `${name || id} 완전 삭제` });
+        addToast(`'${name || id}' 서버와 관련 데이터가 삭제되었습니다.`);
+    }, [activeServerId, setServers, setActiveServerId, addToast]);
 
     const handleExitServer = useCallback(() => {
         setActiveServerId(null);
@@ -3441,7 +4955,7 @@ const App = () => {
                 return copy;
             });
             if (supabaseClient && !serversTableDisabledRef.current) {
-                supabaseClient.from('servers').upsert([dbMappers.fromServer(target)]).catch(() => {});
+                Promise.resolve(supabaseClient.from('servers').upsert([dbMappers.fromServer(target)])).catch(() => {});
             }
             addToast('서버가 복구되었습니다.');
         });
@@ -3450,11 +4964,24 @@ const App = () => {
     return (
         <div className="min-h-screen bg-transparent text-[#F5F5F7] font-normal">
             <a href="#main-content" className="skip-link">본문으로 바로가기</a>
-            {activeServer ? (
+            {isAdminOpen ? (
+                <AdminDashboardView
+                    servers={servers}
+                    onlineCount={onlineCount}
+                    onClose={() => setIsAdminOpen(false)}
+                    onEnterServer={handleEnterServer}
+                    onCreateServer={handleCreateServer}
+                    onRenameServer={handleRenameServer}
+                    onPurgeServer={handlePurgeServer}
+                    onRefreshGlobalServers={() => loadServersFromDb(false)}
+                    addToast={addToast}
+                />
+            ) : activeServer ? (
                 <BandWorkspace
                     key={activeServer.id}
                     server={activeServer}
                     onExitServer={handleExitServer}
+                    onAdminAccess={handleOpenAdmin}
                     addToast={addToast}
                 />
             ) : (

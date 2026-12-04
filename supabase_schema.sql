@@ -98,6 +98,18 @@ create index if not exists idx_coordinations_server_id on public.coordinations(s
 create index if not exists idx_messages_server_id on public.messages(server_id);
 create index if not exists idx_songs_server_id on public.songs(server_id);
 
+-- 7. 어드민 실시간 트래픽/활동 로그 테이블
+create table if not exists public.traffic_logs (
+    id text primary key,
+    server_id text not null default '',
+    event_type text not null,
+    path text not null default '/',
+    actor text not null default 'guest',
+    detail text not null default '',
+    created_at timestamptz default now()
+);
+create index if not exists idx_traffic_logs_created_at on public.traffic_logs(created_at desc);
+
 -- ============================================================
 -- 권한 부여 및 RLS (Row Level Security) 활성화 / 초기 공개 정책
 -- (추후 로그인 기능을 붙일 때 auth.uid() 기준으로 정책을 강화하세요)
@@ -110,6 +122,7 @@ grant select, insert, update, delete on table public.notices to anon, authentica
 grant select, insert, update, delete on table public.coordinations to anon, authenticated;
 grant select, insert, update, delete on table public.messages to anon, authenticated;
 grant select, insert, update, delete on table public.songs to anon, authenticated;
+grant select, insert, update, delete on table public.traffic_logs to anon, authenticated;
 
 alter table public.servers enable row level security;
 alter table public.reservations enable row level security;
@@ -118,6 +131,7 @@ alter table public.notices enable row level security;
 alter table public.coordinations enable row level security;
 alter table public.messages enable row level security;
 alter table public.songs enable row level security;
+alter table public.traffic_logs enable row level security;
 
 drop policy if exists "public_all_servers" on public.servers;
 create policy "public_all_servers" on public.servers for all using (true) with check (true);
@@ -139,6 +153,9 @@ create policy "public_all_messages" on public.messages for all using (true) with
 
 drop policy if exists "public_all_songs" on public.songs;
 create policy "public_all_songs" on public.songs for all using (true) with check (true);
+
+drop policy if exists "public_all_traffic_logs" on public.traffic_logs;
+create policy "public_all_traffic_logs" on public.traffic_logs for all using (true) with check (true);
 
 -- ============================================================
 -- 초기 예시 데이터 (중복 실행해도 안전합니다)
@@ -192,6 +209,14 @@ on conflict (id) do nothing;
 do $$
 begin
     alter publication supabase_realtime add table public.servers;
+exception
+    when duplicate_object then null;
+    when undefined_object then null;
+end $$;
+
+do $$
+begin
+    alter publication supabase_realtime add table public.traffic_logs;
 exception
     when duplicate_object then null;
     when undefined_object then null;
