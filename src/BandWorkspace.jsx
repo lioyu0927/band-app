@@ -533,25 +533,33 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
         return updatedRow;
     }, [canonicalScheduleId, server.name, serverId, setCoordinations]);
 
-    const handleToggleSlot = useCallback((dateKey, action) => {
+    const handleToggleSlotsBatch = useCallback((dateKeys, action) => {
         const user = latestUserRef.current;
         if (!user?.name) return;
+        const cleanKeys = Array.from(new Set((Array.isArray(dateKeys) ? dateKeys : [dateKeys]).filter(helpers.isDateKey)));
+        if (cleanKeys.length === 0) return;
         const memberName = user.name;
         updatePrimarySchedule((base) => {
-            const current = Array.isArray(base.slots?.[dateKey]) ? base.slots[dateKey] : [];
-            const nextList = action === 'add'
-                ? (current.includes(memberName) ? current : [...current, memberName])
-                : current.filter(n => n !== memberName);
             const nextSlots = { ...(base.slots || {}) };
-            if (nextList.length > 0) nextSlots[dateKey] = nextList;
-            else delete nextSlots[dateKey];
+            const nextTimes = nextSlots.__times ? { ...nextSlots.__times } : null;
 
-            if (action === 'remove' && nextSlots.__times?.[dateKey]) {
-                const nextTimes = { ...nextSlots.__times };
-                const dayTimes = { ...nextTimes[dateKey] };
-                delete dayTimes[memberName];
-                if (Object.keys(dayTimes).length > 0) nextTimes[dateKey] = dayTimes;
-                else delete nextTimes[dateKey];
+            cleanKeys.forEach(dateKey => {
+                const current = Array.isArray(nextSlots[dateKey]) ? nextSlots[dateKey] : [];
+                const nextList = action === 'add'
+                    ? (current.includes(memberName) ? current : [...current, memberName])
+                    : current.filter(n => n !== memberName);
+                if (nextList.length > 0) nextSlots[dateKey] = nextList;
+                else delete nextSlots[dateKey];
+
+                if (action === 'remove' && nextTimes?.[dateKey]) {
+                    const dayTimes = { ...nextTimes[dateKey] };
+                    delete dayTimes[memberName];
+                    if (Object.keys(dayTimes).length > 0) nextTimes[dateKey] = dayTimes;
+                    else delete nextTimes[dateKey];
+                }
+            });
+
+            if (nextTimes) {
                 if (Object.keys(nextTimes).length > 0) nextSlots.__times = nextTimes;
                 else delete nextSlots.__times;
             }
@@ -567,13 +575,17 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
             serverId,
             path: '/schedule',
             actor: memberName,
-            detail: `${dateKey} ${action === 'add' ? '가능 체크' : '체크 해제'}`
+            detail: cleanKeys.length > 1
+                ? `${cleanKeys[0]} 외 ${cleanKeys.length - 1}일 ${action === 'add' ? '드래그 체크' : '드래그 해제'}`
+                : `${cleanKeys[0]} ${action === 'add' ? '가능 체크' : '체크 해제'}`
         });
     }, [serverId, updatePrimarySchedule]);
 
-    const handleSetMemberTime = useCallback((dateKey, timePref) => {
+    const handleSetMemberTimeBatch = useCallback((dateKeys, timePref) => {
         const user = latestUserRef.current;
         if (!user?.name) return;
+        const cleanKeys = Array.from(new Set((Array.isArray(dateKeys) ? dateKeys : [dateKeys]).filter(helpers.isDateKey)));
+        if (cleanKeys.length === 0) return;
         const memberName = user.name;
         const allowedPresets = new Set(['all', 'morning', 'afternoon', 'evening']);
         const presets = Array.isArray(timePref?.presets)
@@ -585,11 +597,14 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
             : { presets, custom };
 
         updatePrimarySchedule((base) => {
-            const current = Array.isArray(base.slots?.[dateKey]) ? base.slots[dateKey] : [];
-            const nextList = current.includes(memberName) ? current : [...current, memberName];
+            const nextSlots = { ...(base.slots || {}) };
             const nextTimes = { ...(base.slots?.__times || {}) };
-            nextTimes[dateKey] = { ...(nextTimes[dateKey] || {}), [memberName]: normalizedPref };
-            const nextSlots = { ...(base.slots || {}), [dateKey]: nextList, __times: nextTimes };
+            cleanKeys.forEach(dateKey => {
+                const current = Array.isArray(nextSlots[dateKey]) ? nextSlots[dateKey] : [];
+                if (!current.includes(memberName)) nextSlots[dateKey] = [...current, memberName];
+                nextTimes[dateKey] = { ...(nextTimes[dateKey] || {}), [memberName]: normalizedPref };
+            });
+            nextSlots.__times = nextTimes;
             const hasMember = (base.members || []).some(m => m.name === memberName);
             const nextMembers = hasMember
                 ? (base.members || [])
@@ -992,8 +1007,8 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                             onConfirmReservation={handleOpenConfirmReservation}
                             onEditReservation={handleOpenEditReservation}
                             onDeleteReservation={handleDeleteReservation}
-                            onToggleSlot={handleToggleSlot}
-                            onSetMemberTime={handleSetMemberTime}
+                            onToggleSlot={handleToggleSlotsBatch}
+                            onSetMemberTime={handleSetMemberTimeBatch}
                             onRemoveSelf={handleRemoveSelf}
                             onRequireAuth={requireAuth}
                         />

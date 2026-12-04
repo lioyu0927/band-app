@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Icon } from '../components/Icon.jsx';
 import { SectionHeader } from '../components/Common.jsx';
 import { CALENDAR_DAYS, TIME_PRESETS, STYLES, helpers } from '../utils/helpers.js';
@@ -26,11 +26,19 @@ export const ScheduleSection = React.memo(({
     const [confirmClearSelf, setConfirmClearSelf] = useState(false);
     const [showCustomInput, setShowCustomInput] = useState(false);
     const [customTimeDraft, setCustomTimeDraft] = useState('');
+    const [dragPreview, setDragPreview] = useState(null); // { action: 'add' | 'remove', dates: string[] }
+    const [batchTimeDates, setBatchTimeDates] = useState([]); // 방금 드래그로 선택한 여러 날짜 (시간 일괄 적용용)
     const [viewDate, setViewDate] = useState(() => {
         const now = new Date();
         return { year: now.getFullYear(), month: now.getMonth() };
     });
     const [internalDate, setInternalDate] = useState(todayKey);
+
+    const dragRef = useRef({ active: false, pointerId: null, action: 'add', dates: [], set: new Set(), lastX: 0, lastY: 0 });
+    const skipNextClickRef = useRef(false);
+    const skipTimerRef = useRef(null);
+    const onToggleSlotRef = useRef(onToggleSlot);
+    onToggleSlotRef.current = onToggleSlot;
 
     const selectedDate = controlledDate || internalDate;
     const setSelectedDate = (dk) => {
@@ -44,6 +52,85 @@ export const ScheduleSection = React.memo(({
     useEffect(() => {
         if (!currentUser && isCheckMode) setIsCheckMode(false);
     }, [currentUser, isCheckMode]);
+
+    useEffect(() => {
+        if (!isCheckMode) {
+            setBatchTimeDates([]);
+            setDragPreview(null);
+            dragRef.current.active = false;
+        }
+    }, [isCheckMode]);
+
+    // 손가락 / 마우스 드래그 궤적 추적 (빠른 스와이프 보간 포함 · 모바일 터치 및 PC 마우스 공통)
+    useEffect(() => {
+        const visitPoint = (x, y, st) => {
+            const el = document.elementFromPoint(x, y);
+            const cellBtn = el && el.closest ? el.closest('[data-date-key]') : null;
+            const dk = cellBtn ? cellBtn.getAttribute('data-date-key') : null;
+            if (!dk || st.set.has(dk)) return false;
+            st.set.add(dk);
+            st.dates.push(dk);
+            return dk;
+        };
+
+        const handlePointerMove = (e) => {
+            const st = dragRef.current;
+            if (!st.active) return;
+            if (st.pointerId !== null && e.pointerId !== st.pointerId) return;
+            const dx = e.clientX - st.lastX;
+            const dy = e.clientY - st.lastY;
+            const dist = Math.hypot(dx, dy);
+            const steps = Math.max(1, Math.min(24, Math.ceil(dist / 20)));
+            let lastAdded = null;
+            for (let i = 1; i <= steps; i++) {
+                const px = st.lastX + (dx * i) / steps;
+                const py = st.lastY + (dy * i) / steps;
+                const added = visitPoint(px, py, st);
+                if (added) lastAdded = added;
+            }
+            st.lastX = e.clientX;
+            st.lastY = e.clientY;
+            if (lastAdded) {
+                setSelectedDate(lastAdded);
+                setDragPreview({ action: st.action, dates: [...st.dates] });
+            }
+        };
+
+        const finishDrag = (e) => {
+            const st = dragRef.current;
+            if (!st.active) return;
+            if (e && st.pointerId !== null && e.pointerId !== st.pointerId) return;
+            const finalDates = [...st.dates];
+            const action = st.action;
+            st.active = false;
+            st.pointerId = null;
+            st.dates = [];
+            st.set = new Set();
+            setDragPreview(null);
+
+            if (finalDates.length > 0) {
+                skipNextClickRef.current = true;
+                if (skipTimerRef.current) clearTimeout(skipTimerRef.current);
+                skipTimerRef.current = setTimeout(() => { skipNextClickRef.current = false; }, 350);
+                onToggleSlotRef.current(finalDates, action);
+                if (action === 'add' && finalDates.length > 1) {
+                    setBatchTimeDates(finalDates);
+                } else {
+                    setBatchTimeDates([]);
+                }
+            }
+        };
+
+        window.addEventListener('pointermove', handlePointerMove);
+        window.addEventListener('pointerup', finishDrag);
+        window.addEventListener('pointercancel', finishDrag);
+        return () => {
+            if (skipTimerRef.current) clearTimeout(skipTimerRef.current);
+            window.removeEventListener('pointermove', handlePointerMove);
+            window.removeEventListener('pointerup', finishDrag);
+            window.removeEventListener('pointercancel', finishDrag);
+        };
+    }, []);
 
     useEffect(() => {
         if (!confirmClearSelf) return;
@@ -173,21 +260,56 @@ export const ScheduleSection = React.memo(({
         });
     };
 
-    const handleCalendarCellClick = (dateKey) => {
+    const handleCellPointerDown = (e, dateKey) => {
+        if (!isCheckMode || !currentUser?.name) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (dragRef.current.active) return;
+        const membersAtDate = Array.isArray(slots[dateKey]) ? slots[dateKey] : [];
+        const already = membersAtDate.includes(currentUser.name);
+        const action = already ? 'remove' : 'add';
+        dragRef.current = {
+            active: true,
+            pointerId: e.pointerId,
+            action,
+            dates: [dateKey],
+            set: new Set([dateKey]),
+            lastX: e.clientX,
+            lastY: e.clientY
+        };
         setSelectedDate(dateKey);
+        setBatchTimeDates([]);
+        setDragPreview({ action, dates: [dateKey] });
+    };
+
+    const handleCalendarCellClick = (dateKey) => {
+        if (skipNextClickRef.current) {
+            skipNextClickRef.current = false;
+            return;
+        }
+        setSelectedDate(dateKey);
+        setBatchTimeDates([]);
         if (isCheckMode && currentUser?.name) {
             const membersAtDate = Array.isArray(slots[dateKey]) ? slots[dateKey] : [];
             const already = membersAtDate.includes(currentUser.name);
-            onToggleSlot(dateKey, already ? 'remove' : 'add');
+            onToggleSlot([dateKey], already ? 'remove' : 'add');
         }
     };
+
+    // 방금 드래그로 선택한 여러 날짜가 있으면 시간대 칩을 그 궤적 전체에 일괄 적용!
+    const activeTimeTargets = useMemo(() => {
+        if (isCheckMode && batchTimeDates.length > 1 && currentUser?.name) {
+            const stillChecked = batchTimeDates.filter(dk => Array.isArray(slots[dk]) && slots[dk].includes(currentUser.name));
+            if (stillChecked.length > 1) return stillChecked;
+        }
+        return [selectedDate];
+    }, [isCheckMode, batchTimeDates, currentUser, slots, selectedDate]);
 
     const handleTogglePresetChip = (presetId) => {
         if (!currentUser?.name) return;
         if (presetId === 'all') {
             setShowCustomInput(false);
             setCustomTimeDraft('');
-            onSetMemberTime(selectedDate, { presets: ['all'], custom: '' });
+            onSetMemberTime(activeTimeTargets, { presets: ['all'], custom: '' });
             return;
         }
         const currPresets = (selfTimePref.presets || []).filter(p => p !== 'all');
@@ -196,9 +318,9 @@ export const ScheduleSection = React.memo(({
             : [...currPresets, presetId];
         const custom = selfTimePref.custom || '';
         if (nextPresets.length === 0 && !custom) {
-            onSetMemberTime(selectedDate, { presets: ['all'], custom: '' });
+            onSetMemberTime(activeTimeTargets, { presets: ['all'], custom: '' });
         } else {
-            onSetMemberTime(selectedDate, { presets: nextPresets, custom });
+            onSetMemberTime(activeTimeTargets, { presets: nextPresets, custom });
         }
     };
 
@@ -207,11 +329,11 @@ export const ScheduleSection = React.memo(({
         const clean = security.clampText(customTimeDraft.trim(), 30);
         const currPresets = (selfTimePref.presets || []).filter(p => p !== 'all');
         if (!clean && currPresets.length === 0) {
-            onSetMemberTime(selectedDate, { presets: ['all'], custom: '' });
+            onSetMemberTime(activeTimeTargets, { presets: ['all'], custom: '' });
             setShowCustomInput(false);
             return;
         }
-        onSetMemberTime(selectedDate, { presets: currPresets, custom: clean });
+        onSetMemberTime(activeTimeTargets, { presets: currPresets, custom: clean });
     };
 
     const handleOpenConfirmForSelected = () => {
@@ -425,14 +547,19 @@ export const ScheduleSection = React.memo(({
                         >
                             <div className="flex items-center justify-between gap-2">
                                 <span className="text-xs font-semibold text-[#6EE7B7] tabular-nums">
-                                    {helpers.formatKoreanDate(selectedDate)} · 내 가능 시간
+                                    {activeTimeTargets.length > 1
+                                        ? `드래그 선택한 ${activeTimeTargets.length}일 일괄 시간 설정`
+                                        : `${helpers.formatKoreanDate(selectedDate)} · 내 가능 시간`}
                                 </span>
                                 <button
                                     type="button"
-                                    onClick={() => onToggleSlot(selectedDate, 'remove')}
+                                    onClick={() => {
+                                        onToggleSlot(activeTimeTargets, 'remove');
+                                        setBatchTimeDates([]);
+                                    }}
                                     className="text-[11px] font-medium text-[#A1A1A6] hover:text-[#FF453A] transition-colors shrink-0"
                                 >
-                                    체크 해제
+                                    {activeTimeTargets.length > 1 ? `${activeTimeTargets.length}일 해제` : '체크 해제'}
                                 </button>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -492,7 +619,7 @@ export const ScheduleSection = React.memo(({
                         </div>
                     ) : isCheckMode ? (
                         <div className="apple-glass rounded-2xl px-3.5 py-2.5 border-white/[0.1] flex items-center justify-between gap-2 text-xs text-[#A1A1A6]">
-                            <span>아래 달력에서 가능한 날짜를 누르면 여기에 시간대(종일·오전·오후·저녁) 바가 뜹니다</span>
+                            <span>날짜를 누르거나 손가락으로 쭉 드래그해 체크하세요 (시간대는 여기에 뜹니다)</span>
                         </div>
                     ) : null}
 
@@ -522,7 +649,7 @@ export const ScheduleSection = React.memo(({
                                     </div>
                                 ))}
                             </div>
-                            <div className="grid grid-cols-7 gap-1 sm:gap-2">
+                            <div className={`grid grid-cols-7 gap-1 sm:gap-2 ${isCheckMode ? 'touch-none select-none' : ''}`}>
                                 {cells.map((cell, idx) => {
                                     if (!cell) return <div key={`empty-${idx}`} className="min-h-[68px] sm:min-h-[92px] rounded-xl sm:rounded-2xl bg-white/[0.015]"></div>;
                                     const dayRes = reservationsByDate[cell.dateKey] || [];
@@ -532,11 +659,16 @@ export const ScheduleSection = React.memo(({
                                     const isToday = cell.dateKey === todayKey;
                                     const isSelected = cell.dateKey === selectedDate;
                                     const isTopVoted = !isCheckMode && !filterMember && topInfo.topDates.includes(cell.dateKey);
-                                    const isCheckedByMe = Boolean(currentUser?.name && membersAtDate.includes(currentUser.name));
+                                    const isInDragStroke = Boolean(dragPreview && dragPreview.dates.includes(cell.dateKey));
+                                    const isCheckedByMeRaw = Boolean(currentUser?.name && membersAtDate.includes(currentUser.name));
+                                    const isCheckedByMe = isInDragStroke ? dragPreview.action === 'add' : isCheckedByMeRaw;
+                                    const isInActiveBatch = isCheckMode && activeTimeTargets.length > 1 && activeTimeTargets.includes(cell.dateKey);
                                     const isFilteredMemberHere = Boolean(filterMember && membersAtDate.includes(filterMember));
 
                                     const cellPrefLabel = isCheckMode && isCheckedByMe
-                                        ? helpers.formatMemberTimePref(helpers.getMemberTimePref(slots, cell.dateKey, currentUser.name))
+                                        ? (isCheckedByMeRaw
+                                            ? helpers.formatMemberTimePref(helpers.getMemberTimePref(slots, cell.dateKey, currentUser.name))
+                                            : '종일')
                                         : isFilteredMemberHere
                                             ? helpers.formatMemberTimePref(helpers.getMemberTimePref(slots, cell.dateKey, filterMember))
                                             : '';
@@ -551,17 +683,25 @@ export const ScheduleSection = React.memo(({
                                         <button
                                             key={cell.dateKey}
                                             type="button"
+                                            data-date-key={cell.dateKey}
+                                            onPointerDown={(e) => handleCellPointerDown(e, cell.dateKey)}
                                             onClick={() => handleCalendarCellClick(cell.dateKey)}
                                             aria-pressed={isCheckMode ? isCheckedByMe : isSelected}
                                             aria-label={`${helpers.formatKoreanDate(cell.dateKey)}, 가능 ${availCount}명, 확정 ${dayRes.length}건`}
                                             style={heatBg ? { backgroundColor: heatBg } : undefined}
-                                            className={`min-h-[68px] sm:min-h-[92px] p-1 sm:p-2 rounded-xl sm:rounded-2xl border text-left flex flex-col justify-between transition-all touch-manipulation relative overflow-hidden ${
+                                            className={`min-h-[68px] sm:min-h-[92px] p-1 sm:p-2 rounded-xl sm:rounded-2xl border text-left flex flex-col justify-between transition-all relative overflow-hidden ${isCheckMode ? 'touch-none select-none' : 'touch-manipulation'} ${
                                                 isCheckMode
-                                                    ? (isCheckedByMe
-                                                        ? 'bg-[#6EE7B7]/22 border-[#6EE7B7] ring-1 ring-[#6EE7B7]/40'
-                                                        : isSelected
-                                                            ? 'bg-white/[0.09] border-white/45'
-                                                            : 'bg-white/[0.03] border-white/[0.08] hover:border-[#6EE7B7]/45')
+                                                    ? (isInDragStroke
+                                                        ? (dragPreview.action === 'add'
+                                                            ? 'bg-[#6EE7B7]/32 border-[#6EE7B7] ring-2 ring-[#6EE7B7]/65 scale-[1.03]'
+                                                            : 'bg-[#FF453A]/15 border-[#FF453A]/60 scale-[0.97]')
+                                                        : isCheckedByMe
+                                                            ? (isInActiveBatch
+                                                                ? 'bg-[#6EE7B7]/28 border-[#6EE7B7] ring-2 ring-[#6EE7B7]/55'
+                                                                : 'bg-[#6EE7B7]/22 border-[#6EE7B7] ring-1 ring-[#6EE7B7]/40')
+                                                            : isSelected
+                                                                ? 'bg-white/[0.09] border-white/45'
+                                                                : 'bg-white/[0.03] border-white/[0.08] hover:border-[#6EE7B7]/45')
                                                     : isSelected
                                                         ? 'border-[#6EE7B7] ring-2 ring-[#6EE7B7]/35 shadow-md'
                                                         : isFilteredMemberHere
@@ -654,7 +794,7 @@ export const ScheduleSection = React.memo(({
                                 type="button"
                                 onClick={() => {
                                     onRequireAuth('가능 날짜 체크', () => {
-                                        onToggleSlot(selectedDate, 'add');
+                                        onToggleSlot([selectedDate], 'add');
                                     });
                                 }}
                                 className="w-full py-3 px-4 rounded-xl bg-[#6EE7B7]/14 hover:bg-[#6EE7B7]/24 border border-[#6EE7B7]/35 text-[#6EE7B7] text-xs sm:text-sm font-semibold flex items-center justify-center space-x-1.5 min-h-[44px] transition-all"
