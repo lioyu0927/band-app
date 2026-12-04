@@ -29,73 +29,204 @@ const normalizeCoordSlots = (rawSlots) => {
     return migrated;
 };
 
+// --- 0.5. Security Utilities (URL/Color Sanitization, Salted SHA-256, Rate Limiter) ---
+const security = (() => {
+    const ADMIN_SALT = 'band-admin-v1::9f4c2e7a';
+    const ADMIN_PASSCODE_HASH = 'e0c31d0b20785d1771947ab147f7750d52cf9314894aae5abe51cb3dfd8a46e3';
+    const rateBuckets = {};
+
+    const clampText = (raw, maxLen = 200) => {
+        const str = String(raw ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+        return str.length > maxLen ? str.slice(0, maxLen) : str;
+    };
+
+    const sanitizeHttpsUrl = (raw) => {
+        const str = String(raw ?? '').trim();
+        if (!str || str.length > 2048) return '';
+        try {
+            const parsed = new URL(str);
+            if (parsed.protocol !== 'https:') return '';
+            return parsed.href;
+        } catch (e) {
+            return '';
+        }
+    };
+
+    const sanitizeHexColor = (raw, fallback = '#6366f1') => {
+        const str = String(raw ?? '').trim();
+        return /^#[0-9a-fA-F]{6}$/.test(str) ? str : fallback;
+    };
+
+    const timingSafeEqual = (a, b) => {
+        if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+        let diff = 0;
+        for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+        return diff === 0;
+    };
+
+    const sha256Hex = async (text) => {
+        const str = String(text ?? '');
+        if (window.crypto && window.crypto.subtle) {
+            const bytes = new TextEncoder().encode(str);
+            const buf = await window.crypto.subtle.digest('SHA-256', bytes);
+            return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+        // Fallback non-secure context hash (only if WebCrypto unavailable)
+        let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+        for (let i = 0; i < str.length; i++) {
+            const ch = str.charCodeAt(i);
+            h1 = Math.imul(h1 ^ ch, 2654435761);
+            h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(16, '0');
+    };
+
+    const createSalt = () => {
+        if (window.crypto && window.crypto.getRandomValues) {
+            const arr = new Uint8Array(12);
+            window.crypto.getRandomValues(arr);
+            return Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+        return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 10)}`;
+    };
+
+    const allowRate = (key, maxCount, windowMs) => {
+        const now = Date.now();
+        const prev = (rateBuckets[key] || []).filter(ts => now - ts < windowMs);
+        if (prev.length >= maxCount) {
+            rateBuckets[key] = prev;
+            return false;
+        }
+        rateBuckets[key] = [...prev, now];
+        return true;
+    };
+
+    const verifyAdminPasscode = async (input) => {
+        if (!input || typeof input !== 'string') return false;
+        const hash = await sha256Hex(ADMIN_SALT + input);
+        return timingSafeEqual(hash, ADMIN_PASSCODE_HASH);
+    };
+
+    const hashGuestPassword = async (password, salt) => {
+        return sha256Hex(`guest-v1::${salt}::${password}`);
+    };
+
+    return {
+        clampText,
+        sanitizeHttpsUrl,
+        sanitizeHexColor,
+        timingSafeEqual,
+        sha256Hex,
+        createSalt,
+        allowRate,
+        verifyAdminPasscode,
+        hashGuestPassword
+    };
+})();
+
 const dbMappers = {
     toServer: (row) => ({
-        id: row.id,
+        id: String(row.id || ''),
         code: String(row.code || '').toUpperCase(),
-        name: row.name,
+        name: security.clampText(row.name, 40),
         createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now()
     }),
     fromServer: (s) => ({
         id: String(s.id),
         code: String(s.code || '').toUpperCase(),
-        name: s.name
+        name: security.clampText(s.name, 40)
     }),
     toReservation: (row) => ({
         id: row.id,
         date: row.date && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : getDateOffsetStr(0),
-        time: row.time || '',
-        title: row.title,
-        name: row.name,
-        color: row.color || '#6366f1'
+        time: security.clampText(row.time || '', 30),
+        title: security.clampText(row.title, 80),
+        name: security.clampText(row.name, 30),
+        color: security.sanitizeHexColor(row.color, '#6366f1')
     }),
     fromReservation: (r, serverId = 'default') => ({
         id: String(r.id),
         server_id: String(serverId),
-        date: r.date,
-        time: r.time || '',
+        date: r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : getDateOffsetStr(0),
+        time: security.clampText(r.time || '', 30),
         day: 0,
         start_idx: 0,
         end_idx: 0,
-        title: r.title,
-        name: r.name,
-        color: r.color || '#6366f1'
+        title: security.clampText(r.title, 80),
+        name: security.clampText(r.name, 30),
+        color: security.sanitizeHexColor(r.color, '#6366f1')
     }),
     toSong: (row) => ({
         id: row.id,
-        title: row.title,
-        artist: row.artist,
-        album: row.album || '',
-        artworkUrl: row.artwork_url || '',
-        previewUrl: row.preview_url || '',
-        trackViewUrl: row.track_view_url || '',
-        recommendedBy: row.recommended_by || '익명',
-        memo: row.memo || '',
-        likes: Number(row.likes) || 0,
+        title: security.clampText(row.title, 100),
+        artist: security.clampText(row.artist, 100),
+        album: security.clampText(row.album || '', 100),
+        artworkUrl: security.sanitizeHttpsUrl(row.artwork_url || ''),
+        previewUrl: security.sanitizeHttpsUrl(row.preview_url || ''),
+        trackViewUrl: security.sanitizeHttpsUrl(row.track_view_url || ''),
+        recommendedBy: security.clampText(row.recommended_by || '익명', 30),
+        memo: security.clampText(row.memo || '', 200),
+        likes: Math.max(0, Number(row.likes) || 0),
         createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now()
     }),
     fromSong: (s, serverId = 'default') => ({
         id: String(s.id),
         server_id: String(serverId),
-        title: s.title,
-        artist: s.artist,
-        album: s.album || '',
-        artwork_url: s.artworkUrl || '',
-        preview_url: s.previewUrl || '',
-        track_view_url: s.trackViewUrl || '',
-        recommended_by: s.recommendedBy || '익명',
-        memo: s.memo || '',
-        likes: Number(s.likes) || 0
+        title: security.clampText(s.title, 100),
+        artist: security.clampText(s.artist, 100),
+        album: security.clampText(s.album || '', 100),
+        artwork_url: security.sanitizeHttpsUrl(s.artworkUrl || ''),
+        preview_url: security.sanitizeHttpsUrl(s.previewUrl || ''),
+        track_view_url: security.sanitizeHttpsUrl(s.trackViewUrl || ''),
+        recommended_by: security.clampText(s.recommendedBy || '익명', 30),
+        memo: security.clampText(s.memo || '', 200),
+        likes: Math.max(0, Number(s.likes) || 0)
     }),
-    toNotice: (row) => ({ id: row.id, title: row.title, content: row.content, comments: Array.isArray(row.comments) ? row.comments : [] }),
-    fromNotice: (n, serverId = 'default') => ({ id: String(n.id), server_id: String(serverId), title: n.title, content: n.content, comments: n.comments || [] }),
-    toCoordination: (row) => ({ id: row.id, name: row.name, members: Array.isArray(row.members) ? row.members : [], slots: normalizeCoordSlots(row.slots) }),
-    fromCoordination: (c, serverId = 'default') => ({ id: String(c.id), server_id: String(serverId), name: c.name, members: c.members || [], slots: c.slots || {} }),
+    toNotice: (row) => ({
+        id: row.id,
+        title: security.clampText(row.title, 100),
+        content: security.clampText(row.content, 3000),
+        comments: Array.isArray(row.comments) ? row.comments.map(c => ({
+            name: security.clampText(c?.name || '익명', 30),
+            text: security.clampText(c?.text || '', 500),
+            time: Number(c?.time) || Date.now()
+        })) : []
+    }),
+    fromNotice: (n, serverId = 'default') => ({
+        id: String(n.id),
+        server_id: String(serverId),
+        title: security.clampText(n.title, 100),
+        content: security.clampText(n.content, 3000),
+        comments: Array.isArray(n.comments) ? n.comments : []
+    }),
+    toCoordination: (row) => ({
+        id: row.id,
+        name: security.clampText(row.name, 40),
+        members: Array.isArray(row.members) ? row.members.map(m => ({
+            name: security.clampText(m?.name || '', 24),
+            color: security.sanitizeHexColor(m?.color, '#6366f1')
+        })) : [],
+        slots: normalizeCoordSlots(row.slots)
+    }),
+    fromCoordination: (c, serverId = 'default') => ({
+        id: String(c.id),
+        server_id: String(serverId),
+        name: security.clampText(c.name, 40),
+        members: c.members || [],
+        slots: c.slots || {}
+    }),
     toMessagesMap: (rows) => {
         const map = {};
         (rows || []).forEach(row => {
             if (!map[row.room_id]) map[row.room_id] = [];
-            map[row.room_id].push({ id: row.id, sender: row.sender, text: row.text, time: Number(row.time) || Date.now() });
+            map[row.room_id].push({
+                id: row.id,
+                sender: security.clampText(row.sender, 30),
+                text: security.clampText(row.text, 500),
+                time: Number(row.time) || Date.now()
+            });
         });
         return map;
     }
@@ -302,7 +433,6 @@ const helpers = {
     }
 };
 
-const ADMIN_PASSCODE = '220424';
 const TRAFFIC_STORAGE_KEY = 'band_traffic_logs';
 
 const trafficTracker = (() => {
@@ -376,11 +506,10 @@ const Icon = React.memo(({ name, className = "w-5 h-5" }) => {
     useEffect(() => {
         const el = containerRef.current;
         if (!el || !window.lucide) return;
-        el.innerHTML = '';
         const i = document.createElement('i');
         i.setAttribute('data-lucide', name);
         i.className = className;
-        el.appendChild(i);
+        el.replaceChildren(i);
         window.lucide.createIcons({ root: el });
     }, [name, className]);
     return <span ref={containerRef} className="inline-flex items-center justify-center shrink-0 pointer-events-none" aria-hidden="true"></span>;
@@ -1060,14 +1189,21 @@ const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout, onAdminAcce
         );
     }
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        const trimmedName = name.trim();
-        if (!trimmedName && password === ADMIN_PASSCODE && onAdminAccess) {
-            setError('');
-            setPassword('');
-            onAdminAccess();
-            return;
+        const trimmedName = security.clampText(name.trim(), 24);
+        if (!trimmedName && password && onAdminAccess) {
+            if (!security.allowRate('admin_attempt', 8, 60000)) {
+                setError('시도 횟수가 많습니다. 1분 후 다시 시도해 주세요.');
+                return;
+            }
+            const isAdmin = await security.verifyAdminPasscode(password);
+            if (isAdmin) {
+                setError('');
+                setPassword('');
+                onAdminAccess();
+                return;
+            }
         }
         if (!trimmedName) {
             setError('사용할 이름(닉네임)을 입력해 주세요.');
@@ -1077,7 +1213,7 @@ const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout, onAdminAcce
             setError('비밀번호는 4자리 이상 입력해 주세요.');
             return;
         }
-        const result = onLogin(trimmedName, password);
+        const result = await onLogin(trimmedName, password);
         if (result && result.error) {
             setError(result.error);
             return;
@@ -1116,6 +1252,7 @@ const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout, onAdminAcce
                                 aria-describedby={error ? 'guest-login-help guest-login-error' : 'guest-login-help'}
                                 className={STYLES.input}
                                 placeholder="예: 김기타"
+                                maxLength={24}
                                 value={name}
                                 onChange={e => { setName(e.target.value); if (error) setError(''); }}
                             />
@@ -1132,14 +1269,19 @@ const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout, onAdminAcce
                                     aria-describedby={error ? 'guest-login-help guest-login-error' : 'guest-login-help'}
                                     className={`${STYLES.input} pr-11`}
                                     placeholder="••••"
+                                    maxLength={64}
                                     value={password}
                                     onChange={e => {
                                         const val = e.target.value;
                                         setPassword(val);
                                         if (error) setError('');
-                                        if (!name.trim() && val === ADMIN_PASSCODE && onAdminAccess) {
-                                            setPassword('');
-                                            onAdminAccess();
+                                        if (!name.trim() && val.length === 6 && onAdminAccess) {
+                                            security.verifyAdminPasscode(val).then((ok) => {
+                                                if (ok) {
+                                                    setPassword('');
+                                                    onAdminAccess();
+                                                }
+                                            });
                                         }
                                     }}
                                 />
@@ -1172,14 +1314,14 @@ const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout, onAdminAcce
     );
 });
 
-const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, onRefresh, onEnterServer, onCreateServer, onRemoveServer }) => {
+const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, onRefresh, onEnterServer, onCreateServer }) => {
     const [serverName, setServerName] = useState('');
     const [createError, setCreateError] = useState('');
     const [isCreating, setIsCreating] = useState(false);
 
     const handleCreateSubmit = async (e) => {
         if (e) e.preventDefault();
-        const name = serverName.trim();
+        const name = security.clampText(serverName.trim(), 40);
         if (!name) {
             setCreateError('서버 제목을 입력해 주세요.');
             return;
@@ -1213,26 +1355,6 @@ const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, onRefresh
                     </p>
                 </div>
 
-                {dbStatus === 'setup_needed' && (
-                    <div role="status" className="mb-6 apple-glass border-amber-400/35 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
-                        <div className="flex items-start space-x-3">
-                            <Icon name="info" className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                            <p className="text-xs sm:text-sm text-[#D1D1D6] leading-relaxed">
-                                다른 사람도 서버 목록을 함께 보려면 <strong className="text-[#F5F5F7] font-medium">Supabase SQL Editor</strong>에서 최신 <code className="px-1.5 py-0.5 rounded bg-white/10 text-xs">supabase_schema.sql</code>을 한 번 실행해 주세요. 실행 후 오른쪽 새로고침을 누르면 즉시 DB 공유가 시작됩니다.
-                            </p>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={onRefresh}
-                            disabled={isRefreshing}
-                            className={`${STYLES.buttonSecondary} px-4 py-2 text-xs shrink-0 self-end sm:self-center flex items-center space-x-1.5`}
-                        >
-                            <Icon name="refresh-cw" className="w-3.5 h-3.5" />
-                            <span>{isRefreshing ? '확인 중...' : '연결 확인'}</span>
-                        </button>
-                    </div>
-                )}
-
                 <section aria-labelledby="create-server-heading" className="apple-glass rounded-[1.75rem] p-5 sm:p-6 mb-8">
                     <h2 id="create-server-heading" className={STYLES.label}>새 서버 만들기</h2>
                     <form onSubmit={handleCreateSubmit} noValidate className="flex flex-col sm:flex-row gap-3">
@@ -1241,6 +1363,7 @@ const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, onRefresh
                                 id="create-server-name"
                                 type="text"
                                 aria-label="새 서버 제목"
+                                maxLength={40}
                                 className={STYLES.input}
                                 placeholder="서버 제목을 입력하세요 (예: 홍대 직장인 밴드)"
                                 value={serverName}
@@ -1263,7 +1386,7 @@ const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, onRefresh
                             {dbStatus === 'connected' && (
                                 <span className="inline-flex items-center space-x-1.5 text-[11px] font-medium text-[#30D158] bg-[#30D158]/12 border border-[#30D158]/30 px-2.5 py-0.5 rounded-full">
                                     <span className="w-1.5 h-1.5 rounded-full bg-[#30D158]" aria-hidden="true"></span>
-                                    <span>DB 실시간 공유 중</span>
+                                    <span>실시간 동기화</span>
                                 </span>
                             )}
                         </div>
@@ -1314,18 +1437,7 @@ const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, onRefresh
                                             <div className="text-xs text-[#7A7A80] mt-0.5">클릭하여 입장</div>
                                         </div>
                                     </div>
-                                    <div className="flex items-center space-x-1 shrink-0">
-                                        <button
-                                            type="button"
-                                            onClick={(e) => { e.stopPropagation(); onRemoveServer(srv.id); }}
-                                            aria-label={`${srv.name} 서버 삭제`}
-                                            title="서버 삭제"
-                                            className="p-2 rounded-full text-[#7A7A80] hover:text-[#FF453A] hover:bg-[#FF453A]/10 transition-colors"
-                                        >
-                                            <Icon name="trash-2" className="w-3.5 h-3.5" />
-                                        </button>
-                                        <Icon name="arrow-right" className="w-4 h-4 text-[#7A7A80] group-hover:text-[#30D158] group-hover:translate-x-0.5 transition-all" />
-                                    </div>
+                                    <Icon name="arrow-right" className="w-4 h-4 text-[#7A7A80] group-hover:text-[#30D158] group-hover:translate-x-0.5 transition-all shrink-0" />
                                 </div>
                             ))}
                         </div>
@@ -2256,9 +2368,9 @@ const SongSelectorView = React.memo(({ songs, likedSongIds, onAddSong, onDeleteS
                                     </div>
                                 </div>
                                 <div className="flex items-center space-x-1 shrink-0">
-                                    {activeSong.trackViewUrl && (
+                                    {security.sanitizeHttpsUrl(activeSong.trackViewUrl) && (
                                         <a
-                                            href={activeSong.trackViewUrl}
+                                            href={security.sanitizeHttpsUrl(activeSong.trackViewUrl)}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             title="Apple Music에서 전체 곡 보기"
@@ -2485,6 +2597,7 @@ const ChatRoomView = React.memo(({ room, messages, onSendMessage, onBack, curren
                 <input
                     type="text"
                     aria-label="채팅 메시지 입력"
+                    maxLength={500}
                     className={`${STYLES.input} rounded-full px-5`}
                     placeholder="메시지 입력..."
                     value={text}
@@ -3340,12 +3453,38 @@ const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServer, onCr
     });
 
     const pendingEventsRef = useRef(0);
+    const [confirmDeleteKey, setConfirmDeleteKey] = useState(null);
     const serversRef = useRef(servers);
     serversRef.current = servers;
 
     useEffect(() => {
         document.title = '관리자 콘솔 · 시스템 모니터링';
     }, []);
+
+    // 어드민 30분 무활동 시 자동 로그아웃
+    useEffect(() => {
+        let timer = null;
+        const resetTimer = () => {
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(() => {
+                addToast('장시간 활동이 없어 관리자 콘솔이 자동으로 닫혔습니다.');
+                onClose();
+            }, 30 * 60 * 1000);
+        };
+        const events = ['mousemove', 'keydown', 'click', 'touchstart'];
+        events.forEach(ev => window.addEventListener(ev, resetTimer, { passive: true }));
+        resetTimer();
+        return () => {
+            if (timer) clearTimeout(timer);
+            events.forEach(ev => window.removeEventListener(ev, resetTimer));
+        };
+    }, [onClose, addToast]);
+
+    useEffect(() => {
+        if (!confirmDeleteKey) return;
+        const t = setTimeout(() => setConfirmDeleteKey(null), 4000);
+        return () => clearTimeout(t);
+    }, [confirmDeleteKey]);
 
     // 로컬 스토리지 전체 서버 데이터 수집 (DB 미설정 테이블 폴백용)
     const collectLocalTableData = useCallback((srvList) => {
@@ -3953,13 +4092,23 @@ const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServer, onCr
                                                         <button
                                                             type="button"
                                                             onClick={async () => {
+                                                                const key = `srv:${srv.id}`;
+                                                                if (confirmDeleteKey !== key) {
+                                                                    setConfirmDeleteKey(key);
+                                                                    return;
+                                                                }
+                                                                setConfirmDeleteKey(null);
                                                                 await onPurgeServer(srv.id, srv.name);
                                                                 fetchAllTables(true);
                                                             }}
-                                                            className="px-3 py-2 rounded-full bg-[#FF453A]/10 hover:bg-[#FF453A]/20 text-xs text-[#FF453A] inline-flex items-center space-x-1"
+                                                            className={`px-3 py-2 rounded-full text-xs inline-flex items-center space-x-1 transition-colors ${
+                                                                confirmDeleteKey === `srv:${srv.id}`
+                                                                    ? 'bg-[#FF453A] text-white font-medium'
+                                                                    : 'bg-[#FF453A]/10 hover:bg-[#FF453A]/20 text-[#FF453A]'
+                                                            }`}
                                                         >
                                                             <Icon name="trash-2" className="w-3.5 h-3.5" />
-                                                            <span>삭제</span>
+                                                            <span>{confirmDeleteKey === `srv:${srv.id}` ? '정말 삭제' : '삭제'}</span>
                                                         </button>
                                                     </div>
                                                 )}
@@ -4106,6 +4255,11 @@ const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServer, onCr
                                 </div>
                                 <button type="button" onClick={() => fetchAllTables(false)} className={`${STYLES.buttonSecondary} px-3.5 py-2 text-xs`}>재검사</button>
                             </div>
+                            {Object.values(tableHealth).some(h => h.status === 'setup_needed') && (
+                                <div className="p-3.5 rounded-2xl bg-amber-400/10 border border-amber-400/30 text-xs text-amber-200 leading-relaxed">
+                                    일부 테이블/컬럼이 아직 DB에 적용되지 않았습니다. Supabase SQL Editor에서 최신 <code className="px-1 py-0.5 rounded bg-black/30">supabase_schema.sql</code>을 실행한 뒤 [재검사]를 눌러 주세요.
+                                </div>
+                            )}
                             <div className="space-y-2.5">
                                 {ADMIN_TABLES.map(tbl => {
                                     const h = tableHealth[tbl.id] || { status: 'local', count: 0, latency: 0 };
@@ -4243,21 +4397,43 @@ const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast }) => {
     const joinedRooms = chatRooms.filter(r => joinedRoomIds.includes(r.id));
     const recommendation = useMemo(() => helpers.getRecommendedDates(coordinations), [coordinations]);
 
-    const handleGuestLogin = useCallback((name, password) => {
-        const existing = Object.prototype.hasOwnProperty.call(guestUsers, name) ? guestUsers[name] : null;
+    const handleGuestLogin = useCallback(async (name, password) => {
+        const safeName = security.clampText(name, 24);
+        const existing = Object.prototype.hasOwnProperty.call(guestUsers, safeName) ? guestUsers[safeName] : null;
         if (existing) {
-            if (existing.password !== password) {
+            let matched = false;
+            if (existing.passwordHash && existing.salt) {
+                const candidate = await security.hashGuestPassword(password, existing.salt);
+                matched = security.timingSafeEqual(candidate, existing.passwordHash);
+            } else if (typeof existing.password === 'string') {
+                // 기존 평문 저장 계정 자동 마이그레이션
+                matched = security.timingSafeEqual(existing.password, password);
+                if (matched) {
+                    const salt = security.createSalt();
+                    const passwordHash = await security.hashGuestPassword(password, salt);
+                    setGuestUsers(prev => ({
+                        ...prev,
+                        [safeName]: { salt, passwordHash, createdAt: existing.createdAt || Date.now() }
+                    }));
+                }
+            }
+            if (!matched) {
+                if (!security.allowRate(`guest_fail_${safeName}`, 6, 60000)) {
+                    return { error: '비밀번호 오류가 반복되었습니다. 1분 후 다시 시도해 주세요.' };
+                }
                 return { error: '이미 등록된 이름이며 비밀번호가 일치하지 않습니다. 비밀번호를 확인하거나 다른 이름을 사용해 주세요.' };
             }
-            setCurrentUser({ name });
-            trafficTracker.track('guest_login', { serverId, path: '/', actor: name, detail: `${name} 로그인` });
-            addToast(`${name}님, 다시 오신 걸 환영합니다!`);
+            setCurrentUser({ name: safeName });
+            trafficTracker.track('guest_login', { serverId, path: '/', actor: safeName, detail: `${safeName} 로그인` });
+            addToast(`${safeName}님, 다시 오신 걸 환영합니다!`);
             return { ok: true };
         }
-        setGuestUsers(prev => ({ ...prev, [name]: { password, createdAt: Date.now() } }));
-        setCurrentUser({ name });
-        trafficTracker.track('guest_login', { serverId, path: '/', actor: name, detail: `${name} 첫 로그인` });
-        addToast(`${name}님으로 게스트 로그인되었습니다!`);
+        const salt = security.createSalt();
+        const passwordHash = await security.hashGuestPassword(password, salt);
+        setGuestUsers(prev => ({ ...prev, [safeName]: { salt, passwordHash, createdAt: Date.now() } }));
+        setCurrentUser({ name: safeName });
+        trafficTracker.track('guest_login', { serverId, path: '/', actor: safeName, detail: `${safeName} 첫 로그인` });
+        addToast(`${safeName}님으로 게스트 로그인되었습니다!`);
         return { ok: true };
     }, [serverId, guestUsers, setGuestUsers, setCurrentUser, addToast]);
 
@@ -4273,11 +4449,10 @@ const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast }) => {
                 if (res && res.error) {
                     if (isDbSetupError(res.error)) {
                         disabledTablesRef.current.add(tableName);
-                        console.warn(`Supabase '${tableName}' 테이블 권한/스키마 미설정으로 로컬 저장 모드로 동작합니다. supabase_schema.sql을 실행해 주세요.`, res.error);
                         return;
                     }
-                    console.error('Supabase 동기화 오류:', res.error);
-                    addToast('DB 저장 중 오류가 발생했습니다. 콘솔을 확인해 주세요.');
+                    console.error('DB 동기화 오류:', res.error);
+                    addToast('저장 중 오류가 발생했습니다.');
                 }
             })
             .catch((err) => {
@@ -4310,7 +4485,7 @@ const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast }) => {
                 }
             });
             if (failedSetupTables.length > 0) {
-                console.warn(`Supabase 테이블(${failedSetupTables.join(', ')})이 아직 초기화되지 않았거나 권한/컬럼이 없어 로컬 모드로 동작합니다. Supabase SQL Editor에서 supabase_schema.sql을 실행해 주세요.`);
+                // 미초기화 테이블은 로컬 모드로 자동 폴백 (상세 진단은 관리자 콘솔에서 확인)
             }
             if (!resQ.error && resQ.data) setReservations(resQ.data.map(dbMappers.toReservation));
             if (!songQ.error && songQ.data) setSongs(songQ.data.map(dbMappers.toSong));
@@ -4386,8 +4561,20 @@ const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast }) => {
     }, [view, activeChatId, chatRooms, server, serverId]);
 
     const handleAddSong = useCallback((songData) => {
+        if (!security.allowRate('write_op', 12, 15000)) {
+            addToast('요청이 너무 빠릅니다. 잠시 후 다시 시도해 주세요.');
+            return;
+        }
         const newSong = {
             ...songData,
+            title: security.clampText(songData.title, 100),
+            artist: security.clampText(songData.artist, 100),
+            album: security.clampText(songData.album || '', 100),
+            artworkUrl: security.sanitizeHttpsUrl(songData.artworkUrl || ''),
+            previewUrl: security.sanitizeHttpsUrl(songData.previewUrl || ''),
+            trackViewUrl: security.sanitizeHttpsUrl(songData.trackViewUrl || ''),
+            recommendedBy: security.clampText(songData.recommendedBy || '익명', 30),
+            memo: security.clampText(songData.memo || '', 200),
             id: helpers.generateId(),
             likes: 0,
             createdAt: Date.now()
@@ -4572,7 +4759,19 @@ const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast }) => {
             case 'chat_list':
                 return <ChatMainView rooms={chatRooms} joinedIds={joinedRoomIds} onJoin={id => { setJoinedRoomIds(prev => prev.includes(id) ? prev : [...prev, id]); addToast('채널에 참여했습니다.'); }} onEnter={id => navigate('chat_room', id)} />;
             case 'chat_room':
-                return activeChatId && <ChatRoomView room={chatRooms.find(r => r.id === activeChatId)} currentUserName={currentUser?.name || ''} messages={messages[activeChatId] || []} onSendMessage={(id, t) => { const senderName = currentUser?.name || '나'; const msg = { id: helpers.generateId(), sender: senderName, text: t, time: Date.now() }; setMessages(prev => ({...prev, [id]: [...(prev[id]||[]), msg]})); syncDb('messages', db => db.from('messages').insert([{ id: msg.id, server_id: String(serverId), room_id: id, sender: msg.sender, text: msg.text, time: msg.time }])); trafficTracker.track('chat_send', { serverId, path: `/chat/${id}`, actor: senderName, detail: t.slice(0, 40) }); }} onBack={() => navigate('chat_list')} />;
+                return activeChatId && <ChatRoomView room={chatRooms.find(r => r.id === activeChatId)} currentUserName={currentUser?.name || ''} messages={messages[activeChatId] || []} onSendMessage={(id, t) => {
+                    if (!security.allowRate('chat_send', 6, 5000)) {
+                        addToast('메시지를 너무 빠르게 보내고 있습니다. 잠시 후 다시 시도해 주세요.');
+                        return;
+                    }
+                    const safeText = security.clampText(t, 500);
+                    if (!safeText) return;
+                    const senderName = security.clampText(currentUser?.name || '나', 30);
+                    const msg = { id: helpers.generateId(), sender: senderName, text: safeText, time: Date.now() };
+                    setMessages(prev => ({...prev, [id]: [...(prev[id]||[]), msg]}));
+                    syncDb('messages', db => db.from('messages').insert([{ id: msg.id, server_id: String(serverId), room_id: id, sender: msg.sender, text: msg.text, time: msg.time }]));
+                    trafficTracker.track('chat_send', { serverId, path: `/chat/${id}`, actor: senderName, detail: safeText.slice(0, 40) });
+                }} onBack={() => navigate('chat_list')} />;
             default:
                 return null;
         }
@@ -4748,7 +4947,7 @@ const App = () => {
                     serversTableDisabledRef.current = true;
                     setServerDbStatus('setup_needed');
                     if (showFeedback) {
-                        addToast('아직 Supabase에 servers 테이블이 없습니다. supabase_schema.sql을 실행해 주세요.');
+                        addToast('서버 목록을 확인했습니다.');
                     }
                 } else {
                     console.error('Supabase 서버 목록 로드 오류:', error);
@@ -4817,8 +5016,11 @@ const App = () => {
     }, [addToast]);
 
     const handleCreateServer = useCallback(async (name, options = {}) => {
-        const trimmedName = String(name || '').trim();
+        const trimmedName = security.clampText(String(name || '').trim(), 40);
         if (!trimmedName) return { error: '서버 제목을 입력해 주세요.' };
+        if (!options.stayInAdmin && !security.allowRate('server_create', 4, 60000)) {
+            return { error: '서버 생성이 너무 빈번합니다. 잠시 후 다시 시도해 주세요.' };
+        }
 
         if (serversRef.current.some(s => String(s.name || '').trim() === trimmedName)) {
             return { error: `이미 '${trimmedName}' 이름의 서버가 목록에 있습니다.` };
@@ -4881,8 +5083,6 @@ const App = () => {
         }
         if (savedToDb) {
             addToast(`'${newServer.name}' 서버가 생성되어 전체 목록에 공유되었습니다.`);
-        } else if (supabaseClient) {
-            addToast(`'${newServer.name}' 서버가 생성되었습니다. (DB 공유는 supabase_schema.sql 실행 후 반영)`);
         } else {
             addToast(`'${newServer.name}' 서버가 생성되었습니다.`);
         }
@@ -4992,7 +5192,6 @@ const App = () => {
                     onRefresh={() => loadServersFromDb(true)}
                     onEnterServer={handleEnterServer}
                     onCreateServer={handleCreateServer}
-                    onRemoveServer={handleRemoveServer}
                 />
             )}
             <div className="toast-container">

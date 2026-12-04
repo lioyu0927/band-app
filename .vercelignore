@@ -1,0 +1,12 @@
+node_modules/
+.git/
+.DS_Store
+.env
+.env.*
+server.js
+package.json
+package-lock.json
+supabase_schema.sql
+DEPLOY_GUIDE.md
+index1.html
+*.log

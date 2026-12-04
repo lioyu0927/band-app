@@ -117,7 +117,7 @@ create index if not exists idx_traffic_logs_created_at on public.traffic_logs(cr
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on table public.servers to anon, authenticated;
 grant select, insert, update, delete on table public.reservations to anon, authenticated;
-grant select, insert, update, delete on table public.posts to anon, authenticated;
+revoke all on table public.posts from anon, authenticated;
 grant select, insert, update, delete on table public.notices to anon, authenticated;
 grant select, insert, update, delete on table public.coordinations to anon, authenticated;
 grant select, insert, update, delete on table public.messages to anon, authenticated;
@@ -140,7 +140,6 @@ drop policy if exists "public_all_reservations" on public.reservations;
 create policy "public_all_reservations" on public.reservations for all using (true) with check (true);
 
 drop policy if exists "public_all_posts" on public.posts;
-create policy "public_all_posts" on public.posts for all using (true) with check (true);
 
 drop policy if exists "public_all_notices" on public.notices;
 create policy "public_all_notices" on public.notices for all using (true) with check (true);
@@ -202,6 +201,48 @@ values
     ('sample-song-2', '주저하는 연인들을 위해', '잔나비', '전설', '박드럼', '건반이랑 보컬 호흡 맞추기 좋을 것 같아요.', 2),
     ('sample-song-3', 'NO PAIN', '실리카겔', 'NO PAIN', '이베이스', '기타 리프가 멋져서 꼭 한 번 합주해보고 싶어요!', 1)
 on conflict (id) do nothing;
+
+-- ============================================================
+-- 입력값 무결성 및 보안 제약조건 (악성 URL / 초대용량 DoS 차단)
+-- ============================================================
+do $$
+begin
+    alter table public.servers add constraint chk_servers_name_len check (char_length(name) between 1 and 60);
+exception when duplicate_object then null; end $$;
+
+do $$
+begin
+    alter table public.reservations add constraint chk_res_title_len check (char_length(title) between 1 and 100);
+exception when duplicate_object then null; end $$;
+
+do $$
+begin
+    alter table public.reservations add constraint chk_res_color_hex check (color ~ '^#[0-9a-fA-F]{6}$');
+exception when duplicate_object then null; end $$;
+
+do $$
+begin
+    alter table public.notices add constraint chk_notices_len check (char_length(title) between 1 and 120 and char_length(content) <= 5000);
+exception when duplicate_object then null; end $$;
+
+do $$
+begin
+    alter table public.messages add constraint chk_messages_len check (char_length(text) between 1 and 1000 and char_length(sender) between 1 and 40);
+exception when duplicate_object then null; end $$;
+
+do $$
+begin
+    alter table public.songs add constraint chk_songs_urls check (
+        (artwork_url = '' or artwork_url like 'https://%') and
+        (preview_url = '' or preview_url like 'https://%') and
+        (track_view_url = '' or track_view_url like 'https://%')
+    );
+exception when duplicate_object then null; end $$;
+
+do $$
+begin
+    alter table public.traffic_logs add constraint chk_traffic_detail_len check (char_length(detail) <= 300);
+exception when duplicate_object then null; end $$;
 
 -- ============================================================
 -- Realtime 실시간 서버 목록 반영 및 PostgREST 스키마 캐시 즉시 갱신
