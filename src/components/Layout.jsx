@@ -4,8 +4,7 @@ import { STYLES } from '../utils/helpers.js';
 
 export const NAV_ITEMS = [
     { id: 'home', label: '시작 홈', shortLabel: '홈', icon: 'home', desc: '전체 메뉴 한눈에 보기' },
-    { id: 'timeline', label: '합주실 예약 캘린더', shortLabel: '예약', icon: 'calendar-days', desc: '실시간 예약표 확인·등록' },
-    { id: 'coordinate', label: '팀원 합주 날짜 조율', shortLabel: '조율', icon: 'layout-grid', desc: '팀원 가능 날짜 히트맵' },
+    { id: 'schedule', label: '합주 일정 · 조율', shortLabel: '합주일정', icon: 'calendar-days', desc: '팀원 가능 날짜 조율 및 합주 확정' },
     { id: 'songs', label: '합주곡 추천 · 투표', shortLabel: '곡', icon: 'music', desc: '하고 싶은 곡 검색·재생·좋아요 투표' },
     { id: 'notices', label: '공지사항 · 게시판', shortLabel: '공지', icon: 'megaphone', desc: '합주실 공지 및 댓글' },
     { id: 'chat_list', label: '팀 실시간 채팅', shortLabel: '채팅', icon: 'message-circle', desc: '커뮤니티 채널 채팅' }
@@ -25,8 +24,8 @@ export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, cu
     };
 
     const isActive = (id) => currentView === id || (id === 'chat_list' && currentView === 'chat_room');
-    const primaryNav = NAV_ITEMS.slice(0, 3);
-    const communityNav = NAV_ITEMS.slice(3);
+    const primaryNav = NAV_ITEMS.slice(0, 2);
+    const communityNav = NAV_ITEMS.slice(2);
 
     return (
         <>
@@ -219,7 +218,7 @@ export const MobileBottomNav = React.memo(({ currentView, onNavigate }) => {
             aria-label="하단 빠른 메뉴"
             className="lg:hidden fixed bottom-0 inset-x-0 z-40 apple-bottom-nav"
         >
-            <div className="grid grid-cols-6 max-w-xl mx-auto px-1.5 pt-1.5 pb-1">
+            <div className="grid grid-cols-5 max-w-xl mx-auto px-1.5 pt-1.5 pb-1">
                 {NAV_ITEMS.map(item => {
                     const active = isActive(item.id);
                     return (

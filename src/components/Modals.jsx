@@ -361,14 +361,14 @@ export const ReservationModal = ({ tempData, existingReservations = [], isEdit =
 
     return (
         <ModalLayout
-            title={isEdit ? '합주 일정 수정' : '합주 일정 등록'}
-            description={isEdit ? '등록한 합주 일정의 날짜, 시간, 제목을 수정합니다.' : '캘린더에 기록할 합주 일정을 입력해 주세요.'}
+            title={isEdit ? '확정 합주 수정' : '합주 일정 확정'}
+            description={isEdit ? '확정된 합주 일정의 날짜, 시간, 제목을 수정합니다.' : '조율한 날짜와 시간으로 합주 일정을 캘린더에 확정합니다.'}
             onClose={onClose}
             footer={
                 <>
                     <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
                     <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonAccent}`}>
-                        {isEdit ? '수정 저장하기' : conflicts.length > 0 ? '겹침 확인 후 저장' : '일정 저장하기'}
+                        {isEdit ? '수정 저장하기' : conflicts.length > 0 ? '겹침 확인 후 확정' : '합주 확정하기'}
                     </button>
                 </>
             }
@@ -702,23 +702,18 @@ export const HelpModal = ({ onClose }) => {
     const guides = [
         {
             icon: 'calendar-days',
-            title: '1. 합주실 예약 캘린더',
-            desc: '월간 캘린더에서 일정을 등록·수정하며, 같은 시간대 중복 예약 시 자동으로 경고가 표시됩니다. 본인 계정으로 등록한 일정만 수정·삭제할 수 있습니다.'
-        },
-        {
-            icon: 'layout-grid',
-            title: '2. 팀원 합주 날짜 조율',
-            desc: '팀을 만들고 멤버를 추가한 뒤 본인 계정으로 가능한 날짜를 체크하세요. 팀·멤버 삭제도 생성자/본인 계정만 안전하게 처리할 수 있습니다.'
+            title: '1. 합주 일정 · 조율 (한 화면에서 끝)',
+            desc: '내 가능일 체크를 켜고 달력 날짜를 톡톡 눌러 종일 가능으로 표시하세요. 필요할 때만 하단 칩으로 오전·오후·저녁·직접 입력 시간대를 고르고, 바로 이 날짜로 합주를 확정할 수 있습니다.'
         },
         {
             icon: 'music',
-            title: '3. 합주곡 추천 · 투표',
+            title: '2. 합주곡 추천 · 투표',
             desc: '하고 싶은 곡을 음악 검색으로 올려두고, 블록을 눌러 미리듣기와 좋아요 투표를 진행하세요. 중복 등록이 자동 방지되며 추천 본인만 삭제할 수 있습니다.'
         },
         {
             icon: 'message-circle',
-            title: '4. 공지사항 · 팀 실시간 채팅',
-            desc: '모든 예약·일정·곡·소식·채팅이 같은 밴드 서버 멤버들과 실시간으로 동기화됩니다. 내가 작성한 공지와 댓글만 안전하게 수정·삭제할 수 있습니다.'
+            title: '3. 공지사항 · 팀 실시간 채팅',
+            desc: '모든 일정·곡·공지·채팅이 같은 밴드 서버 멤버들과 실시간으로 동기화됩니다. 내가 작성한 항목만 안전하게 수정·삭제할 수 있습니다.'
         }
     ];
     return (

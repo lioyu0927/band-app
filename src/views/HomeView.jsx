@@ -3,27 +3,14 @@ import { Icon } from '../components/Icon.jsx';
 import { GuestLoginCard } from './GuestLoginCard.jsx';
 import { helpers } from '../utils/helpers.js';
 
-export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, onNavigate, onOpenHelp, counts, recommendation, currentUser, onLogin, onLogout, onAdminAccess }) => {
-    const topRecLabel = recommendation && recommendation.topDates.length > 0
-        ? `추천 ${helpers.formatKoreanDate(recommendation.topDates[0])}`
-        : `예약 ${counts.reservations}건`;
+export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, onNavigate, onOpenHelp, counts, recommendation, nextConfirmed, currentUser, onLogin, onLogout, onAdminAccess }) => {
+    const scheduleBadge = nextConfirmed
+        ? `확정 · ${helpers.formatKoreanDate(nextConfirmed.date)}`
+        : recommendation && recommendation.topDates.length > 0
+            ? `★ 추천 ${helpers.formatKoreanDate(recommendation.topDates[0])}`
+            : `확정 ${counts.reservations}건 · 팀 ${counts.coordinations}개`;
 
-    const featuredBlocks = [
-        {
-            id: 'timeline',
-            title: '합주실 예약 캘린더',
-            icon: 'calendar-days',
-            badge: topRecLabel,
-            highlight: Boolean(recommendation && recommendation.topDates.length > 0)
-        },
-        {
-            id: 'coordinate',
-            title: '팀원 합주 날짜 조율',
-            icon: 'layout-grid',
-            badge: `팀 ${counts.coordinations}개`,
-            highlight: false
-        }
-    ];
+    const isScheduleHighlighted = Boolean(nextConfirmed || (recommendation && recommendation.topDates.length > 0));
 
     const secondaryBlocks = [
         {
@@ -81,27 +68,24 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
             <GuestLoginCard currentUser={currentUser} onLogin={onLogin} onLogout={onLogout} onAdminAccess={onAdminAccess} />
 
             <div aria-label="주요 메뉴" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4 sm:gap-5">
-                {featuredBlocks.map(block => (
-                    <button
-                        key={block.id}
-                        type="button"
-                        onClick={() => onNavigate(block.id)}
-                        className="group text-left apple-bento-card rounded-[1.75rem] p-6 sm:p-7 flex flex-col justify-between min-h-[140px] sm:min-h-[156px] lg:col-span-6"
-                    >
-                        <div className="flex items-start justify-between gap-3 mb-7">
-                            <div className="p-3.5 bg-[#6EE7B7]/12 group-hover:bg-[#6EE7B7] text-[#6EE7B7] group-hover:text-[#042117] rounded-2xl border border-[#6EE7B7]/25 transition-colors">
-                                <Icon name={block.icon} className="w-6 h-6" />
-                            </div>
-                            <span className={`text-xs font-medium px-3 py-1 rounded-full tabular-nums ${block.highlight ? 'bg-[#6EE7B7]/18 text-[#6EE7B7] border border-[#6EE7B7]/35' : 'bg-white/[0.08] text-[#F5F5F7] border border-white/[0.1]'}`}>
-                                {block.highlight ? `★ ${block.badge}` : block.badge}
-                            </span>
+                <button
+                    type="button"
+                    onClick={() => onNavigate('schedule')}
+                    className="group text-left apple-bento-card rounded-[1.75rem] p-6 sm:p-8 flex flex-col justify-between min-h-[144px] sm:min-h-[164px] sm:col-span-2 lg:col-span-12"
+                >
+                    <div className="flex items-start justify-between gap-3 mb-7">
+                        <div className="p-3.5 bg-[#6EE7B7]/14 group-hover:bg-[#6EE7B7] text-[#6EE7B7] group-hover:text-[#042117] rounded-2xl border border-[#6EE7B7]/30 transition-colors">
+                            <Icon name="calendar-days" className="w-6 h-6" />
                         </div>
-                        <div className="flex items-center justify-between gap-2">
-                            <h2 className="text-xl sm:text-2xl font-semibold text-[#F5F5F7] tracking-tight">{block.title}</h2>
-                            <Icon name="arrow-right" className="w-5 h-5 text-[#7A7A80] group-hover:text-[#6EE7B7] group-hover:translate-x-1 transition-all shrink-0" />
-                        </div>
-                    </button>
-                ))}
+                        <span className={`text-xs font-medium px-3 py-1 rounded-full tabular-nums ${isScheduleHighlighted ? 'bg-[#6EE7B7]/18 text-[#6EE7B7] border border-[#6EE7B7]/35' : 'bg-white/[0.08] text-[#F5F5F7] border border-white/[0.1]'}`}>
+                            {scheduleBadge}
+                        </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-xl sm:text-2xl font-semibold text-[#F5F5F7] tracking-tight">합주 일정 · 조율</h2>
+                        <Icon name="arrow-right" className="w-5 h-5 text-[#7A7A80] group-hover:text-[#6EE7B7] group-hover:translate-x-1 transition-all shrink-0" />
+                    </div>
+                </button>
 
                 {secondaryBlocks.map(block => (
                     <button

@@ -18,11 +18,10 @@ import {
     HelpModal
 } from './components/Modals.jsx';
 import { HomeView } from './views/HomeView.jsx';
-import { TimetableSection } from './views/TimetableSection.jsx';
-import { CoordinationSection } from './views/CoordinationSection.jsx';
+import { ScheduleSection } from './views/ScheduleSection.jsx';
 import { SongSelectorView } from './views/SongSelectorView.jsx';
 import { NoticeSection } from './views/NoticeSection.jsx';
-import { ChatPreview, ChatMainView, ChatRoomView } from './views/ChatViews.jsx';
+import { ChatMainView, ChatRoomView } from './views/ChatViews.jsx';
 
 const CHAT_ROOMS = [
     { id: 1, name: '전체 공지 및 잡담', description: '우리 밴드 멤버 누구나 자유롭게 이야기하는 공간' },
@@ -32,8 +31,7 @@ const CHAT_ROOMS = [
 
 const VIEW_LABELS = {
     home: '시작 홈',
-    timeline: '합주실 예약 캘린더',
-    coordinate: '팀원 합주 날짜 조율',
+    schedule: '합주 일정 · 조율',
     songs: '합주곡 추천 · 투표',
     notices: '공지사항 · 게시판',
     chat_list: '팀 실시간 채팅',
@@ -385,20 +383,21 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
         setAuthPrompt({ label: actionLabel, callback });
     }, []);
 
-    // === 합주실 예약 ===
-    const handleOpenAddReservation = useCallback((dateKey) => {
-        requireAuth('합주 일정 등록', (user) => {
+    // === 합주 확정 일정 ===
+    const handleOpenConfirmReservation = useCallback((prefill = {}) => {
+        const preset = typeof prefill === 'string' ? { date: prefill } : (prefill || {});
+        requireAuth('합주 일정 확정', (user) => {
             setIsEditingRes(false);
             setTempRes({
                 id: null,
-                date: dateKey || helpers.getDateOffsetStr(0),
-                time: '19:00 ~ 21:00',
-                title: '',
+                date: preset.date || selectedResDate || helpers.getDateOffsetStr(0),
+                time: preset.time || '19:00 ~ 21:00',
+                title: preset.title || '',
                 name: user.name,
                 createdBy: user.name
             });
         });
-    }, [requireAuth]);
+    }, [requireAuth, selectedResDate]);
 
     const handleOpenEditReservation = useCallback((res) => {
         if (!security.isOwner(res.createdBy || res.name, latestUserRef.current)) {
@@ -442,7 +441,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
             }
             trafficTracker.track('reservation_add', {
                 serverId,
-                path: '/timeline',
+                path: '/schedule',
                 actor: user.name,
                 detail: `일정 수정: ${updated.title} (${updated.date})`
             });
@@ -469,7 +468,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
         }
         trafficTracker.track('reservation_add', {
             serverId,
-            path: '/timeline',
+            path: '/schedule',
             actor: user.name,
             detail: `${newItem.title} (${newItem.date} ${newItem.time || ''})`
         });
@@ -526,7 +525,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
         }
         trafficTracker.track('coordination_update', {
             serverId,
-            path: '/coordinate',
+            path: '/schedule',
             actor: user.name,
             detail: `팀 생성: ${name}`
         });
@@ -592,11 +591,25 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
         addToast(`'${clean}'님이 팀에 추가되었습니다.`);
     }, [serverId, setCoordinations, addToast]);
 
-    const handleQuickAddSelf = useCallback((groupId) => {
-        requireAuth('팀 멤버 참여', (user) => {
-            handleAddMemberToGroup(groupId, user.name);
-        });
-    }, [requireAuth, handleAddMemberToGroup]);
+    const handleEnsureSelfInGroup = useCallback((groupId, memberName) => {
+        const clean = security.clampText((memberName || '').trim(), 24);
+        if (!clean) return;
+        let updatedGroup = null;
+        setCoordinations(prev => prev.map(g => {
+            if (String(g.id) !== String(groupId)) return g;
+            if ((g.members || []).some(m => m.name === clean)) return g;
+            updatedGroup = {
+                ...g,
+                members: [...(g.members || []), { name: clean, color: helpers.getColorForKey(clean) }]
+            };
+            return updatedGroup;
+        }));
+        if (updatedGroup && supabaseClient) {
+            Promise.resolve(
+                supabaseClient.from('coordinations').upsert([dbMappers.fromCoordination(updatedGroup, serverId)])
+            ).catch(() => {});
+        }
+    }, [serverId, setCoordinations]);
 
     const handleDeleteMember = useCallback((groupId, memberName) => {
         const user = latestUserRef.current;
@@ -608,10 +621,21 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
             return;
         }
         const nextSlots = {};
+        const prevTimes = targetGroup.slots?.__times || {};
+        const nextTimes = {};
         Object.entries(targetGroup.slots || {}).forEach(([dk, list]) => {
+            if (dk === '__times') return;
             const filtered = (Array.isArray(list) ? list : []).filter(n => n !== memberName);
             if (filtered.length > 0) nextSlots[dk] = filtered;
         });
+        Object.entries(prevTimes).forEach(([dk, perMember]) => {
+            if (!perMember || typeof perMember !== 'object') return;
+            const copy = { ...perMember };
+            delete copy[memberName];
+            if (Object.keys(copy).length > 0) nextTimes[dk] = copy;
+        });
+        if (Object.keys(nextTimes).length > 0) nextSlots.__times = nextTimes;
+
         const updatedGroup = {
             ...targetGroup,
             members: (targetGroup.members || []).filter(m => m.name !== memberName),
@@ -626,11 +650,10 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
         addToast(`'${memberName}' 멤버와 체크한 날짜가 삭제되었습니다.`);
     }, [coordinations, serverId, setCoordinations, addToast]);
 
-    const handleSetSlot = useCallback((groupId, dateKey, memberName, action) => {
-        if (!security.isOwner(memberName, latestUserRef.current)) {
-            addToast('본인 계정으로 로그인한 멤버의 일정만 체크할 수 있습니다.');
-            return;
-        }
+    const handleToggleSlot = useCallback((groupId, dateKey, action) => {
+        const user = latestUserRef.current;
+        if (!user?.name) return;
+        const memberName = user.name;
         let updatedGroup = null;
         setCoordinations(prev => prev.map(g => {
             if (String(g.id) !== String(groupId)) return g;
@@ -641,7 +664,23 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
             const nextSlots = { ...(g.slots || {}) };
             if (nextList.length > 0) nextSlots[dateKey] = nextList;
             else delete nextSlots[dateKey];
-            updatedGroup = { ...g, slots: nextSlots };
+
+            if (action === 'remove' && nextSlots.__times?.[dateKey]) {
+                const nextTimes = { ...nextSlots.__times };
+                const dayTimes = { ...nextTimes[dateKey] };
+                delete dayTimes[memberName];
+                if (Object.keys(dayTimes).length > 0) nextTimes[dateKey] = dayTimes;
+                else delete nextTimes[dateKey];
+                if (Object.keys(nextTimes).length > 0) nextSlots.__times = nextTimes;
+                else delete nextSlots.__times;
+            }
+
+            const hasMember = (g.members || []).some(m => m.name === memberName);
+            const nextMembers = (action === 'add' && !hasMember)
+                ? [...(g.members || []), { name: memberName, color: helpers.getColorForKey(memberName) }]
+                : (g.members || []);
+
+            updatedGroup = { ...g, members: nextMembers, slots: nextSlots };
             return updatedGroup;
         }));
         if (updatedGroup && supabaseClient) {
@@ -651,19 +690,46 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
         }
         trafficTracker.track('coordination_update', {
             serverId,
-            path: '/coordinate',
+            path: '/schedule',
             actor: memberName,
             detail: `${dateKey} ${action === 'add' ? '가능 체크' : '체크 해제'}`
         });
-    }, [serverId, setCoordinations, addToast]);
+    }, [serverId, setCoordinations]);
 
-    const handleNotifyOwnOnly = useCallback((memberName) => {
-        if (!latestUserRef.current) {
-            requireAuth(`${memberName} 일정 체크`, () => {});
-            return;
+    const handleSetMemberTime = useCallback((groupId, dateKey, timePref) => {
+        const user = latestUserRef.current;
+        if (!user?.name) return;
+        const memberName = user.name;
+        const allowedPresets = new Set(['all', 'morning', 'afternoon', 'evening']);
+        const presets = Array.isArray(timePref?.presets)
+            ? timePref.presets.filter(p => allowedPresets.has(p))
+            : [];
+        const custom = security.clampText((timePref?.custom || '').trim(), 30);
+        const normalizedPref = (presets.length === 0 && !custom)
+            ? { presets: ['all'], custom: '' }
+            : { presets, custom };
+
+        let updatedGroup = null;
+        setCoordinations(prev => prev.map(g => {
+            if (String(g.id) !== String(groupId)) return g;
+            const current = Array.isArray(g.slots?.[dateKey]) ? g.slots[dateKey] : [];
+            const nextList = current.includes(memberName) ? current : [...current, memberName];
+            const nextTimes = { ...(g.slots?.__times || {}) };
+            nextTimes[dateKey] = { ...(nextTimes[dateKey] || {}), [memberName]: normalizedPref };
+            const nextSlots = { ...(g.slots || {}), [dateKey]: nextList, __times: nextTimes };
+            const hasMember = (g.members || []).some(m => m.name === memberName);
+            const nextMembers = hasMember
+                ? (g.members || [])
+                : [...(g.members || []), { name: memberName, color: helpers.getColorForKey(memberName) }];
+            updatedGroup = { ...g, members: nextMembers, slots: nextSlots };
+            return updatedGroup;
+        }));
+        if (updatedGroup && supabaseClient) {
+            Promise.resolve(
+                supabaseClient.from('coordinations').upsert([dbMappers.fromCoordination(updatedGroup, serverId)])
+            ).catch(() => {});
         }
-        addToast(`'${memberName}' 계정으로 로그인한 본인만 해당 일정을 체크·수정할 수 있습니다.`);
-    }, [requireAuth, addToast]);
+    }, [serverId, setCoordinations]);
 
     // === 곡 선정 도우미 ===
     const handleAddSong = useCallback((songData) => {
@@ -950,7 +1016,13 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
     }, [serverId, setMessages, requireAuth, addToast]);
 
     const recommendation = useMemo(() => helpers.getRecommendedDates(coordinations), [coordinations]);
-    const joinedRoomObjects = useMemo(() => CHAT_ROOMS.filter(r => joinedRooms.includes(r.id)), [joinedRooms]);
+    const nextConfirmed = useMemo(() => {
+        const today = helpers.getDateOffsetStr(0);
+        const upcoming = [...(reservations || [])]
+            .filter(r => r.date && r.date >= today)
+            .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+        return upcoming[0] || null;
+    }, [reservations]);
     const activeChatRoom = useMemo(() => CHAT_ROOMS.find(r => r.id === activeChatId) || null, [activeChatId]);
 
     const counts = useMemo(() => ({
@@ -996,6 +1068,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                             onOpenHelp={() => setIsHelpOpen(true)}
                             counts={counts}
                             recommendation={recommendation}
+                            nextConfirmed={nextConfirmed}
                             currentUser={currentUser}
                             onLogin={handleGuestLogin}
                             onLogout={handleLogout}
@@ -1003,62 +1076,26 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                         />
                     )}
 
-                    {currentView === 'timeline' && (
-                        <section className="max-w-7xl mx-auto px-4 md:px-8 py-4 md:py-7 animate-fade-in">
-                            <SectionHeader
-                                title="합주실 예약 캘린더"
-                                icon="calendar-days"
-                                action={
-                                    <button
-                                        onClick={() => handleOpenAddReservation(selectedResDate)}
-                                        className={`${STYLES.buttonAccent} px-5 py-2.5 flex items-center space-x-1.5`}
-                                    >
-                                        <Icon name="plus-circle" className="w-4 h-4" />
-                                        <span>합주 일정 추가</span>
-                                    </button>
-                                }
-                            />
-                            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-                                <div className="xl:col-span-9">
-                                    <TimetableSection
-                                        reservations={reservations}
-                                        recommendation={recommendation}
-                                        currentUser={currentUser}
-                                        selectedDate={selectedResDate}
-                                        onSelectDate={setSelectedResDate}
-                                        onAddReservationForDate={handleOpenAddReservation}
-                                        onEditReservation={handleOpenEditReservation}
-                                        onDeleteReservation={handleDeleteReservation}
-                                    />
-                                </div>
-                                <div className="xl:col-span-3 xl:h-[580px]">
-                                    <ChatPreview
-                                        joinedRooms={joinedRoomObjects}
-                                        messages={messages}
-                                        onEnterRoom={(rid) => navigateTo('chat_room', rid)}
-                                        onSeeAll={() => navigateTo('chat_list')}
-                                    />
-                                </div>
-                            </div>
-                        </section>
-                    )}
-
-                    {currentView === 'coordinate' && (
-                        <div className="max-w-7xl mx-auto px-4 md:px-8 py-4 md:py-7">
-                            <CoordinationSection
-                                coordinations={coordinations}
-                                newestGroupId={newestGroupId}
-                                currentUser={currentUser}
-                                onAddGroup={handleOpenAddGroup}
-                                onDeleteGroup={handleDeleteGroup}
-                                onAddMember={handleOpenAddMember}
-                                onQuickAddSelf={handleQuickAddSelf}
-                                onDeleteMember={handleDeleteMember}
-                                onSetSlot={handleSetSlot}
-                                onNotifyOwnOnly={handleNotifyOwnOnly}
-                                onGoToReservation={() => navigateTo('timeline')}
-                            />
-                        </div>
+                    {currentView === 'schedule' && (
+                        <ScheduleSection
+                            reservations={reservations}
+                            coordinations={coordinations}
+                            newestGroupId={newestGroupId}
+                            currentUser={currentUser}
+                            selectedDate={selectedResDate}
+                            onSelectDate={setSelectedResDate}
+                            onConfirmReservation={handleOpenConfirmReservation}
+                            onEditReservation={handleOpenEditReservation}
+                            onDeleteReservation={handleDeleteReservation}
+                            onAddGroup={handleOpenAddGroup}
+                            onDeleteGroup={handleDeleteGroup}
+                            onAddMember={handleOpenAddMember}
+                            onDeleteMember={handleDeleteMember}
+                            onEnsureSelfInGroup={handleEnsureSelfInGroup}
+                            onToggleSlot={handleToggleSlot}
+                            onSetMemberTime={handleSetMemberTime}
+                            onRequireAuth={requireAuth}
+                        />
                     )}
 
                     {currentView === 'songs' && (
@@ -1119,11 +1156,8 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
 
             {!activeModal && !tempRes && !authPrompt && !isHelpOpen && !isMobileMenuOpen && (
                 <>
-                    {currentView === 'timeline' && (
-                        <MobileActionFab label="일정 추가" onClick={() => handleOpenAddReservation(selectedResDate)} />
-                    )}
-                    {currentView === 'coordinate' && (
-                        <MobileActionFab label="팀 추가" onClick={handleOpenAddGroup} />
+                    {currentView === 'schedule' && (
+                        <MobileActionFab label="합주 확정" onClick={() => handleOpenConfirmReservation({ date: selectedResDate })} />
                     )}
                     {currentView === 'songs' && (
                         <MobileActionFab label="곡 추천" onClick={() => setSongAddTrigger(n => n + 1)} lifted={isPlayerOpen} />

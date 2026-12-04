@@ -1,6 +1,13 @@
 export const THEME_COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ef4444', '#06b6d4', '#f97316', '#84cc16'];
 export const CALENDAR_DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
+export const TIME_PRESETS = [
+    { id: 'all', label: '종일', range: '시간 무관', defaultTime: '19:00 ~ 21:00' },
+    { id: 'morning', label: '오전', range: '09~12시', defaultTime: '10:00 ~ 12:00' },
+    { id: 'afternoon', label: '오후', range: '13~18시', defaultTime: '14:00 ~ 17:00' },
+    { id: 'evening', label: '저녁', range: '18~23시', defaultTime: '19:00 ~ 21:00' }
+];
+
 export const STYLES = {
     card: 'apple-glass rounded-[1.75rem] overflow-hidden transition-all duration-300',
     input: 'w-full bg-white/[0.06] border border-white/[0.12] rounded-xl px-4 py-3 text-sm font-normal text-[#F5F5F7] focus:border-[#6EE7B7]/80 focus:bg-white/[0.08] outline-none transition-all placeholder:text-[#7A7A80] min-h-[44px]',
@@ -27,15 +34,94 @@ export const getDateOffsetStr = (offsetDays = 0) => {
 export const normalizeCoordSlots = (rawSlots) => {
     if (!rawSlots || typeof rawSlots !== 'object' || Array.isArray(rawSlots)) return {};
     const keys = Object.keys(rawSlots);
-    if (keys.length === 0 || keys.some(k => /^\d{4}-\d{2}-\d{2}$/.test(k))) return rawSlots;
+    const nonMetaKeys = keys.filter(k => k !== '__times');
+    if (nonMetaKeys.length === 0 || nonMetaKeys.some(k => /^\d{4}-\d{2}-\d{2}$/.test(k))) return rawSlots;
     const migrated = {};
+    if (rawSlots.__times && typeof rawSlots.__times === 'object') migrated.__times = rawSlots.__times;
     Object.entries(rawSlots).forEach(([k, members], i) => {
+        if (k === '__times') return;
         const offset = (parseInt(k.split('-')[0], 10) || i) % 7 + 1;
         const dk = getDateOffsetStr(offset);
         const merged = new Set([...(migrated[dk] || []), ...(Array.isArray(members) ? members : [])]);
         migrated[dk] = Array.from(merged);
     });
     return migrated;
+};
+
+export const getMemberTimePref = (slots, dateKey, memberName) => {
+    const raw = slots?.__times?.[dateKey]?.[memberName];
+    if (!raw || typeof raw !== 'object') return { presets: ['all'], custom: '' };
+    const presets = Array.isArray(raw.presets) && raw.presets.length > 0 ? raw.presets : [];
+    const custom = typeof raw.custom === 'string' ? raw.custom.trim() : '';
+    if (presets.length === 0 && !custom) return { presets: ['all'], custom: '' };
+    return { presets, custom };
+};
+
+export const formatMemberTimePref = (pref) => {
+    if (!pref) return '종일';
+    const labels = [];
+    const presetMap = { all: '종일', morning: '오전', afternoon: '오후', evening: '저녁' };
+    (pref.presets || []).forEach(p => {
+        if (presetMap[p]) labels.push(presetMap[p]);
+    });
+    if (pref.custom) labels.push(pref.custom);
+    return labels.length > 0 ? labels.join(' · ') : '종일';
+};
+
+export const summarizeDateTimes = (slots, dateKey) => {
+    const members = Array.isArray(slots?.[dateKey]) ? slots[dateKey] : [];
+    if (members.length === 0) return { bestLabel: '', bestCount: 0, suggestedTime: '19:00 ~ 21:00', breakdown: [] };
+    const bucketCounts = { morning: 0, afternoon: 0, evening: 0 };
+    const customTimes = [];
+    let allDayCount = 0;
+
+    members.forEach(name => {
+        const pref = getMemberTimePref(slots, dateKey, name);
+        const isAll = pref.presets.includes('all') || (pref.presets.length === 0 && !pref.custom);
+        if (isAll) {
+            allDayCount += 1;
+            bucketCounts.morning += 1;
+            bucketCounts.afternoon += 1;
+            bucketCounts.evening += 1;
+        } else {
+            if (pref.presets.includes('morning')) bucketCounts.morning += 1;
+            if (pref.presets.includes('afternoon')) bucketCounts.afternoon += 1;
+            if (pref.presets.includes('evening')) bucketCounts.evening += 1;
+        }
+        if (pref.custom) customTimes.push(pref.custom);
+    });
+
+    const ordered = [
+        { id: 'evening', label: '저녁 (18~23시)', count: bucketCounts.evening, defaultTime: '19:00 ~ 21:00' },
+        { id: 'afternoon', label: '오후 (13~18시)', count: bucketCounts.afternoon, defaultTime: '14:00 ~ 17:00' },
+        { id: 'morning', label: '오전 (09~12시)', count: bucketCounts.morning, defaultTime: '10:00 ~ 12:00' }
+    ].sort((a, b) => b.count - a.count);
+
+    if (allDayCount === members.length && customTimes.length === 0) {
+        return {
+            bestLabel: `종일 언제든 (${members.length}명)`,
+            bestCount: members.length,
+            suggestedTime: '19:00 ~ 21:00',
+            breakdown: ordered
+        };
+    }
+
+    const top = ordered[0];
+    if (top && top.count > 0) {
+        return {
+            bestLabel: `${top.label} · ${top.count}명 가능`,
+            bestCount: top.count,
+            suggestedTime: customTimes.length === 1 && top.count <= 1 ? customTimes[0] : top.defaultTime,
+            breakdown: ordered
+        };
+    }
+
+    return {
+        bestLabel: customTimes[0] ? `직접 입력 (${customTimes[0]})` : '',
+        bestCount: members.length,
+        suggestedTime: customTimes[0] || '19:00 ~ 21:00',
+        breakdown: ordered
+    };
 };
 
 // "19:00 ~ 21:00" 또는 "19:00-21:00" 문자열을 [시작분, 종료분]으로 파싱
@@ -123,6 +209,9 @@ export const helpers = {
     },
     findOverlappingReservations,
     normalizeSongKey,
+    getMemberTimePref,
+    formatMemberTimePref,
+    summarizeDateTimes,
     searchSongsItunes: async (term, limit = 10) => {
         const q = (term || '').trim();
         if (!q) return [];
@@ -149,8 +238,7 @@ export const helpers = {
     },
     parseRouteFromPath: (pathname, chatRooms) => {
         const clean = (pathname || '/').replace(/\/+$/, '') || '/';
-        if (clean === '/timeline') return { view: 'timeline', activeChatId: null };
-        if (clean === '/coordinate') return { view: 'coordinate', activeChatId: null };
+        if (clean === '/schedule' || clean === '/timeline' || clean === '/coordinate') return { view: 'schedule', activeChatId: null };
         if (clean === '/notices') return { view: 'notices', activeChatId: null };
         if (clean === '/songs' || clean === '/marketplace') return { view: 'songs', activeChatId: null };
         if (clean === '/chat') return { view: 'chat_list', activeChatId: null };
@@ -163,8 +251,7 @@ export const helpers = {
         return { view: 'home', activeChatId: null };
     },
     buildPathFromRoute: (view, activeChatId) => {
-        if (view === 'timeline') return '/timeline';
-        if (view === 'coordinate') return '/coordinate';
+        if (view === 'schedule' || view === 'timeline' || view === 'coordinate') return '/schedule';
         if (view === 'notices') return '/notices';
         if (view === 'songs' || view === 'marketplace') return '/songs';
         if (view === 'chat_list') return '/chat';
