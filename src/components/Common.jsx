@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './Icon.jsx';
 import { STYLES } from '../utils/helpers.js';
 
@@ -97,7 +98,7 @@ export const ModalLayout = ({ title, description, onClose, children, footer }) =
         };
     }, []);
 
-    return (
+    const modalNode = (
         <div
             onClick={onClose}
             className="fixed inset-0 z-[150] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-md sm:p-4 animate-fade-in"
@@ -127,6 +128,8 @@ export const ModalLayout = ({ title, description, onClose, children, footer }) =
             </div>
         </div>
     );
+
+    return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 };
 
 export const OnboardingBanner = React.memo(({ onOpenHelp, onDismiss }) => (

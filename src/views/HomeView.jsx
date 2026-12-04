@@ -8,7 +8,7 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
         ? `확정 · ${helpers.formatKoreanDate(nextConfirmed.date)}`
         : recommendation && recommendation.topDates.length > 0
             ? `★ 추천 ${helpers.formatKoreanDate(recommendation.topDates[0])}`
-            : `확정 ${counts.reservations}건 · 팀 ${counts.coordinations}개`;
+            : `확정 ${counts.reservations}건 · 참여 ${counts.participants || 0}명`;
 
     const isScheduleHighlighted = Boolean(nextConfirmed || (recommendation && recommendation.topDates.length > 0));
 

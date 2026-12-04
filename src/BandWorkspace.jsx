@@ -10,8 +10,6 @@ import { SectionHeader } from './components/Common.jsx';
 import { Sidebar, MobileTopBar, MobileBottomNav, MobileActionFab } from './components/Layout.jsx';
 import {
     AuthRequiredModal,
-    GroupModal,
-    MemberModal,
     NoticeModal,
     CommentModal,
     ReservationModal,
@@ -62,8 +60,6 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
     const [songAddTrigger, setSongAddTrigger] = useState(0);
 
     const [activeModal, setActiveModal] = useState(null);
-    const [targetGroupId, setTargetGroupId] = useState(null);
-    const [newestGroupId, setNewestGroupId] = useState(null);
     const [targetNoticeId, setTargetNoticeId] = useState(null);
     const [tempRes, setTempRes] = useState(null);
     const [isEditingRes, setIsEditingRes] = useState(false);
@@ -500,168 +496,53 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
         });
     }, [reservations, serverId, setReservations, addToast]);
 
-    // === 합주 일정 조율 ===
-    const handleOpenAddGroup = useCallback(() => {
-        requireAuth('새 팀 만들기', () => setActiveModal('group'));
-    }, [requireAuth]);
-
-    const handleAddGroup = useCallback((name) => {
-        const user = latestUserRef.current;
-        if (!user) return;
-        const newGroup = {
-            id: helpers.generateId(),
-            name,
-            createdBy: user.name,
-            members: [{ name: user.name, color: helpers.getColorForKey(user.name) }],
+    // === 서버 공용 합주 조율 보드 (별도 팀 만들기 없이 서버당 1개 자동 관리) ===
+    const canonicalScheduleId = `schedule-${serverId}`;
+    const primarySchedule = useMemo(() => {
+        const existing = coordinations.find(c => String(c.id) === canonicalScheduleId) || coordinations[0];
+        if (existing) return existing;
+        return {
+            id: canonicalScheduleId,
+            name: server.name,
+            createdBy: '',
+            members: [],
             slots: {}
         };
-        setCoordinations(prev => [...prev, newGroup]);
-        setNewestGroupId(newGroup.id);
-        setActiveModal(null);
-        if (supabaseClient) {
+    }, [coordinations, canonicalScheduleId, server.name]);
+
+    const updatePrimarySchedule = useCallback((mutator) => {
+        let updatedRow = null;
+        setCoordinations(prev => {
+            const idx = prev.findIndex(c => String(c.id) === canonicalScheduleId);
+            const targetIdx = idx !== -1 ? idx : (prev.length > 0 ? 0 : -1);
+            const base = targetIdx !== -1
+                ? prev[targetIdx]
+                : { id: canonicalScheduleId, name: server.name, createdBy: '', members: [], slots: {} };
+            updatedRow = mutator(base);
+            if (!updatedRow) return prev;
+            if (targetIdx === -1) return [updatedRow];
+            const copy = [...prev];
+            copy[targetIdx] = updatedRow;
+            return copy;
+        });
+        if (updatedRow && supabaseClient) {
             Promise.resolve(
-                supabaseClient.from('coordinations').insert([dbMappers.fromCoordination(newGroup, serverId)])
+                supabaseClient.from('coordinations').upsert([dbMappers.fromCoordination(updatedRow, serverId)])
             ).catch(() => {});
         }
-        trafficTracker.track('coordination_update', {
-            serverId,
-            path: '/schedule',
-            actor: user.name,
-            detail: `팀 생성: ${name}`
-        });
-        addToast(`'${name}' 팀이 생성되었습니다.`);
-    }, [serverId, setCoordinations, addToast]);
+        return updatedRow;
+    }, [canonicalScheduleId, server.name, serverId, setCoordinations]);
 
-    const handleDeleteGroup = useCallback((groupId) => {
-        const target = coordinations.find(g => String(g.id) === String(groupId));
-        if (!target) return;
-        if (!security.isOwner(target.createdBy, latestUserRef.current)) {
-            addToast('팀을 생성한 본인 계정만 팀을 삭제할 수 있습니다.');
-            return;
-        }
-        setCoordinations(prev => prev.filter(g => String(g.id) !== String(groupId)));
-        if (supabaseClient) {
-            Promise.resolve(
-                supabaseClient.from('coordinations').delete().eq('id', String(groupId)).eq('server_id', String(serverId))
-            ).catch(() => {});
-        }
-        addToast(`'${target.name}' 팀이 삭제되었습니다.`, () => {
-            setCoordinations(prev => [...prev, target]);
-            if (supabaseClient) {
-                Promise.resolve(
-                    supabaseClient.from('coordinations').upsert([dbMappers.fromCoordination(target, serverId)])
-                ).catch(() => {});
-            }
-        });
-    }, [coordinations, serverId, setCoordinations, addToast]);
-
-    const handleOpenAddMember = useCallback((groupId) => {
-        requireAuth('멤버 초대', () => {
-            setTargetGroupId(groupId);
-            setActiveModal('member');
-        });
-    }, [requireAuth]);
-
-    const handleAddMemberToGroup = useCallback((groupId, memberName) => {
-        const clean = security.clampText((memberName || '').trim(), 24);
-        if (!clean) return;
-        let updatedGroup = null;
-        let duplicate = false;
-        setCoordinations(prev => prev.map(g => {
-            if (String(g.id) !== String(groupId)) return g;
-            if ((g.members || []).some(m => m.name === clean)) {
-                duplicate = true;
-                return g;
-            }
-            updatedGroup = {
-                ...g,
-                members: [...(g.members || []), { name: clean, color: helpers.getColorForKey(clean) }]
-            };
-            return updatedGroup;
-        }));
-        if (duplicate) {
-            addToast(`'${clean}'님은 이미 이 팀에 참여 중입니다.`);
-            return;
-        }
-        if (updatedGroup && supabaseClient) {
-            Promise.resolve(
-                supabaseClient.from('coordinations').upsert([dbMappers.fromCoordination(updatedGroup, serverId)])
-            ).catch(() => {});
-        }
-        addToast(`'${clean}'님이 팀에 추가되었습니다.`);
-    }, [serverId, setCoordinations, addToast]);
-
-    const handleEnsureSelfInGroup = useCallback((groupId, memberName) => {
-        const clean = security.clampText((memberName || '').trim(), 24);
-        if (!clean) return;
-        let updatedGroup = null;
-        setCoordinations(prev => prev.map(g => {
-            if (String(g.id) !== String(groupId)) return g;
-            if ((g.members || []).some(m => m.name === clean)) return g;
-            updatedGroup = {
-                ...g,
-                members: [...(g.members || []), { name: clean, color: helpers.getColorForKey(clean) }]
-            };
-            return updatedGroup;
-        }));
-        if (updatedGroup && supabaseClient) {
-            Promise.resolve(
-                supabaseClient.from('coordinations').upsert([dbMappers.fromCoordination(updatedGroup, serverId)])
-            ).catch(() => {});
-        }
-    }, [serverId, setCoordinations]);
-
-    const handleDeleteMember = useCallback((groupId, memberName) => {
-        const user = latestUserRef.current;
-        const targetGroup = coordinations.find(g => String(g.id) === String(groupId));
-        if (!targetGroup) return;
-        const allowed = security.isOwner(memberName, user) || security.isOwner(targetGroup.createdBy, user);
-        if (!allowed) {
-            addToast('본인 또는 팀 생성자만 멤버를 삭제할 수 있습니다.');
-            return;
-        }
-        const nextSlots = {};
-        const prevTimes = targetGroup.slots?.__times || {};
-        const nextTimes = {};
-        Object.entries(targetGroup.slots || {}).forEach(([dk, list]) => {
-            if (dk === '__times') return;
-            const filtered = (Array.isArray(list) ? list : []).filter(n => n !== memberName);
-            if (filtered.length > 0) nextSlots[dk] = filtered;
-        });
-        Object.entries(prevTimes).forEach(([dk, perMember]) => {
-            if (!perMember || typeof perMember !== 'object') return;
-            const copy = { ...perMember };
-            delete copy[memberName];
-            if (Object.keys(copy).length > 0) nextTimes[dk] = copy;
-        });
-        if (Object.keys(nextTimes).length > 0) nextSlots.__times = nextTimes;
-
-        const updatedGroup = {
-            ...targetGroup,
-            members: (targetGroup.members || []).filter(m => m.name !== memberName),
-            slots: nextSlots
-        };
-        setCoordinations(prev => prev.map(g => String(g.id) === String(groupId) ? updatedGroup : g));
-        if (supabaseClient) {
-            Promise.resolve(
-                supabaseClient.from('coordinations').upsert([dbMappers.fromCoordination(updatedGroup, serverId)])
-            ).catch(() => {});
-        }
-        addToast(`'${memberName}' 멤버와 체크한 날짜가 삭제되었습니다.`);
-    }, [coordinations, serverId, setCoordinations, addToast]);
-
-    const handleToggleSlot = useCallback((groupId, dateKey, action) => {
+    const handleToggleSlot = useCallback((dateKey, action) => {
         const user = latestUserRef.current;
         if (!user?.name) return;
         const memberName = user.name;
-        let updatedGroup = null;
-        setCoordinations(prev => prev.map(g => {
-            if (String(g.id) !== String(groupId)) return g;
-            const current = Array.isArray(g.slots?.[dateKey]) ? g.slots[dateKey] : [];
+        updatePrimarySchedule((base) => {
+            const current = Array.isArray(base.slots?.[dateKey]) ? base.slots[dateKey] : [];
             const nextList = action === 'add'
                 ? (current.includes(memberName) ? current : [...current, memberName])
                 : current.filter(n => n !== memberName);
-            const nextSlots = { ...(g.slots || {}) };
+            const nextSlots = { ...(base.slots || {}) };
             if (nextList.length > 0) nextSlots[dateKey] = nextList;
             else delete nextSlots[dateKey];
 
@@ -675,28 +556,22 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                 else delete nextSlots.__times;
             }
 
-            const hasMember = (g.members || []).some(m => m.name === memberName);
+            const hasMember = (base.members || []).some(m => m.name === memberName);
             const nextMembers = (action === 'add' && !hasMember)
-                ? [...(g.members || []), { name: memberName, color: helpers.getColorForKey(memberName) }]
-                : (g.members || []);
+                ? [...(base.members || []), { name: memberName, color: helpers.getColorForKey(memberName) }]
+                : (base.members || []);
 
-            updatedGroup = { ...g, members: nextMembers, slots: nextSlots };
-            return updatedGroup;
-        }));
-        if (updatedGroup && supabaseClient) {
-            Promise.resolve(
-                supabaseClient.from('coordinations').upsert([dbMappers.fromCoordination(updatedGroup, serverId)])
-            ).catch(() => {});
-        }
+            return { ...base, members: nextMembers, slots: nextSlots };
+        });
         trafficTracker.track('coordination_update', {
             serverId,
             path: '/schedule',
             actor: memberName,
             detail: `${dateKey} ${action === 'add' ? '가능 체크' : '체크 해제'}`
         });
-    }, [serverId, setCoordinations]);
+    }, [serverId, updatePrimarySchedule]);
 
-    const handleSetMemberTime = useCallback((groupId, dateKey, timePref) => {
+    const handleSetMemberTime = useCallback((dateKey, timePref) => {
         const user = latestUserRef.current;
         if (!user?.name) return;
         const memberName = user.name;
@@ -709,27 +584,48 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
             ? { presets: ['all'], custom: '' }
             : { presets, custom };
 
-        let updatedGroup = null;
-        setCoordinations(prev => prev.map(g => {
-            if (String(g.id) !== String(groupId)) return g;
-            const current = Array.isArray(g.slots?.[dateKey]) ? g.slots[dateKey] : [];
+        updatePrimarySchedule((base) => {
+            const current = Array.isArray(base.slots?.[dateKey]) ? base.slots[dateKey] : [];
             const nextList = current.includes(memberName) ? current : [...current, memberName];
-            const nextTimes = { ...(g.slots?.__times || {}) };
+            const nextTimes = { ...(base.slots?.__times || {}) };
             nextTimes[dateKey] = { ...(nextTimes[dateKey] || {}), [memberName]: normalizedPref };
-            const nextSlots = { ...(g.slots || {}), [dateKey]: nextList, __times: nextTimes };
-            const hasMember = (g.members || []).some(m => m.name === memberName);
+            const nextSlots = { ...(base.slots || {}), [dateKey]: nextList, __times: nextTimes };
+            const hasMember = (base.members || []).some(m => m.name === memberName);
             const nextMembers = hasMember
-                ? (g.members || [])
-                : [...(g.members || []), { name: memberName, color: helpers.getColorForKey(memberName) }];
-            updatedGroup = { ...g, members: nextMembers, slots: nextSlots };
-            return updatedGroup;
-        }));
-        if (updatedGroup && supabaseClient) {
-            Promise.resolve(
-                supabaseClient.from('coordinations').upsert([dbMappers.fromCoordination(updatedGroup, serverId)])
-            ).catch(() => {});
-        }
-    }, [serverId, setCoordinations]);
+                ? (base.members || [])
+                : [...(base.members || []), { name: memberName, color: helpers.getColorForKey(memberName) }];
+            return { ...base, members: nextMembers, slots: nextSlots };
+        });
+    }, [updatePrimarySchedule]);
+
+    const handleRemoveSelf = useCallback(() => {
+        const user = latestUserRef.current;
+        if (!user?.name) return;
+        const memberName = user.name;
+        updatePrimarySchedule((base) => {
+            const nextSlots = {};
+            const prevTimes = base.slots?.__times || {};
+            const nextTimes = {};
+            Object.entries(base.slots || {}).forEach(([dk, list]) => {
+                if (dk === '__times') return;
+                const filtered = (Array.isArray(list) ? list : []).filter(n => n !== memberName);
+                if (filtered.length > 0) nextSlots[dk] = filtered;
+            });
+            Object.entries(prevTimes).forEach(([dk, perMember]) => {
+                if (!perMember || typeof perMember !== 'object') return;
+                const copy = { ...perMember };
+                delete copy[memberName];
+                if (Object.keys(copy).length > 0) nextTimes[dk] = copy;
+            });
+            if (Object.keys(nextTimes).length > 0) nextSlots.__times = nextTimes;
+            return {
+                ...base,
+                members: (base.members || []).filter(m => m.name !== memberName),
+                slots: nextSlots
+            };
+        });
+        addToast('내가 체크한 가능 날짜를 모두 초기화했습니다.');
+    }, [updatePrimarySchedule, addToast]);
 
     // === 곡 선정 도우미 ===
     const handleAddSong = useCallback((songData) => {
@@ -1015,7 +911,16 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
         return true;
     }, [serverId, setMessages, requireAuth, addToast]);
 
-    const recommendation = useMemo(() => helpers.getRecommendedDates(coordinations), [coordinations]);
+    const recommendation = useMemo(() => helpers.getRecommendedDates([primarySchedule]), [primarySchedule]);
+    const participantsCount = useMemo(() => {
+        const set = new Set();
+        Object.entries(primarySchedule.slots || {}).forEach(([k, members]) => {
+            if (helpers.isDateKey(k) && Array.isArray(members)) {
+                members.forEach(n => n && set.add(n));
+            }
+        });
+        return set.size;
+    }, [primarySchedule]);
     const nextConfirmed = useMemo(() => {
         const today = helpers.getDateOffsetStr(0);
         const upcoming = [...(reservations || [])]
@@ -1027,11 +932,11 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
 
     const counts = useMemo(() => ({
         reservations: reservations.length,
-        coordinations: coordinations.length,
+        participants: participantsCount,
         songs: songs.length,
         notices: notices.length,
         joinedRooms: joinedRooms.length
-    }), [reservations.length, coordinations.length, songs.length, notices.length, joinedRooms.length]);
+    }), [reservations.length, participantsCount, songs.length, notices.length, joinedRooms.length]);
 
     return (
         <div className="min-h-screen flex flex-col lg:flex-row">
@@ -1078,22 +983,18 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
 
                     {currentView === 'schedule' && (
                         <ScheduleSection
+                            serverName={server.name}
                             reservations={reservations}
-                            coordinations={coordinations}
-                            newestGroupId={newestGroupId}
+                            schedule={primarySchedule}
                             currentUser={currentUser}
                             selectedDate={selectedResDate}
                             onSelectDate={setSelectedResDate}
                             onConfirmReservation={handleOpenConfirmReservation}
                             onEditReservation={handleOpenEditReservation}
                             onDeleteReservation={handleDeleteReservation}
-                            onAddGroup={handleOpenAddGroup}
-                            onDeleteGroup={handleDeleteGroup}
-                            onAddMember={handleOpenAddMember}
-                            onDeleteMember={handleDeleteMember}
-                            onEnsureSelfInGroup={handleEnsureSelfInGroup}
                             onToggleSlot={handleToggleSlot}
                             onSetMemberTime={handleSetMemberTime}
+                            onRemoveSelf={handleRemoveSelf}
                             onRequireAuth={requireAuth}
                         />
                     )}
@@ -1193,20 +1094,6 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                     lockedUserName={currentUser?.name || tempRes.name || ''}
                     onSave={handleSaveReservation}
                     onClose={() => { setTempRes(null); setIsEditingRes(false); }}
-                />
-            )}
-
-            {activeModal === 'group' && (
-                <GroupModal onSave={handleAddGroup} onClose={() => setActiveModal(null)} />
-            )}
-
-            {activeModal === 'member' && targetGroupId && (
-                <MemberModal
-                    onSave={(memberName) => {
-                        handleAddMemberToGroup(targetGroupId, memberName);
-                        setActiveModal(null);
-                    }}
-                    onClose={() => setActiveModal(null)}
                 />
             )}
 

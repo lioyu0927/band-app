@@ -5,29 +5,25 @@ import { CALENDAR_DAYS, TIME_PRESETS, STYLES, helpers } from '../utils/helpers.j
 import { security } from '../utils/security.js';
 
 export const ScheduleSection = React.memo(({
+    serverName,
     reservations,
-    coordinations,
-    newestGroupId,
+    schedule,
     currentUser,
     selectedDate: controlledDate,
     onSelectDate,
     onConfirmReservation,
     onEditReservation,
     onDeleteReservation,
-    onAddGroup,
-    onDeleteGroup,
-    onAddMember,
-    onDeleteMember,
-    onEnsureSelfInGroup,
     onToggleSlot,
     onSetMemberTime,
+    onRemoveSelf,
     onRequireAuth
 }) => {
     const todayKey = helpers.getDateOffsetStr(0);
-    const [activeGroupId, setActiveGroupId] = useState(() => coordinations[0]?.id || null);
     const [isCheckMode, setIsCheckMode] = useState(false);
-    const [confirmDeleteGroupId, setConfirmDeleteGroupId] = useState(null);
+    const [filterMember, setFilterMember] = useState(null);
     const [showPastConfirmed, setShowPastConfirmed] = useState(false);
+    const [confirmClearSelf, setConfirmClearSelf] = useState(false);
     const [showCustomInput, setShowCustomInput] = useState(false);
     const [customTimeDraft, setCustomTimeDraft] = useState('');
     const [viewDate, setViewDate] = useState(() => {
@@ -42,39 +38,60 @@ export const ScheduleSection = React.memo(({
         if (onSelectDate) onSelectDate(dk);
     };
 
-    const activeGroup = useMemo(
-        () => coordinations.find(g => g.id === activeGroupId) || null,
-        [coordinations, activeGroupId]
-    );
-
+    const slots = schedule?.slots || {};
     const cells = useMemo(() => helpers.getMonthCells(viewDate.year, viewDate.month), [viewDate.year, viewDate.month]);
-
-    useEffect(() => {
-        if (newestGroupId && coordinations.some(g => g.id === newestGroupId)) {
-            setActiveGroupId(newestGroupId);
-        }
-    }, [newestGroupId, coordinations]);
-
-    useEffect(() => {
-        if (!activeGroupId && coordinations.length > 0) {
-            setActiveGroupId(coordinations[0].id);
-        } else if (activeGroupId && !coordinations.some(g => g.id === activeGroupId)) {
-            setActiveGroupId(coordinations[0]?.id || null);
-            setIsCheckMode(false);
-        }
-    }, [coordinations, activeGroupId]);
 
     useEffect(() => {
         if (!currentUser && isCheckMode) setIsCheckMode(false);
     }, [currentUser, isCheckMode]);
 
     useEffect(() => {
-        if (!confirmDeleteGroupId) return;
-        const t = setTimeout(() => setConfirmDeleteGroupId(null), 4000);
+        if (!confirmClearSelf) return;
+        const t = setTimeout(() => setConfirmClearSelf(false), 4000);
         return () => clearTimeout(t);
-    }, [confirmDeleteGroupId]);
+    }, [confirmClearSelf]);
 
-    // 전체 확정 합주 일정 (서버 전체 공유)
+    // 참여 인원 목록 + 각 인원이 체크한 날짜 수 (별도 팀/초대 없이 자동 집계)
+    const { participants, memberColorMap } = useMemo(() => {
+        const dayCounts = {};
+        Object.entries(slots).forEach(([k, members]) => {
+            if (!helpers.isDateKey(k) || !Array.isArray(members)) return;
+            members.forEach(name => {
+                if (!name) return;
+                dayCounts[name] = (dayCounts[name] || 0) + 1;
+            });
+        });
+
+        const colorMap = {};
+        const namesSet = new Set();
+        (schedule?.members || []).forEach(m => {
+            if (!m?.name) return;
+            colorMap[m.name] = security.sanitizeHexColor(m.color, helpers.getColorForKey(m.name));
+            if (dayCounts[m.name] > 0) namesSet.add(m.name);
+        });
+        Object.keys(dayCounts).forEach(name => {
+            namesSet.add(name);
+            if (!colorMap[name]) colorMap[name] = helpers.getColorForKey(name);
+        });
+
+        const list = Array.from(namesSet)
+            .map(name => ({ name, color: colorMap[name], count: dayCounts[name] || 0 }))
+            .sort((a, b) => {
+                if (currentUser?.name && a.name === currentUser.name) return -1;
+                if (currentUser?.name && b.name === currentUser.name) return 1;
+                return b.count - a.count;
+            });
+
+        return { participants: list, memberColorMap: colorMap };
+    }, [schedule, slots, currentUser]);
+
+    useEffect(() => {
+        if (filterMember && !participants.some(p => p.name === filterMember)) {
+            setFilterMember(null);
+        }
+    }, [filterMember, participants]);
+
+    // 전체 확정 합주 일정
     const reservationsByDate = useMemo(() => {
         const map = {};
         (reservations || []).forEach(res => {
@@ -96,12 +113,11 @@ export const ScheduleSection = React.memo(({
         };
     }, [reservations, todayKey]);
 
-    // 선택된 팀의 최다 가능 날짜
-    const groupTopInfo = useMemo(() => {
-        if (!activeGroup) return { maxCount: 0, topDates: [] };
+    // 최다 가능 날짜 계산
+    const topInfo = useMemo(() => {
         let max = 0;
         const counts = {};
-        Object.entries(activeGroup.slots || {}).forEach(([k, members]) => {
+        Object.entries(slots).forEach(([k, members]) => {
             if (helpers.isDateKey(k) && Array.isArray(members) && members.length > 0) {
                 counts[k] = members.length;
                 if (members.length > max) max = members.length;
@@ -109,29 +125,28 @@ export const ScheduleSection = React.memo(({
         });
         const topDates = max > 0 ? Object.keys(counts).filter(k => counts[k] === max).sort() : [];
         return { maxCount: max, topDates };
-    }, [activeGroup]);
+    }, [slots]);
 
     const selectedDateConfirmed = reservationsByDate[selectedDate] || [];
     const selectedDateMembers = useMemo(
-        () => (activeGroup && Array.isArray(activeGroup.slots?.[selectedDate]) ? activeGroup.slots[selectedDate] : []),
-        [activeGroup, selectedDate]
+        () => (Array.isArray(slots[selectedDate]) ? slots[selectedDate] : []),
+        [slots, selectedDate]
     );
     const isSelfCheckedOnSelected = Boolean(currentUser?.name && selectedDateMembers.includes(currentUser.name));
     const selfTimePref = useMemo(() => {
-        if (!activeGroup || !currentUser?.name || !isSelfCheckedOnSelected) return { presets: ['all'], custom: '' };
-        return helpers.getMemberTimePref(activeGroup.slots, selectedDate, currentUser.name);
-    }, [activeGroup, currentUser, isSelfCheckedOnSelected, selectedDate]);
+        if (!currentUser?.name || !isSelfCheckedOnSelected) return { presets: ['all'], custom: '' };
+        return helpers.getMemberTimePref(slots, selectedDate, currentUser.name);
+    }, [slots, currentUser, isSelfCheckedOnSelected, selectedDate]);
 
-    const dateTimeSummary = useMemo(() => {
-        if (!activeGroup) return { bestLabel: '', bestCount: 0, suggestedTime: '19:00 ~ 21:00' };
-        return helpers.summarizeDateTimes(activeGroup.slots, selectedDate);
-    }, [activeGroup, selectedDate]);
+    const dateTimeSummary = useMemo(
+        () => helpers.summarizeDateTimes(slots, selectedDate),
+        [slots, selectedDate]
+    );
 
-    // 선택한 날짜가 바뀌면 직접 입력 드래프트 동기화
     useEffect(() => {
         setCustomTimeDraft(selfTimePref.custom || '');
         setShowCustomInput(Boolean(selfTimePref.custom));
-    }, [selectedDate, activeGroupId, selfTimePref.custom]);
+    }, [selectedDate, selfTimePref.custom]);
 
     const moveMonth = (delta) => {
         setViewDate(prev => {
@@ -148,35 +163,31 @@ export const ScheduleSection = React.memo(({
     };
 
     const handleEnableCheckMode = () => {
-        if (!activeGroup) {
-            onAddGroup();
-            return;
-        }
         if (isCheckMode) {
             setIsCheckMode(false);
             return;
         }
-        onRequireAuth('가능 날짜 체크', (user) => {
-            onEnsureSelfInGroup(activeGroup.id, user.name);
+        onRequireAuth('가능 날짜 체크', () => {
+            setFilterMember(null);
             setIsCheckMode(true);
         });
     };
 
     const handleCalendarCellClick = (dateKey) => {
         setSelectedDate(dateKey);
-        if (isCheckMode && activeGroup && currentUser?.name) {
-            const membersAtDate = Array.isArray(activeGroup.slots?.[dateKey]) ? activeGroup.slots[dateKey] : [];
+        if (isCheckMode && currentUser?.name) {
+            const membersAtDate = Array.isArray(slots[dateKey]) ? slots[dateKey] : [];
             const already = membersAtDate.includes(currentUser.name);
-            onToggleSlot(activeGroup.id, dateKey, already ? 'remove' : 'add');
+            onToggleSlot(dateKey, already ? 'remove' : 'add');
         }
     };
 
     const handleTogglePresetChip = (presetId) => {
-        if (!activeGroup || !currentUser?.name) return;
+        if (!currentUser?.name) return;
         if (presetId === 'all') {
             setShowCustomInput(false);
             setCustomTimeDraft('');
-            onSetMemberTime(activeGroup.id, selectedDate, { presets: ['all'], custom: '' });
+            onSetMemberTime(selectedDate, { presets: ['all'], custom: '' });
             return;
         }
         const currPresets = (selfTimePref.presets || []).filter(p => p !== 'all');
@@ -185,41 +196,40 @@ export const ScheduleSection = React.memo(({
             : [...currPresets, presetId];
         const custom = selfTimePref.custom || '';
         if (nextPresets.length === 0 && !custom) {
-            onSetMemberTime(activeGroup.id, selectedDate, { presets: ['all'], custom: '' });
+            onSetMemberTime(selectedDate, { presets: ['all'], custom: '' });
         } else {
-            onSetMemberTime(activeGroup.id, selectedDate, { presets: nextPresets, custom });
+            onSetMemberTime(selectedDate, { presets: nextPresets, custom });
         }
     };
 
     const handleApplyCustomTime = () => {
-        if (!activeGroup || !currentUser?.name) return;
+        if (!currentUser?.name) return;
         const clean = security.clampText(customTimeDraft.trim(), 30);
         const currPresets = (selfTimePref.presets || []).filter(p => p !== 'all');
         if (!clean && currPresets.length === 0) {
-            onSetMemberTime(activeGroup.id, selectedDate, { presets: ['all'], custom: '' });
+            onSetMemberTime(selectedDate, { presets: ['all'], custom: '' });
             setShowCustomInput(false);
             return;
         }
-        onSetMemberTime(activeGroup.id, selectedDate, { presets: currPresets, custom: clean });
+        onSetMemberTime(selectedDate, { presets: currPresets, custom: clean });
     };
 
     const handleOpenConfirmForSelected = () => {
         onConfirmReservation({
             date: selectedDate,
             time: dateTimeSummary.suggestedTime || '19:00 ~ 21:00',
-            title: activeGroup ? `${activeGroup.name} 합주` : ''
+            title: serverName ? `${serverName} 합주` : '정기 합주'
         });
     };
 
-    const isActiveGroupCreator = Boolean(activeGroup && security.isOwner(activeGroup.createdBy, currentUser));
-    const memberColorMap = useMemo(() => {
-        const map = {};
-        (activeGroup?.members || []).forEach(m => { map[m.name] = m.color; });
-        return map;
-    }, [activeGroup]);
+    const shortDateLabel = (dk) => {
+        if (!helpers.isDateKey(dk)) return dk;
+        const [, m, d] = dk.split('-').map(Number);
+        return `${m}/${d}`;
+    };
 
     return (
-        <section className="max-w-7xl mx-auto px-4 md:px-8 py-4 md:py-7 animate-fade-in space-y-4">
+        <section className="max-w-7xl mx-auto px-3 sm:px-6 md:px-8 py-3.5 md:py-7 animate-fade-in space-y-3.5 sm:space-y-4">
             <SectionHeader
                 title="합주 일정 · 조율"
                 icon="calendar-days"
@@ -235,48 +245,46 @@ export const ScheduleSection = React.memo(({
                 }
             />
 
-            {/* 1. 상단 고정: 확정된 다가오는 합주 일정 */}
+            {/* 1. 상단 고정: 확정된 합주 일정 (모바일 가로 스와이프 1줄 컴팩트) */}
             {(upcomingConfirmed.length > 0 || pastConfirmed.length > 0) && (
-                <div className="apple-glass rounded-2xl p-3.5 sm:p-4 border-[#6EE7B7]/25 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="apple-glass rounded-2xl p-3 sm:p-4 border-[#6EE7B7]/25 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center space-x-2">
                             <span className="w-2 h-2 rounded-full bg-[#6EE7B7] shrink-0" aria-hidden="true"></span>
                             <h3 className="text-xs sm:text-sm font-semibold text-[#F5F5F7]">
-                                확정된 합주 일정 ({upcomingConfirmed.length}건)
+                                확정된 합주 ({upcomingConfirmed.length}건)
                             </h3>
                         </div>
                         {pastConfirmed.length > 0 && (
                             <button
                                 type="button"
                                 onClick={() => setShowPastConfirmed(p => !p)}
-                                className="text-xs font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors"
+                                className="text-[11px] sm:text-xs font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors"
                             >
-                                {showPastConfirmed ? '지난 합주 접기' : `지난 합주 ${pastConfirmed.length}건 보기`}
+                                {showPastConfirmed ? '지난 합주 접기' : `지난 ${pastConfirmed.length}건`}
                             </button>
                         )}
                     </div>
 
-                    {upcomingConfirmed.length === 0 ? (
-                        <p className="text-xs text-[#7A7A80]">다가오는 확정 합주 일정이 없습니다. 달력에서 날짜를 골라 확정해 보세요.</p>
-                    ) : (
-                        <div className="flex flex-wrap gap-2">
+                    {upcomingConfirmed.length > 0 && (
+                        <div className="flex sm:flex-wrap gap-2 overflow-x-auto sm:overflow-visible pb-0.5 custom-scrollbar">
                             {upcomingConfirmed.map(res => (
                                 <button
                                     key={res.id}
                                     type="button"
                                     onClick={() => jumpToDate(res.date)}
-                                    className={`px-3.5 py-2 rounded-xl border text-left flex items-center space-x-2.5 transition-all ${
+                                    className={`px-3 py-2 rounded-xl border text-left flex items-center space-x-2 shrink-0 transition-all ${
                                         selectedDate === res.date
                                             ? 'bg-[#6EE7B7]/16 border-[#6EE7B7]/55 text-[#F5F5F7]'
                                             : 'bg-white/[0.04] border-white/[0.08] hover:bg-white/[0.09] text-[#F5F5F7]'
                                     }`}
                                 >
-                                    <span className="w-2 h-6 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(res.color) }}></span>
+                                    <span className="w-1.5 h-6 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(res.color) }}></span>
                                     <div className="min-w-0">
-                                        <div className="text-xs font-semibold text-[#6EE7B7] tabular-nums">
+                                        <div className="text-xs font-semibold text-[#6EE7B7] tabular-nums whitespace-nowrap">
                                             {helpers.formatKoreanDate(res.date)}{res.time ? ` · ${res.time}` : ''}
                                         </div>
-                                        <div className="text-xs text-[#F5F5F7] truncate max-w-[200px]">{res.title}</div>
+                                        <div className="text-xs text-[#F5F5F7] truncate max-w-[180px]">{res.title}</div>
                                     </div>
                                 </button>
                             ))}
@@ -284,15 +292,15 @@ export const ScheduleSection = React.memo(({
                     )}
 
                     {showPastConfirmed && pastConfirmed.length > 0 && (
-                        <div className="pt-2 border-t border-white/[0.07] flex flex-wrap gap-2">
+                        <div className="pt-2 border-t border-white/[0.07] flex flex-wrap gap-1.5">
                             {pastConfirmed.map(res => (
                                 <button
                                     key={res.id}
                                     type="button"
                                     onClick={() => jumpToDate(res.date)}
-                                    className="px-3 py-1.5 rounded-xl bg-white/[0.02] border border-white/[0.06] text-xs text-[#A1A1A6] hover:text-[#F5F5F7] tabular-nums transition-colors"
+                                    className="px-2.5 py-1 rounded-lg bg-white/[0.02] border border-white/[0.06] text-[11px] text-[#A1A1A6] hover:text-[#F5F5F7] tabular-nums transition-colors"
                                 >
-                                    {helpers.formatKoreanDate(res.date)} · {res.title}
+                                    {shortDateLabel(res.date)} · {res.title}
                                 </button>
                             ))}
                         </div>
@@ -300,216 +308,169 @@ export const ScheduleSection = React.memo(({
                 </div>
             )}
 
-            {/* 2. 팀 선택 & 내 가능일 체크 모드 바 */}
-            <div className="apple-glass rounded-2xl p-3.5 sm:p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        {coordinations.length === 0 ? (
-                            <span className="text-xs sm:text-sm text-[#A1A1A6]">팀을 만들고 팀원들의 가능 날짜를 맞춰보세요</span>
-                        ) : coordinations.map(g => {
-                            const isActive = g.id === activeGroupId;
-                            const canDeleteTeam = security.isOwner(g.createdBy, currentUser);
-                            const confirming = confirmDeleteGroupId === g.id;
+            {/* 2. 모바일 친화 큰 모드 스위치 + 인원별 필터 칩 (팀 생성 없이 바로 사용) */}
+            <div className="apple-glass rounded-2xl p-3 sm:p-4 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="grid grid-cols-2 sm:inline-flex p-1 rounded-2xl sm:rounded-full bg-white/[0.06] border border-white/[0.1] w-full sm:w-auto">
+                        <button
+                            type="button"
+                            onClick={() => setIsCheckMode(false)}
+                            className={`px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-full text-xs sm:text-sm font-medium transition-all flex items-center justify-center space-x-1.5 min-h-[44px] sm:min-h-[38px] ${
+                                !isCheckMode ? 'bg-[#F5F5F7] text-black shadow-sm' : 'text-[#A1A1A6] hover:text-[#F5F5F7]'
+                            }`}
+                        >
+                            <Icon name="eye" className="w-4 h-4" />
+                            <span>다같이 보기</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleEnableCheckMode}
+                            className={`px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5 min-h-[44px] sm:min-h-[38px] ${
+                                isCheckMode ? 'bg-[#6EE7B7] text-[#042117] shadow-sm' : 'text-[#6EE7B7] hover:bg-[#6EE7B7]/12'
+                            }`}
+                        >
+                            <Icon name="check" className="w-4 h-4" />
+                            <span>내 가능일 체크</span>
+                        </button>
+                    </div>
+
+                    {isCheckMode ? (
+                        <span className="text-xs font-medium text-[#6EE7B7] text-center sm:text-right">
+                            달력 날짜를 톡톡 눌러 체크하세요 · 시간 지정은 아래에서 선택
+                        </span>
+                    ) : topInfo.topDates.length > 0 ? (
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar">
+                            <span className="text-[11px] text-[#A1A1A6] shrink-0">최다 가능:</span>
+                            {topInfo.topDates.slice(0, 3).map(dk => (
+                                <button
+                                    key={dk}
+                                    type="button"
+                                    onClick={() => jumpToDate(dk)}
+                                    className="px-2.5 py-1 rounded-full bg-[#6EE7B7]/16 hover:bg-[#6EE7B7]/28 border border-[#6EE7B7]/40 text-[#F5F5F7] text-xs font-medium tabular-nums shrink-0 transition-all"
+                                >
+                                    ★ {shortDateLabel(dk)} ({topInfo.maxCount}명)
+                                </button>
+                            ))}
+                        </div>
+                    ) : (
+                        <span className="text-xs text-[#7A7A80] text-center sm:text-right">
+                            내 가능일 체크를 눌러 가능한 날짜를 표시해 보세요
+                        </span>
+                    )}
+                </div>
+
+                {/* 인원별 필터 칩 (체크한 멤버 자동 표시 · 누르면 해당 멤버 날짜만 강조) */}
+                {participants.length > 0 && !isCheckMode && (
+                    <div className="flex items-center gap-1.5 pt-2.5 border-t border-white/[0.07] overflow-x-auto pb-0.5 custom-scrollbar">
+                        <button
+                            type="button"
+                            onClick={() => setFilterMember(null)}
+                            className={`px-3 py-1.5 rounded-full text-xs font-medium border shrink-0 transition-all ${
+                                !filterMember
+                                    ? 'bg-[#6EE7B7]/18 border-[#6EE7B7]/50 text-[#6EE7B7]'
+                                    : 'bg-white/[0.04] border-white/[0.08] text-[#A1A1A6] hover:text-[#F5F5F7]'
+                            }`}
+                        >
+                            전체 ({participants.length}명)
+                        </button>
+                        {participants.map(p => {
+                            const isSelectedMember = filterMember === p.name;
+                            const isOwn = security.isOwner(p.name, currentUser);
                             return (
-                                <div key={g.id} className="inline-flex items-center">
+                                <div key={p.name} className="inline-flex items-center shrink-0">
                                     <button
                                         type="button"
-                                        onClick={() => { setActiveGroupId(g.id); setConfirmDeleteGroupId(null); }}
-                                        className={`px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium border transition-all flex items-center space-x-1.5 ${
-                                            isActive
-                                                ? 'bg-[#6EE7B7]/16 border-[#6EE7B7]/55 text-[#F5F5F7]'
-                                                : 'bg-white/[0.05] border-white/[0.1] text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/[0.1]'
+                                        onClick={() => setFilterMember(isSelectedMember ? null : p.name)}
+                                        className={`px-3 py-1.5 rounded-full text-xs font-medium border inline-flex items-center space-x-1.5 transition-all ${
+                                            isSelectedMember
+                                                ? 'bg-white/[0.16] border-white/50 text-[#F5F5F7]'
+                                                : 'bg-white/[0.04] border-white/[0.08] text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/[0.08]'
                                         }`}
                                     >
-                                        <span className="truncate max-w-[140px]">{g.name}</span>
-                                        <span className="text-[11px] opacity-75 tabular-nums">{g.members?.length || 0}명</span>
+                                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: p.color }}></span>
+                                        <span>{p.name}{isOwn ? ' (나)' : ''}</span>
+                                        <span className="text-[10px] opacity-75 tabular-nums">{p.count}일</span>
                                     </button>
-                                    {isActive && canDeleteTeam && (
+                                    {isOwn && (
                                         <button
                                             type="button"
                                             onClick={() => {
-                                                if (!confirming) {
-                                                    setConfirmDeleteGroupId(g.id);
+                                                if (!confirmClearSelf) {
+                                                    setConfirmClearSelf(true);
                                                     return;
                                                 }
-                                                setConfirmDeleteGroupId(null);
-                                                onDeleteGroup(g.id);
+                                                setConfirmClearSelf(false);
+                                                setFilterMember(null);
+                                                onRemoveSelf();
                                             }}
-                                            aria-label={`${g.name} 팀 삭제`}
-                                            className={`ml-1 px-2.5 py-1.5 rounded-full text-[11px] font-medium transition-colors ${
-                                                confirming ? 'bg-[#FF453A] text-white' : 'text-[#A1A1A6] hover:text-[#FF453A] hover:bg-[#FF453A]/10'
+                                            title="내 체크 모두 초기화"
+                                            className={`ml-1 px-2 py-1 rounded-full text-[10px] font-medium transition-colors ${
+                                                confirmClearSelf ? 'bg-[#FF453A] text-white' : 'text-[#7A7A80] hover:text-[#FF453A]'
                                             }`}
                                         >
-                                            {confirming ? '정말 삭제' : '팀 삭제'}
+                                            {confirmClearSelf ? '초기화 확인' : '×'}
                                         </button>
                                     )}
                                 </div>
                             );
                         })}
-                        <button
-                            type="button"
-                            onClick={onAddGroup}
-                            className="px-3.5 py-2 rounded-full text-xs font-medium bg-white/[0.07] hover:bg-white/[0.14] border border-dashed border-white/[0.2] text-[#F5F5F7] inline-flex items-center space-x-1 transition-colors"
-                        >
-                            <Icon name="plus" className="w-3.5 h-3.5 text-[#6EE7B7]" />
-                            <span>{coordinations.length === 0 ? '첫 팀 만들기' : '새 팀'}</span>
-                        </button>
-                    </div>
-
-                    {activeGroup && (
-                        <div className="flex p-1 rounded-full bg-white/[0.06] border border-white/[0.1] shrink-0">
-                            <button
-                                type="button"
-                                onClick={() => setIsCheckMode(false)}
-                                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all flex items-center space-x-1.5 ${
-                                    !isCheckMode ? 'bg-[#F5F5F7] text-black shadow-sm' : 'text-[#A1A1A6] hover:text-[#F5F5F7]'
-                                }`}
-                            >
-                                <Icon name="eye" className="w-3.5 h-3.5" />
-                                <span>전체 현황</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleEnableCheckMode}
-                                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all flex items-center space-x-1.5 ${
-                                    isCheckMode ? 'bg-[#6EE7B7] text-[#042117] shadow-sm' : 'text-[#6EE7B7] hover:bg-[#6EE7B7]/12'
-                                }`}
-                            >
-                                <Icon name="check" className="w-3.5 h-3.5" />
-                                <span>내 가능일 체크</span>
-                            </button>
-                        </div>
-                    )}
-                </div>
-
-                {activeGroup && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-white/[0.07]">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[11px] text-[#7A7A80] mr-1">멤버</span>
-                            {(activeGroup.members || []).map(m => {
-                                const isOwn = security.isOwner(m.name, currentUser);
-                                const canRemove = isOwn || isActiveGroupCreator;
-                                return (
-                                    <span
-                                        key={m.name}
-                                        className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs border ${
-                                            isOwn
-                                                ? 'bg-[#6EE7B7]/12 border-[#6EE7B7]/35 text-[#F5F5F7]'
-                                                : 'bg-white/[0.04] border-white/[0.08] text-[#A1A1A6]'
-                                        }`}
-                                    >
-                                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(m.color) }}></span>
-                                        <span>{m.name}{isOwn ? ' (나)' : ''}</span>
-                                        {canRemove && (
-                                            <button
-                                                type="button"
-                                                onClick={() => onDeleteMember(activeGroup.id, m.name)}
-                                                aria-label={`${m.name} 멤버 삭제`}
-                                                className="text-[#7A7A80] hover:text-[#FF453A] transition-colors ml-0.5"
-                                            >
-                                                <Icon name="x" className="w-3 h-3" />
-                                            </button>
-                                        )}
-                                    </span>
-                                );
-                            })}
-                            <button
-                                type="button"
-                                onClick={() => onAddMember(activeGroup.id)}
-                                className="px-2.5 py-1 rounded-full text-xs text-[#A1A1A6] hover:text-[#F5F5F7] bg-white/[0.05] hover:bg-white/[0.1] transition-colors"
-                            >
-                                + 멤버 초대
-                            </button>
-                        </div>
-
-                        {isCheckMode && currentUser && (
-                            <span className="text-xs font-medium text-[#6EE7B7]">
-                                달력 날짜를 톡톡 눌러 체크하세요 · 기본 종일 (시간 지정은 선택)
-                            </span>
-                        )}
                     </div>
                 )}
             </div>
 
-            {/* 3. 통합 월간 캘린더 + 선택한 날짜 상세 & 확정 패널 */}
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-                <div className="xl:col-span-8 space-y-3">
-                    {activeGroup && groupTopInfo.topDates.length > 0 && (
-                        <div className="apple-glass border-[#6EE7B7]/30 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center space-x-2 text-xs sm:text-sm">
-                                <Icon name="sparkles" className="w-4 h-4 text-[#6EE7B7] shrink-0" />
-                                <span className="text-[#6EE7B7] font-medium">최다 가능 날짜</span>
-                                <span className="text-[#A1A1A6] tabular-nums">({groupTopInfo.maxCount}명)</span>
-                            </div>
-                            <div className="flex flex-wrap gap-1.5">
-                                {groupTopInfo.topDates.map(dk => (
-                                    <button
-                                        key={dk}
-                                        type="button"
-                                        onClick={() => jumpToDate(dk)}
-                                        className="px-3 py-1 rounded-full bg-[#6EE7B7]/16 hover:bg-[#6EE7B7]/28 border border-[#6EE7B7]/40 text-[#F5F5F7] text-xs font-medium tabular-nums transition-all"
-                                    >
-                                        ★ {helpers.formatKoreanDate(dk)}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
+            {/* 3. 통합 캘린더 + 선택한 날짜 상세 & 확정 패널 */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 items-start">
+                <div className="xl:col-span-8">
                     <div className={STYLES.card}>
-                        <div className="p-3.5 sm:p-5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
-                            <div className="flex items-center space-x-2">
+                        <div className="p-3 sm:p-5 border-b border-white/[0.08] flex items-center justify-between gap-2">
+                            <div className="flex items-center space-x-1.5 sm:space-x-2">
                                 <button onClick={() => moveMonth(-1)} className="touch-target p-2 rounded-full bg-white/[0.07] border border-white/[0.1] text-[#F5F5F7] hover:bg-white/[0.14] transition-colors flex items-center justify-center" aria-label="이전 달">
                                     <Icon name="chevron-left" className="w-4 h-4" />
                                 </button>
-                                <h3 className="text-base sm:text-lg font-medium text-[#F5F5F7] min-w-[120px] text-center tabular-nums tracking-tight">
+                                <h3 className="text-base sm:text-lg font-medium text-[#F5F5F7] min-w-[106px] sm:min-w-[120px] text-center tabular-nums tracking-tight">
                                     {viewDate.year}년 {viewDate.month + 1}월
                                 </h3>
                                 <button onClick={() => moveMonth(1)} className="touch-target p-2 rounded-full bg-white/[0.07] border border-white/[0.1] text-[#F5F5F7] hover:bg-white/[0.14] transition-colors flex items-center justify-center" aria-label="다음 달">
                                     <Icon name="chevron-right" className="w-4 h-4" />
                                 </button>
-                                <button onClick={() => jumpToDate(todayKey)} className="touch-target px-3.5 py-1.5 rounded-full bg-white/[0.07] border border-white/[0.1] text-[#F5F5F7] hover:bg-white/[0.14] text-xs font-medium transition-colors">
-                                    오늘
-                                </button>
                             </div>
-                            <div className="flex items-center space-x-3 text-[11px] text-[#A1A1A6]">
-                                <span className="inline-flex items-center space-x-1">
-                                    <span className="w-2.5 h-2.5 rounded-sm bg-[#6EE7B7]/40 border border-[#6EE7B7]"></span>
-                                    <span>가능 인원</span>
-                                </span>
-                                <span className="inline-flex items-center space-x-1">
-                                    <span className="w-2.5 h-2.5 rounded-sm bg-indigo-500"></span>
-                                    <span>확정 합주</span>
-                                </span>
-                            </div>
+                            <button onClick={() => jumpToDate(todayKey)} className="touch-target px-3.5 py-1.5 rounded-full bg-white/[0.07] border border-white/[0.1] text-[#F5F5F7] hover:bg-white/[0.14] text-xs font-medium transition-colors">
+                                오늘
+                            </button>
                         </div>
 
-                        <div className="p-3 sm:p-5">
-                            <div className="grid grid-cols-7 gap-1.5 sm:gap-2 mb-2">
+                        <div className="p-2.5 sm:p-5">
+                            <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-1.5 sm:mb-2">
                                 {CALENDAR_DAYS.map((d, i) => (
                                     <div key={d} className={`text-center text-xs font-medium py-1 ${i === 0 ? 'text-[#FF453A]/85' : 'text-[#A1A1A6]'}`}>
                                         {d}
                                     </div>
                                 ))}
                             </div>
-                            <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+                            <div className="grid grid-cols-7 gap-1 sm:gap-2">
                                 {cells.map((cell, idx) => {
-                                    if (!cell) return <div key={`empty-${idx}`} className="min-h-[72px] sm:min-h-[96px] rounded-2xl bg-white/[0.015]"></div>;
+                                    if (!cell) return <div key={`empty-${idx}`} className="min-h-[68px] sm:min-h-[92px] rounded-xl sm:rounded-2xl bg-white/[0.015]"></div>;
                                     const dayRes = reservationsByDate[cell.dateKey] || [];
-                                    const membersAtDate = activeGroup && Array.isArray(activeGroup.slots?.[cell.dateKey]) ? activeGroup.slots[cell.dateKey] : [];
+                                    const membersAtDate = Array.isArray(slots[cell.dateKey]) ? slots[cell.dateKey] : [];
                                     const availCount = membersAtDate.length;
-                                    const totalMembers = activeGroup?.members?.length || 1;
+                                    const totalMembers = Math.max(1, participants.length);
                                     const isToday = cell.dateKey === todayKey;
                                     const isSelected = cell.dateKey === selectedDate;
-                                    const isTopVoted = !isCheckMode && groupTopInfo.topDates.includes(cell.dateKey);
+                                    const isTopVoted = !isCheckMode && !filterMember && topInfo.topDates.includes(cell.dateKey);
                                     const isCheckedByMe = Boolean(currentUser?.name && membersAtDate.includes(currentUser.name));
-                                    const myCellPref = isCheckedByMe && activeGroup
-                                        ? helpers.formatMemberTimePref(helpers.getMemberTimePref(activeGroup.slots, cell.dateKey, currentUser.name))
-                                        : '';
+                                    const isFilteredMemberHere = Boolean(filterMember && membersAtDate.includes(filterMember));
 
-                                    const heatBg = !isCheckMode && availCount > 0
+                                    const cellPrefLabel = isCheckMode && isCheckedByMe
+                                        ? helpers.formatMemberTimePref(helpers.getMemberTimePref(slots, cell.dateKey, currentUser.name))
+                                        : isFilteredMemberHere
+                                            ? helpers.formatMemberTimePref(helpers.getMemberTimePref(slots, cell.dateKey, filterMember))
+                                            : '';
+
+                                    const heatBg = !isCheckMode && !filterMember && availCount > 0
                                         ? `rgba(110, 231, 183, ${Math.min(0.32, 0.08 + (availCount / totalMembers) * 0.22)})`
-                                        : undefined;
+                                        : isFilteredMemberHere
+                                            ? `${memberColorMap[filterMember] || '#6EE7B7'}30`
+                                            : undefined;
 
                                     return (
                                         <button
@@ -519,7 +480,7 @@ export const ScheduleSection = React.memo(({
                                             aria-pressed={isCheckMode ? isCheckedByMe : isSelected}
                                             aria-label={`${helpers.formatKoreanDate(cell.dateKey)}, 가능 ${availCount}명, 확정 ${dayRes.length}건`}
                                             style={heatBg ? { backgroundColor: heatBg } : undefined}
-                                            className={`min-h-[74px] sm:min-h-[96px] p-1 sm:p-2 rounded-2xl border text-left flex flex-col justify-between transition-all touch-manipulation relative overflow-hidden ${
+                                            className={`min-h-[68px] sm:min-h-[92px] p-1 sm:p-2 rounded-xl sm:rounded-2xl border text-left flex flex-col justify-between transition-all touch-manipulation relative overflow-hidden ${
                                                 isCheckMode
                                                     ? (isCheckedByMe
                                                         ? 'bg-[#6EE7B7]/22 border-[#6EE7B7] ring-1 ring-[#6EE7B7]/40'
@@ -528,12 +489,14 @@ export const ScheduleSection = React.memo(({
                                                             : 'bg-white/[0.03] border-white/[0.08] hover:border-[#6EE7B7]/45')
                                                     : isSelected
                                                         ? 'border-[#6EE7B7] ring-2 ring-[#6EE7B7]/35 shadow-md'
-                                                        : isTopVoted
-                                                            ? 'border-[#6EE7B7]/60 hover:border-[#6EE7B7]'
-                                                            : 'bg-white/[0.025] border-white/[0.07] hover:border-white/[0.2]'
+                                                        : isFilteredMemberHere
+                                                            ? 'border-white/55'
+                                                            : isTopVoted
+                                                                ? 'border-[#6EE7B7]/60 hover:border-[#6EE7B7]'
+                                                                : 'bg-white/[0.025] border-white/[0.07] hover:border-white/[0.2]'
                                             }`}
                                         >
-                                            <div className="flex items-center justify-between gap-0.5 sm:gap-1 w-full min-w-0">
+                                            <div className="flex items-center justify-between gap-0.5 w-full min-w-0">
                                                 <span className={`text-[11px] sm:text-xs font-medium tabular-nums w-4 h-4 sm:w-6 sm:h-6 rounded-full flex items-center justify-center shrink-0 ${
                                                     isToday ? 'bg-[#6EE7B7] text-[#042117] font-semibold' : isTopVoted ? 'text-[#6EE7B7]' : 'text-[#F5F5F7]'
                                                 }`}>
@@ -551,24 +514,38 @@ export const ScheduleSection = React.memo(({
                                                 ) : null}
                                             </div>
 
-                                            <div className="space-y-0.5 mt-1 w-full overflow-hidden">
-                                                {isCheckMode && isCheckedByMe && (
-                                                    <div className="text-[10px] font-semibold text-[#6EE7B7] truncate">
-                                                        {myCellPref}
+                                            <div className="space-y-0.5 mt-0.5 w-full overflow-hidden">
+                                                {cellPrefLabel && (
+                                                    <div className="text-[9px] sm:text-[10px] font-semibold text-[#6EE7B7] truncate">
+                                                        {cellPrefLabel}
                                                     </div>
                                                 )}
-                                                {!isCheckMode && availCount > 0 && (
-                                                    <div className="text-[10px] sm:text-[11px] font-medium text-[#6EE7B7] tabular-nums truncate">
-                                                        {availCount}명 가능
+
+                                                {!isCheckMode && !filterMember && availCount > 0 && (
+                                                    <div className="flex items-center justify-between gap-0.5">
+                                                        <div className="flex items-center gap-0.5 flex-wrap">
+                                                            {membersAtDate.slice(0, 4).map(mn => (
+                                                                <span
+                                                                    key={mn}
+                                                                    className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0"
+                                                                    style={{ backgroundColor: memberColorMap[mn] || helpers.getColorForKey(mn) }}
+                                                                    title={mn}
+                                                                ></span>
+                                                            ))}
+                                                        </div>
+                                                        <span className="text-[9px] sm:text-[11px] font-semibold text-[#6EE7B7] tabular-nums shrink-0">
+                                                            {availCount}명
+                                                        </span>
                                                     </div>
                                                 )}
+
                                                 {dayRes.slice(0, 1).map(r => (
-                                                    <div key={r.id} style={{ backgroundColor: security.sanitizeHexColor(r.color) }} className="text-[9px] sm:text-[10px] font-medium text-white px-1 sm:px-1.5 py-0.5 rounded-md truncate tabular-nums">
+                                                    <div key={r.id} style={{ backgroundColor: security.sanitizeHexColor(r.color) }} className="text-[9px] sm:text-[10px] font-medium text-white px-1 py-0.5 rounded-md truncate tabular-nums">
                                                         {r.title}
                                                     </div>
                                                 ))}
                                                 {dayRes.length > 1 && (
-                                                    <div className="text-[10px] font-medium text-[#A1A1A6] pl-0.5 tabular-nums">+{dayRes.length - 1}건</div>
+                                                    <div className="text-[9px] sm:text-[10px] font-medium text-[#A1A1A6] pl-0.5 tabular-nums">+{dayRes.length - 1}</div>
                                                 )}
                                             </div>
                                         </button>
@@ -579,153 +556,149 @@ export const ScheduleSection = React.memo(({
                     </div>
                 </div>
 
-                {/* 우측(모바일은 하단): 선택한 날짜 상세 · 시간대 칩(방안 A) · 원클릭 확정 */}
-                <div className="xl:col-span-4 xl:sticky xl:top-6 space-y-4">
-                    <div className={`${STYLES.card} p-5 space-y-5`}>
-                        <div className="flex items-start justify-between gap-2 pb-4 border-b border-white/[0.08]">
+                {/* 선택한 날짜 상세 카드 (방안 A 선택적 시간 칩 + 인원별 현황 + 원클릭 합주 확정) */}
+                <div className="xl:col-span-4 xl:sticky xl:top-6">
+                    <div className={`${STYLES.card} p-4 sm:p-5 space-y-4`}>
+                        <div className="flex items-start justify-between gap-2 pb-3.5 border-b border-white/[0.08]">
                             <div>
-                                <div className="text-xs text-[#A1A1A6] mb-0.5">선택한 날짜</div>
+                                <div className="text-[11px] text-[#A1A1A6] mb-0.5">선택한 날짜</div>
                                 <h4 className="text-base sm:text-lg font-semibold text-[#F5F5F7] tabular-nums tracking-tight">
                                     {helpers.formatKoreanDate(selectedDate)}
                                 </h4>
                             </div>
-                            {groupTopInfo.topDates.includes(selectedDate) && (
+                            {topInfo.topDates.includes(selectedDate) && (
                                 <span className="text-[11px] font-semibold bg-[#6EE7B7] text-[#042117] px-2.5 py-1 rounded-full shrink-0">
-                                    ★ 최다 {groupTopInfo.maxCount}명
+                                    ★ 최다 {topInfo.maxCount}명
                                 </span>
                             )}
                         </div>
 
                         {/* 방안 A: 내 가능 체크 + 선택적 시간대 1탭 칩 */}
-                        {activeGroup && (
-                            <div className="space-y-3">
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-medium text-[#A1A1A6]">내 가능 시간 (선택)</span>
-                                    {isSelfCheckedOnSelected && (
-                                        <button
-                                            type="button"
-                                            onClick={() => onToggleSlot(activeGroup.id, selectedDate, 'remove')}
-                                            className="text-[11px] text-[#A1A1A6] hover:text-[#FF453A] transition-colors"
-                                        >
-                                            이 날 체크 해제
-                                        </button>
-                                    )}
-                                </div>
-
-                                {!isSelfCheckedOnSelected ? (
+                        <div className="space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-medium text-[#A1A1A6]">내 가능 시간 (선택)</span>
+                                {isSelfCheckedOnSelected && (
                                     <button
                                         type="button"
-                                        onClick={() => {
-                                            onRequireAuth('가능 날짜 체크', (user) => {
-                                                onEnsureSelfInGroup(activeGroup.id, user.name);
-                                                onToggleSlot(activeGroup.id, selectedDate, 'add');
-                                            });
-                                        }}
-                                        className="w-full py-2.5 px-4 rounded-xl bg-[#6EE7B7]/14 hover:bg-[#6EE7B7]/24 border border-[#6EE7B7]/35 text-[#6EE7B7] text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all"
+                                        onClick={() => onToggleSlot(selectedDate, 'remove')}
+                                        className="text-xs text-[#A1A1A6] hover:text-[#FF453A] transition-colors"
                                     >
-                                        <Icon name="check" className="w-4 h-4" />
-                                        <span>이 날 가능으로 체크 (종일)</span>
+                                        체크 해제
                                     </button>
-                                ) : (
-                                    <div className="space-y-2.5 animate-fade-in">
-                                        <div className="flex flex-wrap gap-1.5">
-                                            {TIME_PRESETS.map(tp => {
-                                                const active = (selfTimePref.presets || []).includes(tp.id);
-                                                return (
-                                                    <button
-                                                        key={tp.id}
-                                                        type="button"
-                                                        onClick={() => handleTogglePresetChip(tp.id)}
-                                                        aria-pressed={active}
-                                                        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
-                                                            active
-                                                                ? 'bg-[#6EE7B7] text-[#042117] border-[#6EE7B7] font-semibold'
-                                                                : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7] hover:bg-white/[0.1]'
-                                                        }`}
-                                                    >
-                                                        {tp.label}
-                                                        {tp.id !== 'all' && <span className={`ml-1 text-[10px] ${active ? 'text-[#042117]/75' : 'text-[#7A7A80]'}`}>{tp.range}</span>}
-                                                    </button>
-                                                );
-                                            })}
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowCustomInput(p => !p)}
-                                                aria-pressed={showCustomInput || Boolean(selfTimePref.custom)}
-                                                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
-                                                    showCustomInput || selfTimePref.custom
-                                                        ? 'bg-[#6EE7B7]/20 text-[#6EE7B7] border-[#6EE7B7]/50'
-                                                        : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7] hover:bg-white/[0.1]'
-                                                }`}
-                                            >
-                                                직접 입력
-                                            </button>
-                                        </div>
-
-                                        {showCustomInput && (
-                                            <div className="flex items-center space-x-2 animate-fade-in">
-                                                <input
-                                                    type="text"
-                                                    maxLength={30}
-                                                    className={`${STYLES.input} py-2 text-xs min-h-[38px]`}
-                                                    placeholder="예: 19:30 ~ 22:00"
-                                                    value={customTimeDraft}
-                                                    onChange={e => setCustomTimeDraft(e.target.value)}
-                                                    onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleApplyCustomTime(); } }}
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={handleApplyCustomTime}
-                                                    className="px-3.5 py-2 rounded-xl bg-[#6EE7B7] text-[#042117] text-xs font-semibold shrink-0 hover:bg-[#A7F3D0] transition-colors"
-                                                >
-                                                    적용
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
                                 )}
                             </div>
-                        )}
 
-                        {/* 가능 멤버 목록 & 공통 추천 시간 */}
-                        {activeGroup && (
-                            <div className="space-y-2.5 pt-4 border-t border-white/[0.08]">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-medium text-[#A1A1A6]">가능한 팀원 ({selectedDateMembers.length}명)</span>
-                                    {dateTimeSummary.bestLabel && (
-                                        <span className="text-[11px] font-medium text-[#6EE7B7]">
-                                            추천 · {dateTimeSummary.bestLabel}
-                                        </span>
-                                    )}
-                                </div>
-
-                                {selectedDateMembers.length === 0 ? (
-                                    <p className="text-xs text-[#7A7A80] py-2">이 날짜에 가능으로 체크한 멤버가 없습니다.</p>
-                                ) : (
-                                    <div className="space-y-1.5">
-                                        {selectedDateMembers.map(memberName => {
-                                            const pref = helpers.getMemberTimePref(activeGroup.slots, selectedDate, memberName);
-                                            const timeText = helpers.formatMemberTimePref(pref);
-                                            const color = memberColorMap[memberName] || helpers.getColorForKey(memberName);
+                            {!isSelfCheckedOnSelected ? (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        onRequireAuth('가능 날짜 체크', () => {
+                                            onToggleSlot(selectedDate, 'add');
+                                        });
+                                    }}
+                                    className="w-full py-3 px-4 rounded-xl bg-[#6EE7B7]/14 hover:bg-[#6EE7B7]/24 border border-[#6EE7B7]/35 text-[#6EE7B7] text-xs sm:text-sm font-semibold flex items-center justify-center space-x-1.5 min-h-[44px] transition-all"
+                                >
+                                    <Icon name="check" className="w-4 h-4" />
+                                    <span>이 날 가능으로 체크 (종일)</span>
+                                </button>
+                            ) : (
+                                <div className="space-y-2.5 animate-fade-in">
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {TIME_PRESETS.map(tp => {
+                                            const active = (selfTimePref.presets || []).includes(tp.id);
                                             return (
-                                                <div key={memberName} className="px-3 py-2 rounded-xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-between gap-2 text-xs">
-                                                    <span className="flex items-center space-x-2 min-w-0">
-                                                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(color) }}></span>
-                                                        <span className="font-medium text-[#F5F5F7] truncate">{memberName}</span>
-                                                    </span>
-                                                    <span className="text-[11px] font-medium text-[#6EE7B7] bg-[#6EE7B7]/12 px-2 py-0.5 rounded-full shrink-0">
-                                                        {timeText}
-                                                    </span>
-                                                </div>
+                                                <button
+                                                    key={tp.id}
+                                                    type="button"
+                                                    onClick={() => handleTogglePresetChip(tp.id)}
+                                                    aria-pressed={active}
+                                                    className={`px-3.5 py-2 rounded-full text-xs font-medium border min-h-[38px] transition-all ${
+                                                        active
+                                                            ? 'bg-[#6EE7B7] text-[#042117] border-[#6EE7B7] font-semibold'
+                                                            : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7] hover:bg-white/[0.1]'
+                                                    }`}
+                                                >
+                                                    {tp.label}
+                                                    {tp.id !== 'all' && <span className={`ml-1 text-[10px] ${active ? 'text-[#042117]/75' : 'text-[#7A7A80]'}`}>{tp.range}</span>}
+                                                </button>
                                             );
                                         })}
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowCustomInput(p => !p)}
+                                            aria-pressed={showCustomInput || Boolean(selfTimePref.custom)}
+                                            className={`px-3.5 py-2 rounded-full text-xs font-medium border min-h-[38px] transition-all ${
+                                                showCustomInput || selfTimePref.custom
+                                                    ? 'bg-[#6EE7B7]/20 text-[#6EE7B7] border-[#6EE7B7]/50'
+                                                    : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7] hover:bg-white/[0.1]'
+                                            }`}
+                                        >
+                                            직접 입력
+                                        </button>
                                     </div>
+
+                                    {showCustomInput && (
+                                        <div className="flex items-center space-x-2 animate-fade-in">
+                                            <input
+                                                type="text"
+                                                maxLength={30}
+                                                className={`${STYLES.input} py-2 text-xs min-h-[40px]`}
+                                                placeholder="예: 19:30 ~ 22:00"
+                                                value={customTimeDraft}
+                                                onChange={e => setCustomTimeDraft(e.target.value)}
+                                                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleApplyCustomTime(); } }}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={handleApplyCustomTime}
+                                                className="px-4 py-2 rounded-xl bg-[#6EE7B7] text-[#042117] text-xs font-semibold shrink-0 min-h-[40px] hover:bg-[#A7F3D0] transition-colors"
+                                            >
+                                                적용
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* 이 날 가능한 인원 & 공통 추천 시간 */}
+                        <div className="space-y-2.5 pt-3.5 border-t border-white/[0.08]">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <span className="text-xs font-medium text-[#A1A1A6]">가능한 인원 ({selectedDateMembers.length}명)</span>
+                                {dateTimeSummary.bestLabel && (
+                                    <span className="text-[11px] font-medium text-[#6EE7B7]">
+                                        추천 · {dateTimeSummary.bestLabel}
+                                    </span>
                                 )}
                             </div>
-                        )}
 
-                        {/* 선택한 날짜의 확정된 합주 & 원클릭 확정 버튼 */}
-                        <div className="space-y-3 pt-4 border-t border-white/[0.08]">
+                            {selectedDateMembers.length === 0 ? (
+                                <p className="text-xs text-[#7A7A80] py-1">아직 가능으로 체크한 인원이 없습니다.</p>
+                            ) : (
+                                <div className="space-y-1.5">
+                                    {selectedDateMembers.map(memberName => {
+                                        const pref = helpers.getMemberTimePref(slots, selectedDate, memberName);
+                                        const timeText = helpers.formatMemberTimePref(pref);
+                                        const color = memberColorMap[memberName] || helpers.getColorForKey(memberName);
+                                        const isOwn = security.isOwner(memberName, currentUser);
+                                        return (
+                                            <div key={memberName} className="px-3 py-2 rounded-xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-between gap-2 text-xs">
+                                                <span className="flex items-center space-x-2 min-w-0">
+                                                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(color) }}></span>
+                                                    <span className="font-medium text-[#F5F5F7] truncate">{memberName}{isOwn ? ' (나)' : ''}</span>
+                                                </span>
+                                                <span className="text-[11px] font-medium text-[#6EE7B7] bg-[#6EE7B7]/12 px-2.5 py-0.5 rounded-full shrink-0">
+                                                    {timeText}
+                                                </span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* 이 날 확정된 합주 & 원클릭 합주 확정 */}
+                        <div className="space-y-3 pt-3.5 border-t border-white/[0.08]">
                             <div className="flex items-center justify-between">
                                 <span className="text-xs font-medium text-[#A1A1A6]">이 날 확정된 합주 ({selectedDateConfirmed.length}건)</span>
                             </div>
@@ -751,7 +724,7 @@ export const ScheduleSection = React.memo(({
                                                             type="button"
                                                             onClick={() => onEditReservation(res)}
                                                             aria-label="일정 수정"
-                                                            className="p-1.5 rounded-lg text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors"
+                                                            className="touch-target p-2 rounded-lg text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors flex items-center justify-center"
                                                         >
                                                             <Icon name="edit-3" className="w-3.5 h-3.5" />
                                                         </button>
@@ -759,7 +732,7 @@ export const ScheduleSection = React.memo(({
                                                             type="button"
                                                             onClick={() => onDeleteReservation(res.id)}
                                                             aria-label="일정 삭제"
-                                                            className="p-1.5 rounded-lg text-[#A1A1A6] hover:text-[#FF453A] hover:bg-[#FF453A]/10 transition-colors"
+                                                            className="touch-target p-2 rounded-lg text-[#A1A1A6] hover:text-[#FF453A] hover:bg-[#FF453A]/10 transition-colors flex items-center justify-center"
                                                         >
                                                             <Icon name="trash-2" className="w-3.5 h-3.5" />
                                                         </button>
@@ -776,7 +749,7 @@ export const ScheduleSection = React.memo(({
                             <button
                                 type="button"
                                 onClick={handleOpenConfirmForSelected}
-                                className={`w-full py-3 ${STYLES.buttonAccent} flex items-center justify-center space-x-1.5`}
+                                className={`w-full py-3.5 ${STYLES.buttonAccent} flex items-center justify-center space-x-1.5`}
                             >
                                 <Icon name="calendar-days" className="w-4 h-4" />
                                 <span>이 날짜로 합주 확정</span>

@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
+const songSearchHandler = require('./api/songs/search.js');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -14,8 +15,8 @@ const CSP_HEADER = [
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
     "font-src 'self' https://cdn.jsdelivr.net data:",
-    "img-src 'self' data: blob: https://*.mzstatic.com https://*.apple.com",
-    "media-src 'self' https://*.itunes.apple.com https://*.apple.com",
+    "img-src 'self' data: blob: https://*.mzstatic.com https://*.apple.com https://*.dzcdn.net",
+    "media-src 'self' https://*.itunes.apple.com https://*.apple.com https://*.dzcdn.net",
     "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://itunes.apple.com",
     "object-src 'none'",
     "base-uri 'self'",
@@ -31,6 +32,9 @@ app.use((req, res, next) => {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
     next();
 });
+
+// 동일 출처 음악 검색 프록시 API (CORS / Apple 403 회피 + 멀티 폴백)
+app.get('/api/songs/search', songSearchHandler);
 
 // 빌드된 정적 애셋(dist/)만 서빙 (서버 코드, SQL, package.json 등 프로젝트 루트 파일 노출 차단)
 app.use(express.static(DIST_DIR, {

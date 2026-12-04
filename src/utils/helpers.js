@@ -215,14 +215,43 @@ export const helpers = {
     searchSongsItunes: async (term, limit = 10) => {
         const q = (term || '').trim();
         if (!q) return [];
+
+        const fetchJsonWithTimeout = async (url, timeoutMs = 8000) => {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                const res = await fetch(url, { signal: controller.signal });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const ct = res.headers.get('content-type') || '';
+                const text = await res.text();
+                if (ct.includes('text/html') || text.trim().startsWith('<')) {
+                    throw new Error('Unexpected HTML response');
+                }
+                return JSON.parse(text);
+            } finally {
+                clearTimeout(timer);
+            }
+        };
+
+        // 1) 동일 출처 프록시 API 우선 호출 (CORS·모바일 차단·Apple 403 회피 + Deezer 자동 폴백)
+        try {
+            const proxyUrl = `/api/songs/search?term=${encodeURIComponent(q)}&limit=${limit}`;
+            const json = await fetchJsonWithTimeout(proxyUrl, 9000);
+            if (Array.isArray(json?.results)) {
+                return json.results;
+            }
+        } catch {}
+
+        // 2) 프록시 미지원 개발 환경용 직접 iTunes 폴백
         const fetchStore = async (extraParams = '') => {
             const url = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&lang=ko_kr&limit=${limit}${extraParams}`;
-            const res = await fetch(url);
-            if (!res.ok) throw new Error('음악 검색 응답 오류');
-            const json = await res.json();
-            return Array.isArray(json.results) ? json.results : [];
+            const json = await fetchJsonWithTimeout(url, 7000);
+            return Array.isArray(json?.results) ? json.results : [];
         };
-        let rows = await fetchStore();
+        let rows = [];
+        try {
+            rows = await fetchStore();
+        } catch {}
         if (rows.length === 0) {
             rows = await fetchStore('&country=JP');
         }
