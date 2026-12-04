@@ -61,21 +61,31 @@ export const dbMappers = {
         recommendedBy: security.clampText(row.recommended_by || '익명', 30),
         memo: security.clampText(row.memo || '', 200),
         likes: Math.max(0, Number(row.likes) || 0),
+        comments: Array.isArray(row.comments) ? row.comments.map(c => ({
+            id: c?.id || `${c?.time || Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: security.clampText(c?.name || '익명', 30),
+            text: security.clampText(c?.text || '', 300),
+            time: Number(c?.time) || Date.now()
+        })) : [],
         createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now()
     }),
-    fromSong: (s, serverId = 'default') => ({
-        id: String(s.id),
-        server_id: String(serverId),
-        title: security.clampText(s.title, 100),
-        artist: security.clampText(s.artist, 100),
-        album: security.clampText(s.album || '', 100),
-        artwork_url: security.sanitizeHttpsUrl(s.artworkUrl || ''),
-        preview_url: security.sanitizeHttpsUrl(s.previewUrl || ''),
-        track_view_url: security.sanitizeHttpsUrl(s.trackViewUrl || ''),
-        recommended_by: security.clampText(s.recommendedBy || '익명', 30),
-        memo: security.clampText(s.memo || '', 200),
-        likes: Math.max(0, Number(s.likes) || 0)
-    }),
+    fromSong: (s, serverId = 'default', includeComments = true) => {
+        const base = {
+            id: String(s.id),
+            server_id: String(serverId),
+            title: security.clampText(s.title, 100),
+            artist: security.clampText(s.artist, 100),
+            album: security.clampText(s.album || '', 100),
+            artwork_url: security.sanitizeHttpsUrl(s.artworkUrl || ''),
+            preview_url: security.sanitizeHttpsUrl(s.previewUrl || ''),
+            track_view_url: security.sanitizeHttpsUrl(s.trackViewUrl || ''),
+            recommended_by: security.clampText(s.recommendedBy || '익명', 30),
+            memo: security.clampText(s.memo || '', 200),
+            likes: Math.max(0, Number(s.likes) || 0)
+        };
+        if (includeComments) base.comments = Array.isArray(s.comments) ? s.comments : [];
+        return base;
+    },
     toNotice: (row) => ({
         id: row.id,
         title: security.clampText(row.title, 100),

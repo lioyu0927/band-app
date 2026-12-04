@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon.jsx';
 import { GuestLoginCard } from './GuestLoginCard.jsx';
 import { helpers } from '../utils/helpers.js';
 
-export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, onNavigate, onOpenHelp, counts, recommendation, nextConfirmed, currentUser, onLogin, onLogout, onAdminAccess }) => {
+export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, onNavigate, onOpenFeedback, counts, recommendation, nextConfirmed, currentUser, onLogin, onLogout, onAdminAccess }) => {
     const scheduleBadge = nextConfirmed
         ? `확정 · ${helpers.formatKoreanDate(nextConfirmed.date)}`
         : recommendation && recommendation.topDates.length > 0
@@ -32,10 +32,10 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
             badge: `참여 ${counts.joinedRooms}개`
         },
         {
-            id: 'help',
-            title: '사용 방법 안내',
-            icon: 'help-circle',
-            badge: '도움말'
+            id: 'feedback',
+            title: '사용자 의견함',
+            icon: 'message-square-plus',
+            badge: '의견 보내기'
         }
     ];
 
@@ -54,14 +54,24 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
                             </span>
                         )}
                     </div>
-                    <button
-                        type="button"
-                        onClick={onExitServer}
-                        className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.1] text-xs font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors shrink-0"
-                    >
-                        <Icon name="log-out" className="w-3.5 h-3.5" />
-                        <span>서버 목록</span>
-                    </button>
+                    <div className="flex items-center space-x-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={onOpenFeedback}
+                            className="hidden lg:inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full bg-[#6EE7B7]/14 hover:bg-[#6EE7B7]/24 border border-[#6EE7B7]/35 text-xs font-medium text-[#6EE7B7] transition-colors shrink-0"
+                        >
+                            <Icon name="message-square-plus" className="w-3.5 h-3.5" />
+                            <span>의견함</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={onExitServer}
+                            className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.1] text-xs font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors shrink-0"
+                        >
+                            <Icon name="log-out" className="w-3.5 h-3.5" />
+                            <span>서버 목록</span>
+                        </button>
+                    </div>
                 </div>
             )}
 
@@ -91,7 +101,7 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
                     <button
                         key={block.id}
                         type="button"
-                        onClick={() => block.id === 'help' ? onOpenHelp() : onNavigate(block.id)}
+                        onClick={() => block.id === 'feedback' ? onOpenFeedback() : onNavigate(block.id)}
                         className="group text-left apple-bento-card rounded-[1.75rem] p-5 sm:p-6 flex flex-col justify-between min-h-[124px] sm:min-h-[136px] lg:col-span-3"
                     >
                         <div className="flex items-start justify-between gap-2 mb-6">

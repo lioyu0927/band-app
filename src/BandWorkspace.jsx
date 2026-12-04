@@ -12,8 +12,7 @@ import {
     AuthRequiredModal,
     NoticeModal,
     CommentModal,
-    ReservationModal,
-    HelpModal
+    ReservationModal
 } from './components/Modals.jsx';
 import { HomeView } from './views/HomeView.jsx';
 import { ScheduleSection } from './views/ScheduleSection.jsx';
@@ -36,7 +35,7 @@ const VIEW_LABELS = {
     chat_room: '팀 실시간 채팅'
 };
 
-export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast }) => {
+export const BandWorkspace = ({ server, onExitServer, onAdminAccess, onOpenFeedback, addToast }) => {
     const serverId = server.id;
     const prefix = `band_s_${serverId}_`;
 
@@ -54,7 +53,6 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
     const [currentView, setCurrentView] = useState(initialRoute.view);
     const [activeChatId, setActiveChatId] = useState(initialRoute.activeChatId);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-    const [isHelpOpen, setIsHelpOpen] = useState(false);
     const [realtimeConnected, setRealtimeConnected] = useState(false);
     const [selectedResDate, setSelectedResDate] = useState(() => helpers.getDateOffsetStr(0));
     const [songAddTrigger, setSongAddTrigger] = useState(0);
@@ -71,7 +69,23 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
     const guestUsersRef = useRef(guestUsers);
     guestUsersRef.current = guestUsers;
     const membersDbDisabledRef = useRef(false);
+    const songsCommentsMissingRef = useRef(false);
     const prevViewRef = useRef(null);
+
+    const persistSongRow = useCallback((songObj) => {
+        if (!supabaseClient || !songObj) return;
+        const includeComments = !songsCommentsMissingRef.current;
+        Promise.resolve(
+            supabaseClient.from('songs').upsert([dbMappers.fromSong(songObj, serverId, includeComments)])
+        ).then(({ error }) => {
+            if (error && includeComments && isDbSetupError(error)) {
+                songsCommentsMissingRef.current = true;
+                Promise.resolve(
+                    supabaseClient.from('songs').upsert([dbMappers.fromSong(songObj, serverId, false)])
+                ).catch(() => {});
+            }
+        }).catch(() => {});
+    }, [serverId]);
 
     const navigateTo = useCallback((view, chatId = null, replace = false) => {
         setCurrentView(view);
@@ -131,7 +145,16 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                     setCoordinations(coordQ.data.map(dbMappers.toCoordination));
                 }
                 if (!songQ.error && Array.isArray(songQ.data)) {
-                    setSongs(songQ.data.map(dbMappers.toSong));
+                    setSongs(prev => {
+                        const prevCommentMap = new Map((prev || []).map(s => [String(s.id), s.comments || []]));
+                        return songQ.data.map(row => {
+                            const mapped = dbMappers.toSong(row);
+                            if (row.comments === undefined && prevCommentMap.has(String(mapped.id))) {
+                                mapped.comments = prevCommentMap.get(String(mapped.id));
+                            }
+                            return mapped;
+                        });
+                    });
                 }
                 if (!noticeQ.error && Array.isArray(noticeQ.data)) {
                     setNotices(noticeQ.data.map(dbMappers.toNotice));
@@ -189,7 +212,13 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                 }
                 if (payload.new) {
                     const mapped = dbMappers.toSong(payload.new);
-                    setSongs(prev => upsertById(prev, mapped));
+                    setSongs(prev => {
+                        const existing = prev.find(s => String(s.id) === String(mapped.id));
+                        if (payload.new.comments === undefined && existing?.comments) {
+                            mapped.comments = existing.comments;
+                        }
+                        return upsertById(prev, mapped);
+                    });
                 }
             })
             .on('postgres_changes', { event: '*', schema: 'public', table: 'notices', filter }, (payload) => {
@@ -669,14 +698,11 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
             recommendedBy: user.name,
             memo: security.clampText(songData.memo || '', 200),
             likes: 0,
+            comments: [],
             createdAt: Date.now()
         };
         setSongs(prev => [newSong, ...prev]);
-        if (supabaseClient) {
-            Promise.resolve(
-                supabaseClient.from('songs').insert([dbMappers.fromSong(newSong, serverId)])
-            ).catch(() => {});
-        }
+        persistSongRow(newSong);
         trafficTracker.track('song_add', {
             serverId,
             path: '/songs',
@@ -684,7 +710,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
             detail: `${newSong.title} - ${newSong.artist}`
         });
         addToast(`'${newSong.title}' 곡이 추천 목록에 등록되었습니다.`);
-    }, [songs, serverId, setSongs, addToast]);
+    }, [songs, serverId, setSongs, persistSongRow, addToast]);
 
     const handleDeleteSong = useCallback((id) => {
         const target = songs.find(s => String(s.id) === String(id));
@@ -702,13 +728,52 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
         }
         addToast(`'${target.title}' 곡이 삭제되었습니다.`, () => {
             setSongs(prev => [target, ...prev]);
-            if (supabaseClient) {
-                Promise.resolve(
-                    supabaseClient.from('songs').upsert([dbMappers.fromSong(target, serverId)])
-                ).catch(() => {});
-            }
+            persistSongRow(target);
         });
-    }, [songs, serverId, setSongs, setLikedSongIds, addToast]);
+    }, [songs, serverId, setSongs, setLikedSongIds, persistSongRow, addToast]);
+
+    const handleAddSongComment = useCallback((songId, rawText, onSuccess) => {
+        const text = security.clampText((rawText || '').trim(), 300);
+        if (!text) return;
+        requireAuth('곡 댓글 작성', (user) => {
+            if (!security.allowRate(`song_comment_${serverId}`, 20, 60000)) {
+                addToast('잠시 후 다시 시도해 주세요.');
+                return;
+            }
+            let updatedSong = null;
+            setSongs(prev => prev.map(s => {
+                if (String(s.id) !== String(songId)) return s;
+                const nextComments = [
+                    ...(Array.isArray(s.comments) ? s.comments : []),
+                    { id: helpers.generateId(), name: user.name, text, time: Date.now() }
+                ];
+                updatedSong = { ...s, comments: nextComments };
+                return updatedSong;
+            }));
+            if (updatedSong) persistSongRow(updatedSong);
+            if (typeof onSuccess === 'function') onSuccess();
+            addToast('곡에 댓글이 등록되었습니다.');
+        });
+    }, [requireAuth, serverId, setSongs, persistSongRow, addToast]);
+
+    const handleDeleteSongComment = useCallback((songId, commentIdx) => {
+        const user = latestUserRef.current;
+        const target = songs.find(s => String(s.id) === String(songId));
+        if (!target) return;
+        const comment = (target.comments || [])[commentIdx];
+        if (!comment) return;
+        if (!security.isOwner(comment.name, user)) {
+            addToast('본인이 작성한 댓글만 삭제할 수 있습니다.');
+            return;
+        }
+        const updatedSong = {
+            ...target,
+            comments: (target.comments || []).filter((_, i) => i !== commentIdx)
+        };
+        setSongs(prev => prev.map(s => String(s.id) === String(songId) ? updatedSong : s));
+        persistSongRow(updatedSong);
+        addToast('댓글이 삭제되었습니다.');
+    }, [songs, setSongs, persistSongRow, addToast]);
 
     const handleToggleSongLike = useCallback((songId) => {
         if (!security.allowRate(`song_like_${serverId}`, 30, 60000)) return;
@@ -747,12 +812,8 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
             updatedSong = { ...s, ...patch };
             return updatedSong;
         }));
-        if (updatedSong && supabaseClient) {
-            Promise.resolve(
-                supabaseClient.from('songs').upsert([dbMappers.fromSong(updatedSong, serverId)])
-            ).catch(() => {});
-        }
-    }, [serverId, setSongs]);
+        if (updatedSong) persistSongRow(updatedSong);
+    }, [setSongs, persistSongRow]);
 
     // === 아지트 소식통 ===
     const handleOpenAddNotice = useCallback(() => {
@@ -963,7 +1024,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                 onExitServer={onExitServer}
                 currentView={currentView}
                 onNavigate={(v) => navigateTo(v)}
-                onOpenHelp={() => setIsHelpOpen(true)}
+                onOpenFeedback={() => onOpenFeedback(currentUser?.name || '')}
                 isMobileOpen={isMobileMenuOpen}
                 onCloseMobile={() => setIsMobileMenuOpen(false)}
                 currentUser={currentUser}
@@ -975,7 +1036,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                     currentView={currentView}
                     onOpenMenu={() => setIsMobileMenuOpen(true)}
                     onNavigate={(v) => navigateTo(v)}
-                    onOpenHelp={() => setIsHelpOpen(true)}
+                    onOpenFeedback={() => onOpenFeedback(currentUser?.name || '')}
                 />
 
                 <main id="main-content" tabIndex="-1" className="flex-grow outline-none">
@@ -985,7 +1046,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                             realtimeConnected={realtimeConnected}
                             onExitServer={onExitServer}
                             onNavigate={(v) => navigateTo(v)}
-                            onOpenHelp={() => setIsHelpOpen(true)}
+                            onOpenFeedback={() => onOpenFeedback(currentUser?.name || '')}
                             counts={counts}
                             recommendation={recommendation}
                             nextConfirmed={nextConfirmed}
@@ -1024,6 +1085,8 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                             onAddSong={handleAddSong}
                             onDeleteSong={handleDeleteSong}
                             onToggleLike={handleToggleSongLike}
+                            onAddSongComment={handleAddSongComment}
+                            onDeleteSongComment={handleDeleteSongComment}
                             onUpdateSongMeta={handleUpdateSongMeta}
                             onPlayerOpenChange={setIsPlayerOpen}
                         />
@@ -1070,7 +1133,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
                 </footer>
             </div>
 
-            {!activeModal && !tempRes && !authPrompt && !isHelpOpen && !isMobileMenuOpen && (
+            {!activeModal && !tempRes && !authPrompt && !isMobileMenuOpen && (
                 <>
                     {currentView === 'schedule' && (
                         <MobileActionFab label="합주 확정" onClick={() => handleOpenConfirmReservation({ date: selectedResDate })} />
@@ -1119,8 +1182,6 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast })
             {activeModal === 'comment' && targetNoticeId && (
                 <CommentModal onSave={handleAddComment} onClose={() => { setActiveModal(null); setTargetNoticeId(null); }} />
             )}
-
-            {isHelpOpen && <HelpModal onClose={() => setIsHelpOpen(false)} />}
         </div>
     );
 };

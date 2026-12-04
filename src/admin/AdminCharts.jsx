@@ -10,7 +10,8 @@ export const ADMIN_TABLES = [
     { id: 'songs', label: '추천곡', color: '#EC4899' },
     { id: 'notices', label: '소식통', color: '#F59E0B' },
     { id: 'messages', label: '채팅', color: '#06B6D4' },
-    { id: 'traffic_logs', label: '트래픽 로그', color: '#A855F7' }
+    { id: 'traffic_logs', label: '트래픽 로그', color: '#A855F7' },
+    { id: 'feedback', label: '사용자 의견함', color: '#6EE7B7' }
 ];
 
 export const EVENT_TYPE_META = {
@@ -29,6 +30,7 @@ export const EVENT_TYPE_META = {
     notice_add: { label: '소식 등록', color: '#F59E0B' },
     comment_add: { label: '댓글 등록', color: '#FBBF24' },
     chat_send: { label: '채팅 전송', color: '#06B6D4' },
+    user_feedback: { label: '사용자 의견', color: '#6EE7B7' },
     admin_ping: { label: '어드민 핑', color: '#A855F7' }
 };
 

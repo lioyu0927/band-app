@@ -4,7 +4,7 @@ import { STYLES } from '../utils/helpers.js';
 import { security } from '../utils/security.js';
 import { supabaseClient } from '../config/supabase.js';
 
-export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, onRefresh, onEnterServer, onCreateServer }) => {
+export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, onRefresh, onEnterServer, onCreateServer, onOpenFeedback }) => {
     const [serverName, setServerName] = useState('');
     const [passcode, setPasscode] = useState('');
     const [showPasscode, setShowPasscode] = useState(false);
@@ -40,13 +40,23 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
     return (
         <div className="min-h-screen flex flex-col">
             <main id="main-content" tabIndex="-1" className="flex-grow outline-none flex flex-col justify-center max-w-5xl w-full mx-auto px-5 sm:px-8 py-10 sm:py-16 animate-fade-in">
-                <div className="mb-6 flex flex-col items-start gap-2">
-                    <div className="flex items-center space-x-3">
+                <div className="mb-6 flex items-center justify-between gap-3">
+                    <div className="flex items-center space-x-3 min-w-0">
                         <div className="w-11 h-11 bg-[#6EE7B7] rounded-2xl flex items-center justify-center shadow-lg shadow-[#6EE7B7]/25 shrink-0">
                             <Icon name="mic-2" className="text-[#042117] w-5 h-5" />
                         </div>
-                        <h1 className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tracking-tight">밴드 서버 선택</h1>
+                        <h1 className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tracking-tight truncate">밴드 서버 선택</h1>
                     </div>
+                    {onOpenFeedback && (
+                        <button
+                            type="button"
+                            onClick={onOpenFeedback}
+                            className="touch-target inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-full bg-[#6EE7B7]/14 hover:bg-[#6EE7B7]/24 border border-[#6EE7B7]/35 text-[#6EE7B7] text-xs font-medium transition-colors shrink-0"
+                        >
+                            <Icon name="message-square-plus" className="w-4 h-4" />
+                            <span>의견함</span>
+                        </button>
+                    )}
                 </div>
 
                 <section aria-labelledby="create-server-heading" className="apple-glass rounded-[1.75rem] p-5 sm:p-6 mb-8">

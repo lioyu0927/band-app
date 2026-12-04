@@ -3,6 +3,7 @@ import { Icon } from './Icon.jsx';
 import { ModalLayout } from './Common.jsx';
 import { STYLES, helpers } from '../utils/helpers.js';
 import { security } from '../utils/security.js';
+import { FEEDBACK_CATEGORIES, FEEDBACK_MOODS } from '../utils/feedback.js';
 
 export const ServerPasscodeModal = ({ server, onVerify, onClose }) => {
     const [passcode, setPasscode] = useState('');
@@ -694,6 +695,163 @@ export const SongAddModal = ({ onClose, onSave, currentUserName, existingSongs =
                 </div>
                 {error && <p role="alert" className="text-xs font-normal text-[#FF453A] ml-0.5">{error}</p>}
             </div>
+        </ModalLayout>
+    );
+};
+
+export const FeedbackModal = ({ currentUserName = '', server = null, onSubmitFeedback, onClose }) => {
+    const [category, setCategory] = useState('feature');
+    const [mood, setMood] = useState('');
+    const [author, setAuthor] = useState(currentUserName || '');
+    const [content, setContent] = useState('');
+    const [error, setError] = useState('');
+    const [isSending, setIsSending] = useState(false);
+    const [submitted, setSubmitted] = useState(false);
+
+    const handleSubmit = async (e) => {
+        if (e) e.preventDefault();
+        const trimmed = content.trim();
+        if (!trimmed) {
+            setError('남기실 의견을 입력해 주세요.');
+            return;
+        }
+        setIsSending(true);
+        setError('');
+        try {
+            const res = await onSubmitFeedback({
+                category,
+                mood,
+                author,
+                content: trimmed,
+                server
+            });
+            if (res && res.error) {
+                setError(res.error);
+                return;
+            }
+            setSubmitted(true);
+        } finally {
+            setIsSending(false);
+        }
+    };
+
+    if (submitted) {
+        return (
+            <ModalLayout
+                title="의견이 전달되었습니다"
+                onClose={onClose}
+                footer={
+                    <button onClick={onClose} className={`w-full py-3.5 ${STYLES.buttonAccent}`}>확인</button>
+                }
+            >
+                <div className="py-5 text-center space-y-3 animate-fade-in">
+                    <div className="w-12 h-12 mx-auto rounded-2xl bg-[#6EE7B7]/18 border border-[#6EE7B7]/40 text-[#6EE7B7] flex items-center justify-center">
+                        <Icon name="check-circle-2" className="w-6 h-6" />
+                    </div>
+                    <h4 className="text-base font-semibold text-[#F5F5F7]">소중한 의견 감사합니다!</h4>
+                    <p className="text-xs sm:text-sm text-[#A1A1A6] leading-relaxed">
+                        남겨주신 내용은 꼼꼼히 확인해서<br />웹사이트 업그레이드에 적극 반영하겠습니다.
+                    </p>
+                </div>
+            </ModalLayout>
+        );
+    }
+
+    return (
+        <ModalLayout
+            title="사용자 의견함"
+            description="불편한 점이나 추가됐으면 하는 기능을 편하게 남겨주세요."
+            onClose={onClose}
+            footer={
+                <>
+                    <button onClick={onClose} className="flex-1 py-3.5 text-sm font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors">취소</button>
+                    <button onClick={handleSubmit} disabled={isSending} className={`flex-[2] py-3.5 ${STYLES.buttonAccent}`}>
+                        {isSending ? '보내는 중...' : '의견 보내기'}
+                    </button>
+                </>
+            }
+        >
+            <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                    <span className={STYLES.label}>어떤 의견인가요?</span>
+                    <div className="flex flex-wrap gap-1.5">
+                        {FEEDBACK_CATEGORIES.map(c => {
+                            const active = category === c.id;
+                            return (
+                                <button
+                                    key={c.id}
+                                    type="button"
+                                    onClick={() => setCategory(c.id)}
+                                    aria-pressed={active}
+                                    className={`px-3 py-2 rounded-full text-xs font-medium border transition-all ${
+                                        active
+                                            ? 'bg-[#6EE7B7] text-[#042117] border-[#6EE7B7] font-semibold'
+                                            : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7] hover:bg-white/[0.1]'
+                                    }`}
+                                >
+                                    {c.badge}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                        <label htmlFor="feedback-content-input" className="text-xs font-medium text-[#A1A1A6] ml-0.5">의견 내용</label>
+                        <span className="text-[11px] text-[#7A7A80] tabular-nums">{content.length} / 500</span>
+                    </div>
+                    <textarea
+                        id="feedback-content-input"
+                        maxLength={500}
+                        className={`${STYLES.input} h-28 resize-none`}
+                        placeholder="예: 합주 일정에 연습실 위치도 같이 적고 싶어요 / 모바일에서 이 부분이 불편해요"
+                        value={content}
+                        onChange={e => { setContent(e.target.value); if (error) setError(''); }}
+                        autoFocus
+                    />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label htmlFor="feedback-author-input" className={STYLES.label}>작성자 (선택 · 비우면 익명)</label>
+                        <input
+                            id="feedback-author-input"
+                            type="text"
+                            maxLength={24}
+                            className={STYLES.input}
+                            placeholder="익명"
+                            value={author}
+                            onChange={e => setAuthor(e.target.value)}
+                        />
+                    </div>
+                    <div>
+                        <span className={STYLES.label}>사용 만족도 (선택)</span>
+                        <div className="flex items-center gap-1.5">
+                            {FEEDBACK_MOODS.map(m => {
+                                const active = mood === m.id;
+                                return (
+                                    <button
+                                        key={m.id}
+                                        type="button"
+                                        onClick={() => setMood(active ? '' : m.id)}
+                                        aria-pressed={active}
+                                        className={`flex-1 py-2.5 rounded-xl text-xs font-medium border transition-all ${
+                                            active
+                                                ? 'bg-[#6EE7B7]/18 border-[#6EE7B7]/55 text-[#F5F5F7]'
+                                                : 'bg-white/[0.04] border-white/[0.1] text-[#A1A1A6] hover:text-[#F5F5F7]'
+                                        }`}
+                                    >
+                                        {m.emoji} {m.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </div>
+
+                {error && <p role="alert" className="text-xs font-medium text-[#FF453A] ml-0.5">{error}</p>}
+            </form>
         </ModalLayout>
     );
 };

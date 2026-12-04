@@ -14,10 +14,14 @@ export const SongSelectorView = React.memo(({
     onAddSong,
     onDeleteSong,
     onToggleLike,
+    onAddSongComment,
+    onDeleteSongComment,
     onUpdateSongMeta,
     onPlayerOpenChange
 }) => {
     const [isAdding, setIsAdding] = useState(false);
+    const [openCommentIds, setOpenCommentIds] = useState({});
+    const [commentDrafts, setCommentDrafts] = useState({});
     const [activeSongId, setActiveSongId] = useState(null);
     const [isPlaying, setIsPlaying] = useState(false);
     const [isLoadingAudio, setIsLoadingAudio] = useState(false);
@@ -215,6 +219,18 @@ export const SongSelectorView = React.memo(({
         if (externalAddTrigger > 0) openAddModal();
     }, [externalAddTrigger]);
 
+    const toggleSongComments = (songId) => {
+        setOpenCommentIds(prev => ({ ...prev, [songId]: !prev[songId] }));
+    };
+
+    const submitSongComment = (songId) => {
+        const raw = (commentDrafts[songId] || '').trim();
+        if (!raw || !onAddSongComment) return;
+        onAddSongComment(songId, raw, () => {
+            setCommentDrafts(prev => ({ ...prev, [songId]: '' }));
+        });
+    };
+
     const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
     return (
@@ -257,6 +273,8 @@ export const SongSelectorView = React.memo(({
                         const rank = idx + 1;
                         const canDelete = security.isOwner(song.recommendedBy, currentUser);
                         const safeArtwork = security.sanitizeHttpsUrl(song.artworkUrl);
+                        const songComments = Array.isArray(song.comments) ? song.comments : [];
+                        const isCommentsOpen = Boolean(openCommentIds[song.id]);
                         return (
                             <div
                                 key={song.id}
@@ -282,6 +300,16 @@ export const SongSelectorView = React.memo(({
                                             >
                                                 <Icon name="heart" className="w-3.5 h-3.5" />
                                                 <span>{song.likes || 0}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => { e.stopPropagation(); toggleSongComments(song.id); }}
+                                                aria-expanded={isCommentsOpen}
+                                                aria-label={`댓글 ${songComments.length}개 ${isCommentsOpen ? '숨기기' : '보기'}`}
+                                                className={`touch-target flex items-center space-x-1 px-2.5 py-1.5 rounded-full border text-xs font-medium tabular-nums transition-all ${isCommentsOpen ? 'bg-[#6EE7B7]/16 border-[#6EE7B7]/45 text-[#6EE7B7]' : 'bg-white/[0.06] border-white/[0.1] text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/[0.12]'}`}
+                                            >
+                                                <Icon name="message-circle" className="w-3.5 h-3.5" />
+                                                <span>{songComments.length}</span>
                                             </button>
                                             {canDelete && (
                                                 <button
@@ -339,6 +367,78 @@ export const SongSelectorView = React.memo(({
                                     <div className="mt-2 pt-3 border-t border-white/[0.07] flex items-center justify-between text-xs text-[#7A7A80]">
                                         <span>눌러서 추천자 보기 · 자동 재생</span>
                                         <Icon name="play" className="w-3.5 h-3.5 text-[#A1A1A6]" />
+                                    </div>
+                                )}
+
+                                {isCommentsOpen && (
+                                    <div
+                                        onClick={e => e.stopPropagation()}
+                                        onKeyDown={e => e.stopPropagation()}
+                                        className="mt-3 pt-3 border-t border-white/[0.09] space-y-2.5 animate-fade-in cursor-default"
+                                    >
+                                        <div className="flex items-center justify-between text-[11px] text-[#A1A1A6]">
+                                            <span className="font-medium">댓글 {songComments.length}개</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => toggleSongComments(song.id)}
+                                                className="text-[#7A7A80] hover:text-[#F5F5F7] transition-colors"
+                                            >
+                                                숨기기
+                                            </button>
+                                        </div>
+
+                                        {songComments.length === 0 ? (
+                                            <p className="text-xs text-[#7A7A80] py-1">아직 댓글이 없습니다. 곡에 대한 의견을 남겨보세요.</p>
+                                        ) : (
+                                            <div className="space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar pr-0.5">
+                                                {songComments.map((c, cIdx) => {
+                                                    const canDel = security.isOwner(c.name, currentUser);
+                                                    return (
+                                                        <div key={c.id || `${c.time || 0}-${cIdx}`} className="px-3 py-2 rounded-xl bg-black/30 border border-white/[0.07] text-xs flex items-start justify-between gap-2">
+                                                            <div className="min-w-0">
+                                                                <span className="font-medium text-[#F5F5F7] mr-1.5">{c.name}</span>
+                                                                <span className="text-[#A1A1A6] break-words">{c.text}</span>
+                                                            </div>
+                                                            {canDel && onDeleteSongComment && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => onDeleteSongComment(song.id, cIdx)}
+                                                                    aria-label="댓글 삭제"
+                                                                    className="text-[#7A7A80] hover:text-[#FF453A] shrink-0 p-0.5"
+                                                                >
+                                                                    <Icon name="x" className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+
+                                        <div className="flex items-center space-x-1.5">
+                                            <input
+                                                type="text"
+                                                maxLength={300}
+                                                aria-label={`${song.title} 댓글 입력`}
+                                                className={`${STYLES.input} py-2 px-3 text-xs min-h-[38px] rounded-xl`}
+                                                placeholder="댓글 남기기..."
+                                                value={commentDrafts[song.id] || ''}
+                                                onChange={e => setCommentDrafts(prev => ({ ...prev, [song.id]: e.target.value }))}
+                                                onKeyDown={e => {
+                                                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                                        e.preventDefault();
+                                                        submitSongComment(song.id);
+                                                    }
+                                                }}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => submitSongComment(song.id)}
+                                                className="px-3 py-2 rounded-xl bg-[#6EE7B7] text-[#042117] text-xs font-semibold shrink-0 min-h-[38px] hover:bg-[#A7F3D0] transition-colors"
+                                            >
+                                                등록
+                                            </button>
+                                        </div>
                                     </div>
                                 )}
                             </div>

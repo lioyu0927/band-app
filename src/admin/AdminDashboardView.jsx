@@ -6,6 +6,14 @@ import { supabaseClient } from '../config/supabase.js';
 import { isDbSetupError } from '../utils/mappers.js';
 import { trafficTracker, TRAFFIC_STORAGE_KEY } from '../utils/traffic.js';
 import {
+    FEEDBACK_CATEGORIES,
+    FEEDBACK_MOODS,
+    getCategoryMeta,
+    readLocalFeedback,
+    writeLocalFeedback,
+    parseFeedbackFromTrafficLog
+} from '../utils/feedback.js';
+import {
     ADMIN_TABLES,
     EVENT_TYPE_META,
     LiveTrafficChart,
@@ -27,6 +35,7 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
     const [isLoadingSnapshot, setIsLoadingSnapshot] = useState(false);
     const [isLive, setIsLive] = useState(true);
     const [confirmDeleteKey, setConfirmDeleteKey] = useState(null);
+    const [feedbackCatFilter, setFeedbackCatFilter] = useState('all');
 
     const [tableData, setTableData] = useState({
         servers: [],
@@ -36,7 +45,8 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
         songs: [],
         notices: [],
         messages: [],
-        traffic_logs: []
+        traffic_logs: [],
+        feedback: []
     });
     const [tableHealth, setTableHealth] = useState({});
     const [liveSeries, setLiveSeries] = useState(() => {
@@ -131,7 +141,8 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
             songs,
             notices,
             messages,
-            traffic_logs: trafficTracker.getLocalLogs()
+            traffic_logs: trafficTracker.getLocalLogs(),
+            feedback: readLocalFeedback()
         };
     }, []);
 
@@ -175,7 +186,9 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                     const rows = Array.isArray(data) ? data : [];
                     nextData[tbl.id] = tbl.id === 'traffic_logs'
                         ? [...rows, ...localSnap.traffic_logs.filter(l => !rows.some(r => r.id === l.id))].slice(0, 400)
-                        : rows;
+                        : tbl.id === 'feedback'
+                            ? [...rows, ...localSnap.feedback.filter(f => !rows.some(r => r.id === f.id))].slice(0, 300)
+                            : rows;
                     nextHealth[tbl.id] = { status: 'connected', count: nextData[tbl.id].length, latency: ms };
                 }
             } catch (e) {
@@ -327,6 +340,8 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
         if (tbl === 'traffic_logs') {
             const nextLogs = trafficTracker.getLocalLogs().filter(l => l.id !== row.id);
             try { localStorage.setItem(TRAFFIC_STORAGE_KEY, JSON.stringify(nextLogs)); } catch {}
+        } else if (tbl === 'feedback') {
+            writeLocalFeedback(readLocalFeedback().filter(f => String(f.id) !== String(row.id)));
         } else if (tbl === 'server_members' && row.server_id && row.name) {
             const key = `band_s_${row.server_id}_guest_users`;
             try {
@@ -411,8 +426,86 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
         addToast('실시간 트래픽 테스트 이벤트를 발생시켰습니다.');
     };
 
+    const mergedFeedback = useMemo(() => {
+        const map = new Map();
+        (tableData.feedback || []).forEach(f => {
+            if (f && f.id) map.set(String(f.id), f);
+        });
+        // SQL 재실행 전 traffic_logs에 미러링된 의견도 자동으로 합쳐 보여줌
+        (tableData.traffic_logs || []).forEach(log => {
+            if (log?.event_type !== 'user_feedback') return;
+            const parsed = parseFeedbackFromTrafficLog(log);
+            if (!parsed) return;
+            const duplicate = Array.from(map.values()).some(existing =>
+                existing.author === parsed.author &&
+                existing.content &&
+                parsed.content &&
+                existing.content.startsWith(parsed.content.slice(0, 40)) &&
+                Math.abs(new Date(existing.created_at).getTime() - new Date(parsed.created_at).getTime()) < 5000
+            );
+            if (!duplicate && !map.has(String(parsed.id))) {
+                map.set(String(parsed.id), parsed);
+            }
+        });
+        return Array.from(map.values()).sort(
+            (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+        );
+    }, [tableData.feedback, tableData.traffic_logs]);
+
+    const openFeedbackCount = useMemo(
+        () => mergedFeedback.filter(f => f.status !== 'done').length,
+        [mergedFeedback]
+    );
+
+    const filteredFeedback = useMemo(() => {
+        if (feedbackCatFilter === 'all') return mergedFeedback;
+        return mergedFeedback.filter(f => f.category === feedbackCatFilter);
+    }, [mergedFeedback, feedbackCatFilter]);
+
+    const handleToggleFeedbackStatus = async (item) => {
+        const nextStatus = item.status === 'done' ? 'open' : 'done';
+        const localNext = readLocalFeedback().map(f => String(f.id) === String(item.id) ? { ...f, status: nextStatus } : f);
+        if (!localNext.some(f => String(f.id) === String(item.id))) {
+            localNext.unshift({ ...item, status: nextStatus });
+        }
+        writeLocalFeedback(localNext);
+        setTableData(prev => {
+            const exists = (prev.feedback || []).some(f => String(f.id) === String(item.id));
+            return {
+                ...prev,
+                feedback: exists
+                    ? (prev.feedback || []).map(f => String(f.id) === String(item.id) ? { ...f, status: nextStatus } : f)
+                    : [{ ...item, status: nextStatus }, ...(prev.feedback || [])]
+            };
+        });
+        if (supabaseClient && tableHealth.feedback?.status === 'connected' && !item._fromTraffic) {
+            try { await supabaseClient.from('feedback').update({ status: nextStatus }).eq('id', String(item.id)); } catch {}
+        }
+        addToast(nextStatus === 'done' ? '의견을 반영 완료로 표시했습니다.' : '의견을 대기 중으로 되돌렸습니다.');
+    };
+
+    const handleDeleteFeedback = async (item) => {
+        writeLocalFeedback(readLocalFeedback().filter(f => String(f.id) !== String(item.id)));
+        if (supabaseClient) {
+            if (item._fromTraffic) {
+                try { await supabaseClient.from('traffic_logs').delete().eq('id', String(item.id)); } catch {}
+            } else if (tableHealth.feedback?.status === 'connected') {
+                try { await supabaseClient.from('feedback').delete().eq('id', String(item.id)); } catch {}
+            }
+        }
+        setTableData(prev => ({
+            ...prev,
+            feedback: (prev.feedback || []).filter(f => String(f.id) !== String(item.id)),
+            traffic_logs: item._fromTraffic
+                ? (prev.traffic_logs || []).filter(l => String(l.id) !== String(item.id))
+                : prev.traffic_logs
+        }));
+        addToast('사용자 의견을 삭제했습니다.');
+    };
+
     const tabs = [
         { id: 'overview', label: '실시간 모니터링', icon: 'activity' },
+        { id: 'feedback', label: '사용자 의견함', icon: 'inbox', badge: openFeedbackCount },
         { id: 'servers', label: '서버 관리', icon: 'server' },
         { id: 'database', label: 'DB 탐색기', icon: 'database' },
         { id: 'system', label: '시스템 · 진단', icon: 'hard-drive' }
@@ -461,6 +554,11 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                         <button key={t.id} type="button" onClick={() => setActiveTab(t.id)} className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center space-x-2 transition-all ${activeTab === t.id ? 'bg-[#F5F5F7] text-black shadow-md' : 'text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/[0.06]'}`}>
                             <Icon name={t.icon} className="w-4 h-4" />
                             <span>{t.label}</span>
+                            {t.badge > 0 && (
+                                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums ${activeTab === t.id ? 'bg-[#042117] text-[#6EE7B7]' : 'bg-[#6EE7B7] text-[#042117]'}`}>
+                                    {t.badge}
+                                </span>
+                            )}
                         </button>
                     ))}
                 </nav>
@@ -545,6 +643,107 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                                     <span className="text-[#F5F5F7] truncate">{log.detail || log.path}</span>
                                                 </div>
                                                 <span className="text-[11px] text-[#7A7A80] shrink-0">{log.actor || 'guest'}</span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {activeTab === 'feedback' && (
+                    <div className="space-y-5 animate-fade-in">
+                        <div className={`${STYLES.card} p-5 sm:p-6 space-y-4`}>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h3 className="text-base sm:text-lg font-medium text-[#F5F5F7]">사용자 의견함 ({mergedFeedback.length}건)</h3>
+                                    <p className="text-xs text-[#A1A1A6] mt-0.5">미처리 {openFeedbackCount}건 · 사이트 업그레이드 아이디어 및 오류 제보</p>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => setFeedbackCatFilter('all')}
+                                        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${feedbackCatFilter === 'all' ? 'bg-[#6EE7B7] text-[#042117] border-[#6EE7B7] font-semibold' : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7]'}`}
+                                    >
+                                        전체 ({mergedFeedback.length})
+                                    </button>
+                                    {FEEDBACK_CATEGORIES.map(c => {
+                                        const cnt = mergedFeedback.filter(f => f.category === c.id).length;
+                                        const active = feedbackCatFilter === c.id;
+                                        return (
+                                            <button
+                                                key={c.id}
+                                                type="button"
+                                                onClick={() => setFeedbackCatFilter(c.id)}
+                                                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${active ? 'bg-[#6EE7B7] text-[#042117] border-[#6EE7B7] font-semibold' : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7]'}`}
+                                            >
+                                                {c.badge} ({cnt})
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {filteredFeedback.length === 0 ? (
+                                <div className="py-12 text-center rounded-2xl bg-white/[0.02] border border-dashed border-white/[0.08]">
+                                    <p className="text-sm text-[#A1A1A6]">아직 접수된 사용자 의견이 없습니다.</p>
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {filteredFeedback.map(item => {
+                                        const cat = getCategoryMeta(item.category);
+                                        const moodMeta = FEEDBACK_MOODS.find(m => m.id === item.mood);
+                                        const isDone = item.status === 'done';
+                                        const srvLabel = item.server_name || (item.server_id ? (serverNameMap[item.server_id] || item.server_id) : '로비');
+                                        const timeLabel = item.created_at ? new Date(item.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+                                        const delKey = `fb:${item.id}`;
+                                        return (
+                                            <div key={item.id} className={`p-4 rounded-2xl border transition-all ${isDone ? 'bg-white/[0.02] border-white/[0.06] opacity-70' : 'apple-surface-2'}`}>
+                                                <div className="flex flex-wrap items-start justify-between gap-3">
+                                                    <div className="space-y-2 min-w-0 flex-1">
+                                                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                                                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold" style={{ backgroundColor: `${cat.color}22`, color: cat.color }}>
+                                                                {cat.badge}
+                                                            </span>
+                                                            {moodMeta && <span className="text-xs text-[#F5F5F7]">{moodMeta.emoji} {moodMeta.label}</span>}
+                                                            {isDone && (
+                                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#6EE7B7]/18 text-[#6EE7B7]">
+                                                                    반영 완료
+                                                                </span>
+                                                            )}
+                                                            <span className="text-[#A1A1A6] font-medium">{item.author || '익명'}</span>
+                                                            <span className="text-[#7A7A80]">· [{srvLabel}]</span>
+                                                            {item.page_path && <span className="text-[#7A7A80] font-mono text-[11px]">{item.page_path}</span>}
+                                                            {item.device && <span className="text-[#7A7A80] text-[11px]">({item.device === 'mobile' ? '모바일' : 'PC'})</span>}
+                                                            <span className="text-[#7A7A80] tabular-nums">{timeLabel}</span>
+                                                        </div>
+                                                        <p className="text-sm text-[#F5F5F7] whitespace-pre-line leading-relaxed break-words">{item.content}</p>
+                                                    </div>
+                                                    <div className="flex items-center space-x-1.5 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleToggleFeedbackStatus(item)}
+                                                            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${isDone ? 'bg-white/[0.08] text-[#A1A1A6] hover:text-[#F5F5F7]' : 'bg-[#6EE7B7]/16 text-[#6EE7B7] border border-[#6EE7B7]/35 hover:bg-[#6EE7B7]/28'}`}
+                                                        >
+                                                            {isDone ? '대기로 되돌리기' : '반영 완료'}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                if (confirmDeleteKey !== delKey) {
+                                                                    setConfirmDeleteKey(delKey);
+                                                                    return;
+                                                                }
+                                                                setConfirmDeleteKey(null);
+                                                                handleDeleteFeedback(item);
+                                                            }}
+                                                            className={`px-2.5 py-1.5 rounded-full text-xs transition-colors ${confirmDeleteKey === delKey ? 'bg-[#FF453A] text-white font-medium' : 'text-[#A1A1A6] hover:text-[#FF453A] hover:bg-[#FF453A]/10'}`}
+                                                        >
+                                                            {confirmDeleteKey === delKey ? '정말 삭제' : '삭제'}
+                                                        </button>
+                                                    </div>
+                                                </div>
                                             </div>
                                         );
                                     })}

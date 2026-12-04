@@ -4,8 +4,9 @@ import { security } from './utils/security.js';
 import { helpers } from './utils/helpers.js';
 import { isDbSetupError, dbMappers } from './utils/mappers.js';
 import { trafficTracker } from './utils/traffic.js';
+import { submitUserFeedback } from './utils/feedback.js';
 import { useStorage } from './utils/useStorage.js';
-import { ServerPasscodeModal } from './components/Modals.jsx';
+import { ServerPasscodeModal, FeedbackModal } from './components/Modals.jsx';
 import { ServerLobbyView } from './views/ServerLobbyView.jsx';
 import { BandWorkspace } from './BandWorkspace.jsx';
 import { AdminDashboardView } from './admin/AdminDashboardView.jsx';
@@ -58,6 +59,7 @@ export const App = () => {
     const [serverDbStatus, setServerDbStatus] = useState(supabaseClient ? 'loading' : 'local');
     const [isRefreshingServers, setIsRefreshingServers] = useState(false);
     const [pendingPasscodeServer, setPendingPasscodeServer] = useState(null);
+    const [feedbackModalUser, setFeedbackModalUser] = useState(null); // null = closed, string = default author name
     const [toasts, setToasts] = useState([]);
 
     const toastTimersRef = useRef({});
@@ -329,6 +331,18 @@ export const App = () => {
         addToast('관리자 콘솔로 이동했습니다.');
     }, [activeServer, addToast]);
 
+    const handleOpenFeedback = useCallback((defaultAuthor = '') => {
+        setFeedbackModalUser(String(defaultAuthor || ''));
+    }, []);
+
+    const handleSubmitFeedback = useCallback(async (payload) => {
+        const res = await submitUserFeedback(payload);
+        if (res && res.ok) {
+            addToast('소중한 의견이 전달되었습니다!');
+        }
+        return res;
+    }, [addToast]);
+
     return (
         <>
             {isAdminOpen ? (
@@ -349,6 +363,7 @@ export const App = () => {
                     server={activeServer}
                     onExitServer={handleExitServer}
                     onAdminAccess={handleOpenAdmin}
+                    onOpenFeedback={handleOpenFeedback}
                     addToast={addToast}
                 />
             ) : (
@@ -359,6 +374,7 @@ export const App = () => {
                     onRefresh={() => fetchGlobalServers(false)}
                     onEnterServer={handleEnterServer}
                     onCreateServer={handleCreateServer}
+                    onOpenFeedback={() => handleOpenFeedback('')}
                 />
             )}
 
@@ -367,6 +383,15 @@ export const App = () => {
                     server={pendingPasscodeServer}
                     onVerify={handleVerifyServerPasscode}
                     onClose={() => setPendingPasscodeServer(null)}
+                />
+            )}
+
+            {feedbackModalUser !== null && (
+                <FeedbackModal
+                    currentUserName={feedbackModalUser}
+                    server={activeServer}
+                    onSubmitFeedback={handleSubmitFeedback}
+                    onClose={() => setFeedbackModalUser(null)}
                 />
             )}
 

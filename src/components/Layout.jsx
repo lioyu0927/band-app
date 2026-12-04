@@ -10,7 +10,7 @@ export const NAV_ITEMS = [
     { id: 'chat_list', label: '팀 실시간 채팅', shortLabel: '채팅', icon: 'message-circle', desc: '커뮤니티 채널 채팅' }
 ];
 
-export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, currentView, onNavigate, onOpenHelp, isMobileOpen, onCloseMobile, currentUser, onLogout }) => {
+export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, currentView, onNavigate, onOpenFeedback, isMobileOpen, onCloseMobile, currentUser, onLogout }) => {
     useEffect(() => {
         if (!isMobileOpen) return;
         const handleEsc = (e) => { if (e.key === 'Escape') onCloseMobile(); };
@@ -168,11 +168,11 @@ export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, cu
                         </button>
                     )}
                     <button
-                        onClick={() => { onOpenHelp(); onCloseMobile(); }}
-                        className={`w-full flex items-center justify-center space-x-2 px-4 py-2.5 text-xs ${STYLES.buttonSecondary}`}
+                        onClick={() => { onOpenFeedback(); onCloseMobile(); }}
+                        className="w-full flex items-center justify-center space-x-2 px-4 py-2.5 text-xs rounded-full bg-[#6EE7B7]/12 hover:bg-[#6EE7B7]/22 border border-[#6EE7B7]/30 text-[#6EE7B7] font-medium transition-all min-h-[44px]"
                     >
-                        <Icon name="help-circle" className="w-4 h-4" />
-                        <span>사용 방법 안내</span>
+                        <Icon name="message-square-plus" className="w-4 h-4" />
+                        <span>사용자 의견함</span>
                     </button>
                 </div>
             </aside>
@@ -180,7 +180,7 @@ export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, cu
     );
 });
 
-export const MobileTopBar = React.memo(({ currentView, onOpenMenu, onNavigate, onOpenHelp }) => {
+export const MobileTopBar = React.memo(({ currentView, onOpenMenu, onNavigate, onOpenFeedback }) => {
     const currentItem = NAV_ITEMS.find(i => i.id === currentView || (i.id === 'chat_list' && currentView === 'chat_room'));
     return (
         <header className="lg:hidden sticky top-0 z-30 apple-topbar px-4 pb-3 flex items-center justify-between gap-2" role="banner">
@@ -200,12 +200,13 @@ export const MobileTopBar = React.memo(({ currentView, onOpenMenu, onNavigate, o
                 <span>{currentItem ? currentItem.label : '합주실 대시보드'}</span>
             </button>
             <button
-                onClick={onOpenHelp}
-                aria-label="사용법 도움말 열기"
-                className="touch-target p-2 rounded-full bg-white/[0.08] border border-white/[0.1] text-[#F5F5F7] hover:bg-white/[0.14] transition-all flex items-center justify-center"
-                title="사용법"
+                onClick={onOpenFeedback}
+                aria-label="사용자 의견함 열기"
+                className="touch-target flex items-center space-x-1 px-3 py-2 rounded-full bg-[#6EE7B7]/14 border border-[#6EE7B7]/35 text-[#6EE7B7] hover:bg-[#6EE7B7]/24 text-xs font-medium transition-all shrink-0"
+                title="사용자 의견함"
             >
-                <Icon name="help-circle" className="w-4 h-4" />
+                <Icon name="message-square-plus" className="w-4 h-4" />
+                <span>의견함</span>
             </button>
         </header>
     );

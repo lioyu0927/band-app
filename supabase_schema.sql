@@ -108,9 +108,11 @@ create table if not exists public.songs (
     recommended_by text not null,
     memo text not null default '',
     likes integer not null default 0,
+    comments jsonb not null default '[]'::jsonb,
     created_at timestamptz default now()
 );
 alter table public.songs add column if not exists server_id text not null default 'default';
+alter table public.songs add column if not exists comments jsonb not null default '[]'::jsonb;
 
 -- 7. 어드민 실시간 트래픽/활동 로그 테이블
 create table if not exists public.traffic_logs (
@@ -123,12 +125,28 @@ create table if not exists public.traffic_logs (
     created_at timestamptz default now()
 );
 
+-- 8. 사용자 의견함 (피드백/개선 제안) 테이블
+create table if not exists public.feedback (
+    id text primary key,
+    server_id text not null default '',
+    server_name text not null default '',
+    category text not null default 'feature',
+    mood text not null default '',
+    author text not null default '익명',
+    content text not null,
+    page_path text not null default '/',
+    device text not null default 'mobile',
+    status text not null default 'open',
+    created_at timestamptz default now()
+);
+
 create index if not exists idx_reservations_server_id on public.reservations(server_id);
 create index if not exists idx_notices_server_id on public.notices(server_id);
 create index if not exists idx_coordinations_server_id on public.coordinations(server_id);
 create index if not exists idx_messages_server_id on public.messages(server_id);
 create index if not exists idx_songs_server_id on public.songs(server_id);
 create index if not exists idx_traffic_logs_created_at on public.traffic_logs(created_at desc);
+create index if not exists idx_feedback_created_at on public.feedback(created_at desc);
 
 -- ============================================================
 -- 곡 좋아요 동시성 안전 원자적 증감 RPC
@@ -162,6 +180,7 @@ grant select, insert, update, delete on table public.coordinations to anon, auth
 grant select, insert, update, delete on table public.messages to anon, authenticated;
 grant select, insert, update, delete on table public.songs to anon, authenticated;
 grant select, insert, update, delete on table public.traffic_logs to anon, authenticated;
+grant select, insert, update, delete on table public.feedback to anon, authenticated;
 grant execute on function public.adjust_song_likes(text, text, integer) to anon, authenticated;
 
 alter table public.servers enable row level security;
@@ -173,6 +192,7 @@ alter table public.coordinations enable row level security;
 alter table public.messages enable row level security;
 alter table public.songs enable row level security;
 alter table public.traffic_logs enable row level security;
+alter table public.feedback enable row level security;
 
 drop policy if exists "public_all_servers" on public.servers;
 create policy "public_all_servers" on public.servers for all using (true) with check (true);
@@ -200,6 +220,9 @@ create policy "public_all_songs" on public.songs for all using (true) with check
 drop policy if exists "public_all_traffic_logs" on public.traffic_logs;
 create policy "public_all_traffic_logs" on public.traffic_logs for all using (true) with check (true);
 
+drop policy if exists "public_all_feedback" on public.feedback;
+create policy "public_all_feedback" on public.feedback for all using (true) with check (true);
+
 -- ============================================================
 -- 입력값 무결성 및 보안 제약조건 (악성 URL / 초대용량 DoS 차단)
 -- ============================================================
@@ -217,6 +240,7 @@ do $$ begin
     );
 exception when duplicate_object then null; end $$;
 do $$ begin alter table public.traffic_logs add constraint chk_traffic_detail_len check (char_length(detail) <= 300); exception when duplicate_object then null; end $$;
+do $$ begin alter table public.feedback add constraint chk_feedback_len check (char_length(content) between 1 and 1000 and char_length(author) <= 40); exception when duplicate_object then null; end $$;
 
 -- ============================================================
 -- 전체 테이블 Supabase Realtime 활성화 + 스키마 캐시 즉시 갱신
@@ -228,5 +252,6 @@ do $$ begin alter publication supabase_realtime add table public.songs; exceptio
 do $$ begin alter publication supabase_realtime add table public.notices; exception when duplicate_object then null; when undefined_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.messages; exception when duplicate_object then null; when undefined_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.traffic_logs; exception when duplicate_object then null; when undefined_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table public.feedback; exception when duplicate_object then null; when undefined_object then null; end $$;
 
 notify pgrst, 'reload schema';
