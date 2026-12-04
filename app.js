@@ -208,13 +208,6 @@ const helpers = {
         return THEME_COLORS[Math.abs(hash) % THEME_COLORS.length];
     },
     generateId: () => `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
-    normalizeServerCode: (raw) => String(raw || '').trim().replace(/\s+/g, '').toUpperCase(),
-    generateServerCode: () => {
-        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-        let out = '';
-        for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
-        return out;
-    },
     formatDateKey,
     getDateOffsetStr,
     isDateKey: (str) => /^\d{4}-\d{2}-\d{2}$/.test(String(str || '')),
@@ -1117,58 +1110,26 @@ const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout }) => {
     );
 });
 
-const ServerLobbyView = React.memo(({ servers, onEnterServer, onJoinByCode, onCreateServer, onCopyInvite, onRemoveServer }) => {
-    const [joinCode, setJoinCode] = useState('');
-    const [joinError, setJoinError] = useState('');
-    const [isJoining, setIsJoining] = useState(false);
-
+const ServerLobbyView = React.memo(({ servers, onEnterServer, onCreateServer, onRemoveServer }) => {
     const [serverName, setServerName] = useState('');
-    const [customCode, setCustomCode] = useState('');
     const [createError, setCreateError] = useState('');
     const [isCreating, setIsCreating] = useState(false);
-
-    const handleJoinSubmit = async (e) => {
-        if (e) e.preventDefault();
-        const code = helpers.normalizeServerCode(joinCode);
-        if (!code) {
-            setJoinError('입장할 서버의 초대 코드를 입력해 주세요.');
-            return;
-        }
-        setIsJoining(true);
-        setJoinError('');
-        try {
-            const res = await onJoinByCode(code);
-            if (res && res.error) {
-                setJoinError(res.error);
-            } else {
-                setJoinCode('');
-            }
-        } finally {
-            setIsJoining(false);
-        }
-    };
 
     const handleCreateSubmit = async (e) => {
         if (e) e.preventDefault();
         const name = serverName.trim();
-        const code = helpers.normalizeServerCode(customCode);
         if (!name) {
-            setCreateError('밴드 또는 서버 이름을 입력해 주세요.');
-            return;
-        }
-        if (code && (code.length < 2 || code.length > 20 || !/^[A-Z0-9_-]+$/.test(code))) {
-            setCreateError('초대 코드는 영문/숫자 2~20자로 입력해 주세요.');
+            setCreateError('서버 제목을 입력해 주세요.');
             return;
         }
         setIsCreating(true);
         setCreateError('');
         try {
-            const res = await onCreateServer(name, code);
+            const res = await onCreateServer(name);
             if (res && res.error) {
                 setCreateError(res.error);
             } else {
                 setServerName('');
-                setCustomCode('');
             }
         } finally {
             setIsCreating(false);
@@ -1178,102 +1139,56 @@ const ServerLobbyView = React.memo(({ servers, onEnterServer, onJoinByCode, onCr
     return (
         <div className="min-h-screen flex flex-col">
             <main id="main-content" tabIndex="-1" className="flex-grow outline-none flex flex-col justify-center max-w-5xl w-full mx-auto px-5 sm:px-8 py-10 sm:py-16 animate-fade-in">
-                <div className="mb-8 sm:mb-10 flex flex-col items-start gap-3">
+                <div className="mb-8 flex flex-col items-start gap-2.5">
                     <div className="flex items-center space-x-3">
                         <div className="w-11 h-11 bg-[#F5F5F7] rounded-2xl flex items-center justify-center shadow-lg shadow-black/30 shrink-0">
                             <Icon name="mic-2" className="text-black w-5 h-5" />
                         </div>
-                        <h1 className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tracking-tight">우리 밴드 서버 선택</h1>
+                        <h1 className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tracking-tight">밴드 서버 선택</h1>
                     </div>
                     <p className="text-sm text-[#A1A1A6] font-normal leading-relaxed max-w-2xl">
-                        밴드별 독립 서버에 입장해 합주실 예약, 일정 조율, 곡 선정을 시작하세요. 다른 밴드와 데이터가 섞이지 않습니다.
+                        목록에서 우리 밴드 서버를 선택해 입장하거나 새 서버를 만드세요. 서버마다 예약·일정·곡·채팅이 독립적으로 관리됩니다.
                     </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8">
-                    <section aria-labelledby="join-server-heading" className="apple-glass rounded-[1.75rem] p-6 sm:p-7 flex flex-col justify-between">
-                        <div>
-                            <div className="flex items-center space-x-3 mb-4">
-                                <div className="p-2.5 bg-[#30D158]/15 border border-[#30D158]/30 text-[#30D158] rounded-2xl shrink-0">
-                                    <Icon name="log-in" className="w-5 h-5" />
-                                </div>
-                                <div>
-                                    <h2 id="join-server-heading" className="text-lg font-medium text-[#F5F5F7] tracking-tight">서버 입장하기</h2>
-                                    <p className="text-xs text-[#A1A1A6]">팀원에게 받은 초대 코드로 바로 입장합니다.</p>
-                                </div>
-                            </div>
-                            <form onSubmit={handleJoinSubmit} noValidate className="space-y-4">
-                                <div>
-                                    <label htmlFor="join-server-code" className={STYLES.label}>초대 코드</label>
-                                    <input
-                                        id="join-server-code"
-                                        type="text"
-                                        className={`${STYLES.input} uppercase tracking-wider font-mono`}
-                                        placeholder="예: K7M2P9"
-                                        value={joinCode}
-                                        onChange={e => { setJoinCode(e.target.value); if (joinError) setJoinError(''); }}
-                                        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleJoinSubmit(); } }}
-                                    />
-                                    {joinError && <p role="alert" className="text-xs text-[#FF453A] mt-2 ml-0.5">{joinError}</p>}
-                                </div>
-                                <button type="submit" disabled={isJoining} className={`w-full py-3.5 ${STYLES.buttonPrimary}`}>
-                                    {isJoining ? '서버 확인 중...' : '서버 입장하기'}
-                                </button>
-                            </form>
+                <section aria-labelledby="create-server-heading" className="apple-glass rounded-[1.75rem] p-5 sm:p-6 mb-8">
+                    <h2 id="create-server-heading" className={STYLES.label}>새 서버 만들기</h2>
+                    <form onSubmit={handleCreateSubmit} noValidate className="flex flex-col sm:flex-row gap-3">
+                        <div className="flex-1">
+                            <input
+                                id="create-server-name"
+                                type="text"
+                                aria-label="새 서버 제목"
+                                className={STYLES.input}
+                                placeholder="서버 제목을 입력하세요 (예: 홍대 직장인 밴드)"
+                                value={serverName}
+                                onChange={e => { setServerName(e.target.value); if (createError) setCreateError(''); }}
+                                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleCreateSubmit(); } }}
+                            />
                         </div>
-                    </section>
+                        <button type="submit" disabled={isCreating} className={`${STYLES.buttonPrimary} px-6 py-3 shrink-0 flex items-center justify-center space-x-1.5`}>
+                            <Icon name="plus-circle" className="w-4 h-4" />
+                            <span>{isCreating ? '생성 중...' : '서버 만들기'}</span>
+                        </button>
+                    </form>
+                    {createError && <p role="alert" className="text-xs text-[#FF453A] mt-2 ml-0.5">{createError}</p>}
+                </section>
 
-                    <section aria-labelledby="create-server-heading" className="apple-glass rounded-[1.75rem] p-6 sm:p-7 flex flex-col justify-between">
-                        <div>
-                            <div className="flex items-center space-x-3 mb-4">
-                                <div className="p-2.5 bg-white/[0.08] border border-white/[0.12] text-[#F5F5F7] rounded-2xl shrink-0">
-                                    <Icon name="plus-circle" className="w-5 h-5" />
-                                </div>
-                                <div>
-                                    <h2 id="create-server-heading" className="text-lg font-medium text-[#F5F5F7] tracking-tight">새 서버 만들기</h2>
-                                    <p className="text-xs text-[#A1A1A6]">우리 밴드만의 독립 방을 만들고 입장합니다.</p>
-                                </div>
-                            </div>
-                            <form onSubmit={handleCreateSubmit} noValidate className="space-y-3.5">
-                                <div>
-                                    <label htmlFor="create-server-name" className={STYLES.label}>밴드 / 서버 이름</label>
-                                    <input
-                                        id="create-server-name"
-                                        type="text"
-                                        className={STYLES.input}
-                                        placeholder="예: 홍대 직장인 밴드"
-                                        value={serverName}
-                                        onChange={e => { setServerName(e.target.value); if (createError) setCreateError(''); }}
-                                    />
-                                </div>
-                                <div>
-                                    <label htmlFor="create-server-code" className={STYLES.label}>초대 코드 (선택 · 비우면 자동 생성)</label>
-                                    <input
-                                        id="create-server-code"
-                                        type="text"
-                                        className={`${STYLES.input} uppercase tracking-wider font-mono`}
-                                        placeholder="예: FIRE01 (비워두면 6자리 자동 생성)"
-                                        value={customCode}
-                                        onChange={e => { setCustomCode(e.target.value); if (createError) setCreateError(''); }}
-                                        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleCreateSubmit(); } }}
-                                    />
-                                </div>
-                                {createError && <p role="alert" className="text-xs text-[#FF453A] ml-0.5">{createError}</p>}
-                                <button type="submit" disabled={isCreating} className={`w-full py-3.5 ${STYLES.buttonSecondary} hover:bg-white/[0.16]`}>
-                                    {isCreating ? '서버 생성 중...' : '서버 만들고 입장하기'}
-                                </button>
-                            </form>
-                        </div>
-                    </section>
-                </div>
+                <section aria-labelledby="server-list-heading" className="space-y-3.5">
+                    <div className="flex items-center justify-between px-1">
+                        <h2 id="server-list-heading" className="text-sm font-medium text-[#A1A1A6]">서버 목록 ({servers.length})</h2>
+                        {servers.length > 0 && <span className="text-xs text-[#7A7A80]">클릭해서 입장</span>}
+                    </div>
 
-                {servers.length > 0 && (
-                    <section aria-labelledby="saved-servers-heading" className="space-y-3.5 animate-fade-in">
-                        <div className="flex items-center justify-between px-1">
-                            <h2 id="saved-servers-heading" className="text-sm font-medium text-[#A1A1A6]">내 서버 목록 ({servers.length})</h2>
-                            <span className="text-xs text-[#7A7A80]">클릭해서 바로 입장</span>
+                    {servers.length === 0 ? (
+                        <div className={`${STYLES.card} p-12 text-center`}>
+                            <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-white/[0.06] border border-white/[0.09] flex items-center justify-center text-[#A1A1A6]">
+                                <Icon name="users" className="w-6 h-6" />
+                            </div>
+                            <p className="text-sm text-[#A1A1A6] font-normal">아직 만들어진 서버가 없습니다. 위에서 첫 밴드 서버를 만들어 보세요.</p>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                             {servers.map(srv => (
                                 <div
                                     key={srv.id}
@@ -1281,43 +1196,34 @@ const ServerLobbyView = React.memo(({ servers, onEnterServer, onJoinByCode, onCr
                                     tabIndex="0"
                                     onClick={() => onEnterServer(srv)}
                                     onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onEnterServer(srv); } }}
-                                    className="group apple-bento-card rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer text-left"
+                                    className="group apple-bento-card rounded-[1.5rem] p-5 flex items-center justify-between gap-3 cursor-pointer text-left"
                                 >
-                                    <div className="flex items-center space-x-3 min-w-0">
-                                        <div className="w-10 h-10 rounded-xl bg-[#30D158]/15 border border-[#30D158]/30 text-[#30D158] flex items-center justify-center font-medium text-sm shrink-0">
+                                    <div className="flex items-center space-x-3.5 min-w-0">
+                                        <div className="w-11 h-11 rounded-2xl bg-[#30D158]/15 border border-[#30D158]/30 text-[#30D158] flex items-center justify-center font-medium text-base shrink-0">
                                             {(srv.name || '?').slice(0, 1)}
                                         </div>
                                         <div className="min-w-0">
-                                            <div className="text-sm font-medium text-[#F5F5F7] truncate">{srv.name}</div>
-                                            <div className="text-xs font-mono text-[#A1A1A6] tracking-wide mt-0.5">#{srv.code}</div>
+                                            <div className="text-base font-medium text-[#F5F5F7] truncate">{srv.name}</div>
+                                            <div className="text-xs text-[#7A7A80] mt-0.5">클릭하여 입장</div>
                                         </div>
                                     </div>
                                     <div className="flex items-center space-x-1 shrink-0">
                                         <button
                                             type="button"
-                                            onClick={(e) => { e.stopPropagation(); onCopyInvite(srv); }}
-                                            aria-label={`${srv.name} 초대 코드 복사`}
-                                            title="초대 코드 복사"
-                                            className="p-2 rounded-full text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors"
-                                        >
-                                            <Icon name="copy" className="w-3.5 h-3.5" />
-                                        </button>
-                                        <button
-                                            type="button"
                                             onClick={(e) => { e.stopPropagation(); onRemoveServer(srv.id); }}
-                                            aria-label={`${srv.name} 목록에서 제거`}
-                                            title="목록에서 제거"
+                                            aria-label={`${srv.name} 서버 삭제`}
+                                            title="서버 삭제"
                                             className="p-2 rounded-full text-[#7A7A80] hover:text-[#FF453A] hover:bg-[#FF453A]/10 transition-colors"
                                         >
-                                            <Icon name="x" className="w-3.5 h-3.5" />
+                                            <Icon name="trash-2" className="w-3.5 h-3.5" />
                                         </button>
-                                        <Icon name="arrow-right" className="w-4 h-4 text-[#7A7A80] group-hover:text-[#30D158] group-hover:translate-x-0.5 transition-all ml-0.5" />
+                                        <Icon name="arrow-right" className="w-4 h-4 text-[#7A7A80] group-hover:text-[#30D158] group-hover:translate-x-0.5 transition-all" />
                                     </div>
                                 </div>
                             ))}
                         </div>
-                    </section>
-                )}
+                    )}
+                </section>
             </main>
             <footer className="border-t border-white/[0.07] py-8 safe-bottom text-center text-[#7A7A80]">
                 <p className="text-xs font-medium tracking-tight">모든 뮤지션을 위하여.</p>
@@ -1326,7 +1232,7 @@ const ServerLobbyView = React.memo(({ servers, onEnterServer, onJoinByCode, onCr
     );
 });
 
-const HomeView = React.memo(({ server, onExitServer, onCopyInvite, onNavigate, onOpenHelp, counts, recommendation, currentUser, onLogin, onLogout }) => {
+const HomeView = React.memo(({ server, onExitServer, onNavigate, onOpenHelp, counts, recommendation, currentUser, onLogin, onLogout }) => {
     const topRecLabel = recommendation && recommendation.topDates.length > 0
         ? `추천 ${helpers.formatKoreanDate(recommendation.topDates[0])}`
         : `예약 ${counts.reservations}건`;
@@ -1390,28 +1296,15 @@ const HomeView = React.memo(({ server, onExitServer, onCopyInvite, onNavigate, o
                     <div className="flex items-center space-x-2.5 min-w-0">
                         <span className="w-2 h-2 rounded-full bg-[#30D158] shrink-0" aria-hidden="true"></span>
                         <span className="text-sm font-medium text-[#F5F5F7] truncate">{server.name}</span>
-                        <span className="text-xs font-mono text-[#A1A1A6] bg-white/[0.07] border border-white/[0.1] px-2.5 py-0.5 rounded-full shrink-0">
-                            #{server.code}
-                        </span>
                     </div>
-                    <div className="flex items-center space-x-2 shrink-0">
-                        <button
-                            type="button"
-                            onClick={() => onCopyInvite(server)}
-                            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.1] text-xs font-medium text-[#F5F5F7] transition-colors"
-                        >
-                            <Icon name="copy" className="w-3.5 h-3.5" />
-                            <span>초대 복사</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={onExitServer}
-                            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.09] text-xs font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors"
-                        >
-                            <Icon name="log-out" className="w-3.5 h-3.5" />
-                            <span>서버 변경</span>
-                        </button>
-                    </div>
+                    <button
+                        type="button"
+                        onClick={onExitServer}
+                        className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.1] text-xs font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors shrink-0"
+                    >
+                        <Icon name="log-out" className="w-3.5 h-3.5" />
+                        <span>서버 목록</span>
+                    </button>
                 </div>
             )}
 
@@ -1480,7 +1373,7 @@ const HomeView = React.memo(({ server, onExitServer, onCopyInvite, onNavigate, o
     );
 });
 
-const Sidebar = React.memo(({ server, onExitServer, onCopyInvite, currentView, onNavigate, onOpenHelp, isMobileOpen, onCloseMobile, currentUser, onLogout }) => {
+const Sidebar = React.memo(({ server, onExitServer, currentView, onNavigate, onOpenHelp, isMobileOpen, onCloseMobile, currentUser, onLogout }) => {
     useEffect(() => {
         if (!isMobileOpen) return;
         const handleEsc = (e) => { if (e.key === 'Escape') onCloseMobile(); };
@@ -1539,33 +1432,20 @@ const Sidebar = React.memo(({ server, onExitServer, onCopyInvite, currentView, o
                     </div>
 
                     {server && (
-                        <div className="p-3 rounded-2xl apple-surface-2 space-y-2">
-                            <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center space-x-2 min-w-0">
-                                    <span className="w-2 h-2 rounded-full bg-[#30D158] shrink-0" aria-hidden="true"></span>
-                                    <span className="text-xs font-medium text-[#F5F5F7] truncate">{server.name}</span>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => onCopyInvite(server)}
-                                    title="초대 코드 복사"
-                                    aria-label="초대 코드 복사"
-                                    className="p-1 rounded-lg text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors shrink-0"
-                                >
-                                    <Icon name="copy" className="w-3.5 h-3.5" />
-                                </button>
-                            </div>
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-mono text-[#A1A1A6]">#{server.code}</span>
-                                <button
-                                    type="button"
-                                    onClick={() => { onCloseMobile(); onExitServer(); }}
-                                    className="text-[11px] font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors"
-                                >
-                                    서버 변경
-                                </button>
-                            </div>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={() => { onCloseMobile(); onExitServer(); }}
+                            className="w-full px-3.5 py-2.5 rounded-xl apple-surface-2 hover:bg-white/[0.1] flex items-center justify-between gap-2 text-xs font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors"
+                        >
+                            <span className="flex items-center space-x-2 min-w-0">
+                                <span className="w-2 h-2 rounded-full bg-[#30D158] shrink-0" aria-hidden="true"></span>
+                                <span className="truncate text-[#F5F5F7]">{server.name}</span>
+                            </span>
+                            <span className="inline-flex items-center space-x-1 text-[11px] shrink-0">
+                                <Icon name="log-out" className="w-3.5 h-3.5" />
+                                <span>변경</span>
+                            </span>
+                        </button>
                     )}
 
                     <nav className="space-y-5" aria-label="메인 메뉴">
@@ -2847,7 +2727,7 @@ const NoticeSection = React.memo(({ notices, onAddNotice, onAddComment, onDelete
 });
 
 // --- 7. Band Workspace (서버별 완전 독립 공간) ---
-const BandWorkspace = ({ server, onExitServer, onCopyInvite, addToast }) => {
+const BandWorkspace = ({ server, onExitServer, addToast }) => {
     const serverId = server.id;
     const storagePrefix = `band_s_${serverId}_`;
 
@@ -3225,7 +3105,6 @@ const BandWorkspace = ({ server, onExitServer, onCopyInvite, addToast }) => {
                         <HomeView
                             server={server}
                             onExitServer={onExitServer}
-                            onCopyInvite={onCopyInvite}
                             onNavigate={navigate}
                             onOpenHelp={() => setIsHelpOpen(true)}
                             currentUser={currentUser}
@@ -3250,7 +3129,6 @@ const BandWorkspace = ({ server, onExitServer, onCopyInvite, addToast }) => {
                     <Sidebar
                         server={server}
                         onExitServer={onExitServer}
-                        onCopyInvite={onCopyInvite}
                         currentView={view}
                         onNavigate={navigate}
                         onOpenHelp={() => setIsHelpOpen(true)}
@@ -3318,7 +3196,7 @@ const BandWorkspace = ({ server, onExitServer, onCopyInvite, addToast }) => {
     );
 };
 
-// --- 8. Root App (서버 로비 + 워크스페이스 라우팅) ---
+// --- 8. Root App (서버 목록 로비 + 워크스페이스 라우팅) ---
 const App = () => {
     const [servers, setServers] = useStorage('band_servers', []);
     const [activeServerId, setActiveServerId] = useStorage('band_active_server_id', null);
@@ -3341,121 +3219,83 @@ const App = () => {
         }
     }, [activeServer]);
 
-    const upsertLocalServer = useCallback((srv) => {
-        setServers(prev => {
-            const exists = prev.some(item => item.id === srv.id || item.code === srv.code);
-            if (exists) {
-                return prev.map(item => (item.id === srv.id || item.code === srv.code) ? { ...item, ...srv } : item);
-            }
-            return [srv, ...prev];
-        });
-    }, [setServers]);
-
-    const handleEnterServer = useCallback((srv) => {
-        upsertLocalServer(srv);
-        setActiveServerId(srv.id);
-        window.history.replaceState({ view: 'home', activeChatId: null }, '', '/');
-        addToast(`'${srv.name}' 서버에 입장했습니다.`);
-    }, [upsertLocalServer, setActiveServerId, addToast]);
-
-    const handleJoinByCode = useCallback(async (rawCode) => {
-        const code = helpers.normalizeServerCode(rawCode);
-        if (!code) return { error: '초대 코드를 입력해 주세요.' };
-
-        const localMatch = serversRef.current.find(s => helpers.normalizeServerCode(s.code) === code);
-        if (localMatch) {
-            handleEnterServer(localMatch);
-            return { ok: true };
-        }
-
-        if (supabaseClient && !serversTableDisabledRef.current) {
-            try {
-                const { data, error } = await supabaseClient
-                    .from('servers')
-                    .select('*')
-                    .eq('code', code)
-                    .maybeSingle();
+    // Supabase 서버 목록 동기화 (다른 기기에서 만든 서버도 목록에 표시)
+    useEffect(() => {
+        if (!supabaseClient) return;
+        let cancelled = false;
+        supabaseClient
+            .from('servers')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .then(({ data, error }) => {
+                if (cancelled) return;
                 if (error) {
                     if (isDbSetupError(error)) {
                         serversTableDisabledRef.current = true;
                     } else {
-                        console.error('Supabase 서버 조회 오류:', error);
+                        console.error('Supabase 서버 목록 로드 오류:', error);
                     }
-                } else if (data) {
-                    handleEnterServer(dbMappers.toServer(data));
-                    return { ok: true };
+                    return;
                 }
-            } catch (e) {
-                console.warn('Supabase 서버 조회 실패:', e);
-            }
-        }
+                if (Array.isArray(data)) {
+                    setServers(data.map(dbMappers.toServer));
+                }
+            })
+            .catch((err) => {
+                console.warn('Supabase 서버 목록 연결 실패 (로컬 모드 사용):', err);
+            });
+        return () => { cancelled = true; };
+    }, []);
 
-        return { error: `'${code}' 코드의 서버를 찾을 수 없습니다. 초대 코드를 확인하거나 새 서버를 만들어 주세요.` };
-    }, [handleEnterServer]);
+    const handleEnterServer = useCallback((srv) => {
+        setActiveServerId(srv.id);
+        window.history.replaceState({ view: 'home', activeChatId: null }, '', '/');
+        addToast(`'${srv.name}' 서버에 입장했습니다.`);
+    }, [setActiveServerId, addToast]);
 
-    const handleCreateServer = useCallback(async (name, customCode = '') => {
+    const handleCreateServer = useCallback(async (name) => {
         const trimmedName = String(name || '').trim();
-        if (!trimmedName) return { error: '밴드 또는 서버 이름을 입력해 주세요.' };
+        if (!trimmedName) return { error: '서버 제목을 입력해 주세요.' };
 
-        let code = helpers.normalizeServerCode(customCode);
-        if (!code) {
-            const used = new Set(serversRef.current.map(s => helpers.normalizeServerCode(s.code)));
-            do {
-                code = helpers.generateServerCode();
-            } while (used.has(code));
+        if (serversRef.current.some(s => String(s.name || '').trim() === trimmedName)) {
+            return { error: `이미 '${trimmedName}' 이름의 서버가 목록에 있습니다.` };
         }
 
-        if (serversRef.current.some(s => helpers.normalizeServerCode(s.code) === code)) {
-            return { error: `이미 사용 중인 초대 코드('${code}')입니다. 다른 코드를 입력하거나 비워두세요.` };
-        }
-
+        const id = `srv-${helpers.generateId()}`;
         const newServer = {
-            id: `srv-${code.toLowerCase()}-${helpers.generateId().slice(-6)}`,
-            code,
+            id,
+            code: id.toUpperCase(),
             name: trimmedName,
             createdAt: Date.now()
         };
 
         if (supabaseClient && !serversTableDisabledRef.current) {
             try {
-                const { data: existing, error: checkErr } = await supabaseClient
+                const { error: insertErr } = await supabaseClient
                     .from('servers')
-                    .select('id')
-                    .eq('code', code)
-                    .maybeSingle();
-                if (checkErr) {
-                    if (isDbSetupError(checkErr)) {
-                        serversTableDisabledRef.current = true;
-                    }
-                } else if (existing) {
-                    return { error: `이미 사용 중인 초대 코드('${code}')입니다. 다른 코드를 입력해 주세요.` };
-                } else {
-                    const { error: insertErr } = await supabaseClient
-                        .from('servers')
-                        .insert([dbMappers.fromServer(newServer)]);
-                    if (insertErr && isDbSetupError(insertErr)) {
-                        serversTableDisabledRef.current = true;
-                    } else if (insertErr && insertErr.code === '23505') {
-                        return { error: `이미 사용 중인 초대 코드('${code}')입니다. 다른 코드를 입력해 주세요.` };
-                    }
+                    .insert([dbMappers.fromServer(newServer)]);
+                if (insertErr && isDbSetupError(insertErr)) {
+                    serversTableDisabledRef.current = true;
+                } else if (insertErr) {
+                    console.error('Supabase 서버 저장 오류:', insertErr);
                 }
             } catch (e) {
                 console.warn('Supabase 서버 저장 건너뜀 (로컬 생성):', e);
             }
         }
 
-        upsertLocalServer(newServer);
+        setServers(prev => [newServer, ...prev]);
         setActiveServerId(newServer.id);
         window.history.replaceState({ view: 'home', activeChatId: null }, '', '/');
-        addToast(`'${newServer.name}' 서버가 만들어졌습니다! 초대 코드: ${newServer.code}`);
+        addToast(`'${newServer.name}' 서버가 생성되었습니다.`);
         return { ok: true };
-    }, [upsertLocalServer, setActiveServerId, addToast]);
+    }, [setServers, setActiveServerId, addToast]);
 
     const handleExitServer = useCallback(() => {
         setActiveServerId(null);
         window.history.pushState({}, '', '/');
         window.scrollTo({ top: 0, behavior: 'auto' });
-        addToast('서버에서 나왔습니다.');
+        addToast('서버 목록으로 돌아왔습니다.');
     }, [setActiveServerId, addToast]);
 
     const handleRemoveServer = useCallback((id) => {
@@ -3464,42 +3304,24 @@ const App = () => {
         const target = serversRef.current[idx];
         setServers(prev => prev.filter(s => s.id !== id));
         if (activeServerId === id) setActiveServerId(null);
-        addToast(`'${target.name}' 서버를 목록에서 제거했습니다.`, () => {
+        if (supabaseClient && !serversTableDisabledRef.current) {
+            supabaseClient.from('servers').delete().eq('id', String(id)).then(({ error }) => {
+                if (error && isDbSetupError(error)) serversTableDisabledRef.current = true;
+            }).catch(() => {});
+        }
+        addToast(`'${target.name}' 서버가 목록에서 삭제되었습니다.`, () => {
             setServers(prev => {
                 if (prev.some(s => s.id === target.id)) return prev;
                 const copy = [...prev];
                 copy.splice(Math.min(idx, copy.length), 0, target);
                 return copy;
             });
-            addToast('서버가 목록에 복구되었습니다.');
+            if (supabaseClient && !serversTableDisabledRef.current) {
+                supabaseClient.from('servers').upsert([dbMappers.fromServer(target)]).catch(() => {});
+            }
+            addToast('서버가 복구되었습니다.');
         });
     }, [activeServerId, setServers, setActiveServerId, addToast]);
-
-    const handleCopyInvite = useCallback((srv) => {
-        if (!srv) return;
-        const link = `${window.location.origin}/?server=${encodeURIComponent(srv.code)}`;
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(link).then(() => {
-                addToast(`초대 링크와 코드(${srv.code})가 복사되었습니다.`);
-            }).catch(() => {
-                addToast(`초대 코드: ${srv.code}`);
-            });
-        } else {
-            addToast(`초대 코드: ${srv.code}`);
-        }
-    }, [addToast]);
-
-    // 초대 링크(?server=CODE)로 접속 시 해당 서버로 자동 입장
-    useEffect(() => {
-        const params = new URLSearchParams(window.location.search);
-        const invitedCode = params.get('server');
-        if (!invitedCode) return;
-        handleJoinByCode(invitedCode).then((res) => {
-            if (res && res.error) {
-                addToast(res.error);
-            }
-        });
-    }, []);
 
     return (
         <div className="min-h-screen bg-transparent text-[#F5F5F7] font-normal">
@@ -3509,16 +3331,13 @@ const App = () => {
                     key={activeServer.id}
                     server={activeServer}
                     onExitServer={handleExitServer}
-                    onCopyInvite={handleCopyInvite}
                     addToast={addToast}
                 />
             ) : (
                 <ServerLobbyView
                     servers={servers}
                     onEnterServer={handleEnterServer}
-                    onJoinByCode={handleJoinByCode}
                     onCreateServer={handleCreateServer}
-                    onCopyInvite={handleCopyInvite}
                     onRemoveServer={handleRemoveServer}
                 />
             )}
