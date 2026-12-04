@@ -1,13 +1,17 @@
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
+
 const app = express();
 const PORT = process.env.PORT || 3000;
+const DIST_DIR = path.join(__dirname, 'dist');
 
 app.disable('x-powered-by');
 
+// Vite 프로덕션 번들 전용 엄격 CSP (unsafe-eval 및 외부 스크립트 CDN 완전 제거)
 const CSP_HEADER = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net",
+    "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
     "font-src 'self' https://cdn.jsdelivr.net data:",
     "img-src 'self' data: blob: https://*.mzstatic.com https://*.apple.com",
@@ -28,14 +32,14 @@ app.use((req, res, next) => {
     next();
 });
 
-// 공개 클라이언트 정적 파일만 허용 (서버 코드, SQL, package.json 등 노출 차단)
-const PUBLIC_FILES = new Set(['/app.js', '/style.css', '/supabase-config.js']);
-app.get(Array.from(PUBLIC_FILES), (req, res) => {
-    const fileName = path.basename(req.path);
-    res.sendFile(path.join(__dirname, fileName));
-});
+// 빌드된 정적 애셋(dist/)만 서빙 (서버 코드, SQL, package.json 등 프로젝트 루트 파일 노출 차단)
+app.use(express.static(DIST_DIR, {
+    dotfiles: 'ignore',
+    index: false,
+    maxAge: '1d'
+}));
 
-// 민감 파일 및 알 수 없는 확장자 요청 차단
+// 존재하지 않는 정적 파일 확장자 요청 차단 (404)
 app.use((req, res, next) => {
     if (/\.[a-zA-Z0-9]{1,8}$/.test(req.path) && req.path !== '/index.html') {
         return res.status(404).type('text/plain').send('Not Found');
@@ -45,7 +49,12 @@ app.use((req, res, next) => {
 
 // SPA 라우트 대응
 app.get('*', (req, res) => {
-    res.sendFile(path.join(__dirname, 'index.html'));
+    const indexPath = path.join(DIST_DIR, 'index.html');
+    if (!fs.existsSync(indexPath)) {
+        return res.status(503).type('text/plain').send('Build required: run npm run build first.');
+    }
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(indexPath);
 });
 
 app.listen(PORT, () => {

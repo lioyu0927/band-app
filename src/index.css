@@ -1,5 +1,9 @@
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
 
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 :root {
     --bg-canvas: #060708;
     --surface-1: rgba(28, 28, 30, 0.72);
@@ -57,7 +61,6 @@ body {
     z-index: 1;
 }
 
-/* Skip Navigation Link (Accessibility) */
 .skip-link {
     position: fixed;
     top: -100px;
@@ -77,15 +80,6 @@ body {
     top: calc(0.75rem + env(safe-area-inset-top, 0px));
 }
 
-/* Apple Typography Helpers */
-.apple-hero-title {
-    font-size: clamp(2rem, 4.2vw, 3.25rem);
-    letter-spacing: -0.03em;
-    line-height: 1.15;
-    font-weight: 600;
-    color: var(--text-primary);
-}
-
 .apple-section-title {
     font-size: clamp(1.35rem, 2.2vw, 1.85rem);
     letter-spacing: -0.025em;
@@ -98,7 +92,6 @@ body {
     font-variant-numeric: tabular-nums;
 }
 
-/* Apple Vibrancy Glass Surfaces */
 .apple-glass {
     background: var(--surface-1);
     backdrop-filter: saturate(180%) blur(20px);
@@ -157,12 +150,10 @@ body {
     }
 }
 
-/* Safe Area Utilities */
 .safe-bottom {
     padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
 }
 
-/* Touch Target Minimum (Apple HIG 44px) */
 @media (pointer: coarse) {
     .touch-target {
         min-height: 44px;
@@ -170,7 +161,6 @@ body {
     }
 }
 
-/* Dynamic Dark Wave Background with Moving Apple System Green Highlights */
 .dreamy-bg {
     position: fixed;
     inset: 0;
@@ -262,7 +252,6 @@ body {
     100% { transform: translate(-10vw, 4vh) rotate(360deg) scale(0.95); opacity: 0.7; }
 }
 
-/* Custom Scrollbar */
 .custom-scrollbar::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -281,13 +270,11 @@ body {
     background: rgba(255, 255, 255, 0.24);
 }
 
-/* Accessibility: Apple System Green Focus Ring */
 :focus-visible {
     outline: 2px solid var(--accent-green);
     outline-offset: 2px;
 }
 
-/* Apple Style Audio Range Slider */
 .apple-range {
     -webkit-appearance: none;
     appearance: none;
@@ -329,7 +316,6 @@ body {
     cursor: pointer;
 }
 
-/* Dynamic Island Pill Toast Notifications */
 .toast-container {
     position: fixed;
     bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
@@ -370,7 +356,6 @@ body {
     to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* Animations */
 @keyframes fadeIn {
     from { opacity: 0; }
     to { opacity: 1; }

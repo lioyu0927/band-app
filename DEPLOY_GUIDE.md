@@ -1,39 +1,27 @@
-# 합주실 대시보드 배포 가이드 (Supabase + GitHub + Vercel)
+# 합주실 대시보드 배포 가이드 (Vite + Supabase + Vercel)
 
-코드 설정(`index.html`, `vercel.json`, `.gitignore`, `supabase-config.js`, `supabase_schema.sql`, `app.js` DB 연동)은 모두 완료되어 있습니다.
-아래 3단계만 직접 진행하시면 바로 인터넷에 배포됩니다.
-
----
-
-## 1. Supabase 프로젝트 및 DB 만들기 (약 3분)
-1. [Supabase](https://supabase.com) 로그인 → **New Project** 클릭 (Region은 `Seoul` 또는 `Tokyo` 추천)
-2. 왼쪽 메뉴 **SQL Editor** → **New query** 클릭
-3. 이 폴더의 `supabase_schema.sql` 전체 내용을 복사해 붙여넣고 **Run** 클릭
-4. 왼쪽 메뉴 **Project Settings → API**에서 아래 2가지를 복사:
-   - **Project URL**
-   - **`anon` (public) key** *(절대 `service_role` 키를 넣지 마세요)*
-5. 이 폴더의 `supabase-config.js` 파일을 열고 `url`과 `anonKey`에 붙여넣고 저장
+Vite 프로덕션 번들(`npm run build` → `dist/`), 보안 헤더(`vercel.json`, `server.js`), 실시간 동기화(`supabase_schema.sql`) 설정이 모두 완료되어 있습니다.
 
 ---
 
-## 2. GitHub에 코드 올리기 (약 2분)
-GitHub에서 새 저장소(Repository, 예: `band-app`)를 만든 뒤, 터미널에서 아래 명령어를 실행하세요:
+## 1. Supabase DB 스키마 적용 (최초 1회)
+1. [Supabase](https://supabase.com) 프로젝트 접속 → 왼쪽 메뉴 **SQL Editor** → **New query** 클릭
+2. 이 폴더의 `supabase_schema.sql` 전체 내용을 복사해 붙여넣고 **Run** 클릭
+   - 서버 목록(`servers`), 다중 기기 게스트 계정(`server_members`), 예약/조율/곡/소식/채팅/트래픽 테이블과 전체 Realtime 구독, 좋아요 원자적 RPC(`adjust_song_likes`), 보안 제약 조건이 한 번에 적용됩니다.
+3. 다른 Supabase 프로젝트로 변경하려면 Vercel 환경변수(`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) 또는 `src/config/supabase.js`를 수정하세요. *(절대 `service_role` 키를 넣지 마세요)*
 
+---
+
+## 2. 로컬 실행 및 빌드
 ```bash
-cd <프로젝트_폴더>
-git init
-git add .
-git commit -m "첫 배포"
-git branch -M main
-git remote add origin https://github.com/내아이디/band-app.git
-git push -u origin main
+npm install
+npm run dev      # 개발 서버 (Vite HMR)
+npm run build    # 프로덕션 번들 생성 (dist/)
+npm start        # 프로덕션 정적 서버 실행 (server.js)
 ```
 
 ---
 
-## 3. Vercel로 배포하기 (약 1분)
-1. [Vercel](https://vercel.com)에 GitHub 계정으로 로그인
-2. **Add New → Project** → `band-app` 저장소 **Import**
-3. 별도 설정 변경 없이 **Deploy** 클릭!
-4. 완료되면 발급된 `https://xxxx.vercel.app` 주소로 접속해 확인하세요.
-   - 핸드폰과 PC에서 각각 접속해 예약을 등록하고 새로고침했을 때 같은 데이터가 보이면 Supabase 연동 성공입니다!
+## 3. Vercel 자동 배포
+- `main` 브랜치에 push하면 `vercel.json` 설정(`buildCommand: "npm run build"`, `outputDirectory: "dist"`)에 따라 자동 빌드 및 배포됩니다.
+- 엄격한 CSP(`script-src 'self'`), HSTS, `X-Frame-Options: DENY` 보안 헤더가 자동 적용됩니다.
