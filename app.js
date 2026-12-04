@@ -1110,7 +1110,7 @@ const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout }) => {
     );
 });
 
-const ServerLobbyView = React.memo(({ servers, onEnterServer, onCreateServer, onRemoveServer }) => {
+const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, onRefresh, onEnterServer, onCreateServer, onRemoveServer }) => {
     const [serverName, setServerName] = useState('');
     const [createError, setCreateError] = useState('');
     const [isCreating, setIsCreating] = useState(false);
@@ -1151,6 +1151,26 @@ const ServerLobbyView = React.memo(({ servers, onEnterServer, onCreateServer, on
                     </p>
                 </div>
 
+                {dbStatus === 'setup_needed' && (
+                    <div role="status" className="mb-6 apple-glass border-amber-400/35 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
+                        <div className="flex items-start space-x-3">
+                            <Icon name="info" className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                            <p className="text-xs sm:text-sm text-[#D1D1D6] leading-relaxed">
+                                다른 사람도 서버 목록을 함께 보려면 <strong className="text-[#F5F5F7] font-medium">Supabase SQL Editor</strong>에서 최신 <code className="px-1.5 py-0.5 rounded bg-white/10 text-xs">supabase_schema.sql</code>을 한 번 실행해 주세요. 실행 후 오른쪽 새로고침을 누르면 즉시 DB 공유가 시작됩니다.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={onRefresh}
+                            disabled={isRefreshing}
+                            className={`${STYLES.buttonSecondary} px-4 py-2 text-xs shrink-0 self-end sm:self-center flex items-center space-x-1.5`}
+                        >
+                            <Icon name="refresh-cw" className="w-3.5 h-3.5" />
+                            <span>{isRefreshing ? '확인 중...' : '연결 확인'}</span>
+                        </button>
+                    </div>
+                )}
+
                 <section aria-labelledby="create-server-heading" className="apple-glass rounded-[1.75rem] p-5 sm:p-6 mb-8">
                     <h2 id="create-server-heading" className={STYLES.label}>새 서버 만들기</h2>
                     <form onSubmit={handleCreateSubmit} noValidate className="flex flex-col sm:flex-row gap-3">
@@ -1175,12 +1195,37 @@ const ServerLobbyView = React.memo(({ servers, onEnterServer, onCreateServer, on
                 </section>
 
                 <section aria-labelledby="server-list-heading" className="space-y-3.5">
-                    <div className="flex items-center justify-between px-1">
-                        <h2 id="server-list-heading" className="text-sm font-medium text-[#A1A1A6]">서버 목록 ({servers.length})</h2>
-                        {servers.length > 0 && <span className="text-xs text-[#7A7A80]">클릭해서 입장</span>}
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                        <div className="flex items-center space-x-2.5">
+                            <h2 id="server-list-heading" className="text-sm font-medium text-[#A1A1A6]">서버 목록 ({servers.length})</h2>
+                            {dbStatus === 'connected' && (
+                                <span className="inline-flex items-center space-x-1.5 text-[11px] font-medium text-[#30D158] bg-[#30D158]/12 border border-[#30D158]/30 px-2.5 py-0.5 rounded-full">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#30D158]" aria-hidden="true"></span>
+                                    <span>DB 실시간 공유 중</span>
+                                </span>
+                            )}
+                        </div>
+                        <div className="flex items-center space-x-2">
+                            {supabaseClient && (
+                                <button
+                                    type="button"
+                                    onClick={onRefresh}
+                                    disabled={isRefreshing}
+                                    className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.09] text-xs text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors disabled:opacity-50"
+                                >
+                                    <Icon name="refresh-cw" className="w-3 h-3" />
+                                    <span>{isRefreshing ? '불러오는 중' : '새로고침'}</span>
+                                </button>
+                            )}
+                            {servers.length > 0 && <span className="text-xs text-[#7A7A80]">클릭해서 입장</span>}
+                        </div>
                     </div>
 
-                    {servers.length === 0 ? (
+                    {dbStatus === 'loading' && servers.length === 0 ? (
+                        <div className={`${STYLES.card} p-12 text-center`}>
+                            <p className="text-sm text-[#A1A1A6] font-normal">서버 목록을 불러오는 중입니다...</p>
+                        </div>
+                    ) : servers.length === 0 ? (
                         <div className={`${STYLES.card} p-12 text-center`}>
                             <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-white/[0.06] border border-white/[0.09] flex items-center justify-center text-[#A1A1A6]">
                                 <Icon name="users" className="w-6 h-6" />
@@ -3201,6 +3246,8 @@ const App = () => {
     const [servers, setServers] = useStorage('band_servers', []);
     const [activeServerId, setActiveServerId] = useStorage('band_active_server_id', null);
     const [toasts, setToasts] = useState([]);
+    const [serverDbStatus, setServerDbStatus] = useState(() => supabaseClient ? 'loading' : 'local');
+    const [isRefreshingServers, setIsRefreshingServers] = useState(false);
     const serversTableDisabledRef = useRef(false);
     const serversRef = useRef(servers);
     serversRef.current = servers;
@@ -3219,33 +3266,75 @@ const App = () => {
         }
     }, [activeServer]);
 
-    // Supabase 서버 목록 동기화 (다른 기기에서 만든 서버도 목록에 표시)
+    const loadServersFromDb = useCallback(async (showFeedback = false) => {
+        if (!supabaseClient) {
+            setServerDbStatus('local');
+            return false;
+        }
+        setIsRefreshingServers(true);
+        try {
+            const { data, error } = await supabaseClient
+                .from('servers')
+                .select('*')
+                .order('created_at', { ascending: false });
+            if (error) {
+                if (isDbSetupError(error)) {
+                    serversTableDisabledRef.current = true;
+                    setServerDbStatus('setup_needed');
+                    if (showFeedback) {
+                        addToast('아직 Supabase에 servers 테이블이 없습니다. supabase_schema.sql을 실행해 주세요.');
+                    }
+                } else {
+                    console.error('Supabase 서버 목록 로드 오류:', error);
+                    if (showFeedback) addToast('서버 목록을 불러오지 못했습니다.');
+                }
+                return false;
+            }
+            serversTableDisabledRef.current = false;
+            setServerDbStatus('connected');
+            if (Array.isArray(data)) {
+                setServers(data.map(dbMappers.toServer));
+            }
+            if (showFeedback) addToast('DB에서 최신 서버 목록을 불러왔습니다.');
+            return true;
+        } catch (err) {
+            console.warn('Supabase 서버 목록 연결 실패 (로컬 모드 사용):', err);
+            if (showFeedback) addToast('DB 연결에 실패했습니다.');
+            return false;
+        } finally {
+            setIsRefreshingServers(false);
+        }
+    }, [setServers, addToast]);
+
+    // 최초 로드 및 서버 목록 화면 복귀 시 DB에서 최신 서버 목록 조회
     useEffect(() => {
         if (!supabaseClient) return;
-        let cancelled = false;
-        supabaseClient
-            .from('servers')
-            .select('*')
-            .order('created_at', { ascending: false })
-            .then(({ data, error }) => {
-                if (cancelled) return;
-                if (error) {
-                    if (isDbSetupError(error)) {
-                        serversTableDisabledRef.current = true;
-                    } else {
-                        console.error('Supabase 서버 목록 로드 오류:', error);
-                    }
-                    return;
-                }
-                if (Array.isArray(data)) {
-                    setServers(data.map(dbMappers.toServer));
+        if (!activeServer) {
+            loadServersFromDb(false);
+        }
+    }, [activeServer, loadServersFromDb]);
+
+    // DB 연결 시 다른 사용자가 생성/삭제한 서버를 실시간으로 목록에 반영
+    useEffect(() => {
+        if (!supabaseClient || serverDbStatus !== 'connected') return;
+        const channel = supabaseClient
+            .channel('public-servers-sync')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'servers' }, (payload) => {
+                if (payload.eventType === 'INSERT' && payload.new) {
+                    const added = dbMappers.toServer(payload.new);
+                    setServers(prev => prev.some(s => s.id === added.id) ? prev : [added, ...prev]);
+                } else if (payload.eventType === 'UPDATE' && payload.new) {
+                    const updated = dbMappers.toServer(payload.new);
+                    setServers(prev => prev.map(s => s.id === updated.id ? updated : s));
+                } else if (payload.eventType === 'DELETE' && payload.old) {
+                    setServers(prev => prev.filter(s => s.id !== payload.old.id));
                 }
             })
-            .catch((err) => {
-                console.warn('Supabase 서버 목록 연결 실패 (로컬 모드 사용):', err);
-            });
-        return () => { cancelled = true; };
-    }, []);
+            .subscribe();
+        return () => {
+            supabaseClient.removeChannel(channel);
+        };
+    }, [serverDbStatus, setServers]);
 
     const handleEnterServer = useCallback((srv) => {
         setActiveServerId(srv.id);
@@ -3269,27 +3358,59 @@ const App = () => {
             createdAt: Date.now()
         };
 
-        if (supabaseClient && !serversTableDisabledRef.current) {
+        let savedToDb = false;
+        if (supabaseClient) {
             try {
-                const { error: insertErr } = await supabaseClient
+                const { data: dupCheck, error: dupErr } = await supabaseClient
                     .from('servers')
-                    .insert([dbMappers.fromServer(newServer)]);
-                if (insertErr && isDbSetupError(insertErr)) {
+                    .select('id')
+                    .eq('name', trimmedName)
+                    .limit(1);
+                if (dupErr && isDbSetupError(dupErr)) {
                     serversTableDisabledRef.current = true;
-                } else if (insertErr) {
-                    console.error('Supabase 서버 저장 오류:', insertErr);
+                    setServerDbStatus('setup_needed');
+                } else if (!dupErr && Array.isArray(dupCheck) && dupCheck.length > 0) {
+                    serversTableDisabledRef.current = false;
+                    setServerDbStatus('connected');
+                    await loadServersFromDb(false);
+                    return { error: `이미 '${trimmedName}' 이름의 서버가 목록에 있습니다.` };
+                } else if (!dupErr) {
+                    const { data: inserted, error: insertErr } = await supabaseClient
+                        .from('servers')
+                        .insert([dbMappers.fromServer(newServer)])
+                        .select()
+                        .single();
+                    if (insertErr) {
+                        if (isDbSetupError(insertErr)) {
+                            serversTableDisabledRef.current = true;
+                            setServerDbStatus('setup_needed');
+                        } else {
+                            console.error('Supabase 서버 저장 오류:', insertErr);
+                            return { error: 'DB에 서버를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' };
+                        }
+                    } else if (inserted) {
+                        savedToDb = true;
+                        serversTableDisabledRef.current = false;
+                        setServerDbStatus('connected');
+                    }
                 }
             } catch (e) {
                 console.warn('Supabase 서버 저장 건너뜀 (로컬 생성):', e);
             }
         }
 
-        setServers(prev => [newServer, ...prev]);
+        setServers(prev => prev.some(s => s.id === newServer.id) ? prev : [newServer, ...prev]);
         setActiveServerId(newServer.id);
         window.history.replaceState({ view: 'home', activeChatId: null }, '', '/');
-        addToast(`'${newServer.name}' 서버가 생성되었습니다.`);
+        if (savedToDb) {
+            addToast(`'${newServer.name}' 서버가 생성되어 전체 목록에 공유되었습니다.`);
+        } else if (supabaseClient) {
+            addToast(`'${newServer.name}' 서버가 생성되었습니다. (DB 공유는 supabase_schema.sql 실행 후 반영)`);
+        } else {
+            addToast(`'${newServer.name}' 서버가 생성되었습니다.`);
+        }
         return { ok: true };
-    }, [setServers, setActiveServerId, addToast]);
+    }, [setServers, setActiveServerId, addToast, loadServersFromDb]);
 
     const handleExitServer = useCallback(() => {
         setActiveServerId(null);
@@ -3306,7 +3427,10 @@ const App = () => {
         if (activeServerId === id) setActiveServerId(null);
         if (supabaseClient && !serversTableDisabledRef.current) {
             supabaseClient.from('servers').delete().eq('id', String(id)).then(({ error }) => {
-                if (error && isDbSetupError(error)) serversTableDisabledRef.current = true;
+                if (error && isDbSetupError(error)) {
+                    serversTableDisabledRef.current = true;
+                    setServerDbStatus('setup_needed');
+                }
             }).catch(() => {});
         }
         addToast(`'${target.name}' 서버가 목록에서 삭제되었습니다.`, () => {
@@ -3336,6 +3460,9 @@ const App = () => {
             ) : (
                 <ServerLobbyView
                     servers={servers}
+                    dbStatus={serverDbStatus}
+                    isRefreshing={isRefreshingServers}
+                    onRefresh={() => loadServersFromDb(true)}
                     onEnterServer={handleEnterServer}
                     onCreateServer={handleCreateServer}
                     onRemoveServer={handleRemoveServer}

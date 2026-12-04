@@ -185,3 +185,16 @@ values
     ('sample-song-2', '주저하는 연인들을 위해', '잔나비', '전설', '박드럼', '건반이랑 보컬 호흡 맞추기 좋을 것 같아요.', 2),
     ('sample-song-3', 'NO PAIN', '실리카겔', 'NO PAIN', '이베이스', '기타 리프가 멋져서 꼭 한 번 합주해보고 싶어요!', 1)
 on conflict (id) do nothing;
+
+-- ============================================================
+-- Realtime 실시간 서버 목록 반영 및 PostgREST 스키마 캐시 즉시 갱신
+-- ============================================================
+do $$
+begin
+    alter publication supabase_realtime add table public.servers;
+exception
+    when duplicate_object then null;
+    when undefined_object then null;
+end $$;
+
+notify pgrst, 'reload schema';
