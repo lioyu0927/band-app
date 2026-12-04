@@ -1,4 +1,4 @@
-# 들불 앱 배포 가이드 (Supabase + GitHub + Vercel)
+# 합주실 대시보드 배포 가이드 (Supabase + GitHub + Vercel)
 
 코드 설정(`index.html`, `vercel.json`, `.gitignore`, `supabase-config.js`, `supabase_schema.sql`, `app.js` DB 연동)은 모두 완료되어 있습니다.
 아래 3단계만 직접 진행하시면 바로 인터넷에 배포됩니다.
@@ -17,15 +17,15 @@
 ---
 
 ## 2. GitHub에 코드 올리기 (약 2분)
-GitHub에서 새 저장소(Repository, 예: `deulbul-app`)를 만든 뒤, 터미널에서 아래 명령어를 실행하세요:
+GitHub에서 새 저장소(Repository, 예: `band-app`)를 만든 뒤, 터미널에서 아래 명령어를 실행하세요:
 
 ```bash
-cd /Users/lio/들불앱/개발
+cd <프로젝트_폴더>
 git init
 git add .
-git commit -m "들불 앱 첫 배포"
+git commit -m "첫 배포"
 git branch -M main
-git remote add origin https://github.com/내아이디/deulbul-app.git
+git remote add origin https://github.com/내아이디/band-app.git
 git push -u origin main
 ```
 
@@ -33,7 +33,7 @@ git push -u origin main
 
 ## 3. Vercel로 배포하기 (약 1분)
 1. [Vercel](https://vercel.com)에 GitHub 계정으로 로그인
-2. **Add New → Project** → `deulbul-app` 저장소 **Import**
+2. **Add New → Project** → `band-app` 저장소 **Import**
 3. 별도 설정 변경 없이 **Deploy** 클릭!
 4. 완료되면 발급된 `https://xxxx.vercel.app` 주소로 접속해 확인하세요.
    - 핸드폰과 PC에서 각각 접속해 예약을 등록하고 새로고침했을 때 같은 데이터가 보이면 Supabase 연동 성공입니다!

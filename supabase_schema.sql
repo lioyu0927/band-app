@@ -1,5 +1,5 @@
 -- ============================================================
--- 들불 (합주실 대시보드) Supabase 테이블 생성 SQL
+-- 합주실 대시보드 Supabase 테이블 생성 SQL
 -- 사용 방법: Supabase 대시보드 > SQL Editor > New query 에 붙여넣고 Run 클릭
 -- ============================================================
 
@@ -144,7 +144,7 @@ create policy "public_all_songs" on public.songs for all using (true) with check
 -- 초기 예시 데이터 (중복 실행해도 안전합니다)
 -- ============================================================
 insert into public.reservations (id, date, time, day, start_idx, end_idx, title, name, color)
-values ('sample-res-1', to_char(current_date + 1, 'YYYY-MM-DD'), '19:00 ~ 21:00', 0, 0, 0, '[예시] 들불 정기 합주', '김뮤직', '#6366f1')
+values ('sample-res-1', to_char(current_date + 1, 'YYYY-MM-DD'), '19:00 ~ 21:00', 0, 0, 0, '[예시] 밴드 정기 합주', '김뮤직', '#6366f1')
 on conflict (id) do nothing;
 
 insert into public.posts (id, title, genre, appeal, instruments)
@@ -169,7 +169,7 @@ on conflict (id) do nothing;
 insert into public.coordinations (id, name, members, slots)
 values (
     'sample-coord-1',
-    '예시: 들불 밴드 1기',
+    '예시: 밴드 1기',
     '[{"name":"김기타","color":"#6366f1"},{"name":"박드럼","color":"#10b981"},{"name":"이베이스","color":"#f59e0b"}]'::jsonb,
     jsonb_build_object(
         to_char(current_date + 2, 'YYYY-MM-DD'), '["김기타","박드럼"]'::jsonb,

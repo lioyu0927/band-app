@@ -136,7 +136,7 @@ const STYLES = {
 };
 
 const SAMPLE_RESERVATIONS = [
-    { id: 'sample-res-1', date: getDateOffsetStr(1), time: '19:00 ~ 21:00', title: '[예시] 들불 정기 합주', name: '김뮤직', color: '#6366f1' }
+    { id: 'sample-res-1', date: getDateOffsetStr(1), time: '19:00 ~ 21:00', title: '[예시] 밴드 정기 합주', name: '김뮤직', color: '#6366f1' }
 ];
 
 const SAMPLE_SONGS = [
@@ -184,7 +184,7 @@ const SAMPLE_SONGS = [
 const SAMPLE_COORDINATIONS = [
     {
         id: 'sample-coord-1',
-        name: '예시: 들불 밴드 1기',
+        name: '예시: 밴드 1기',
         members: [
             { name: '김기타', color: '#6366f1' },
             { name: '박드럼', color: '#10b981' },
@@ -656,7 +656,7 @@ const ReservationModal = ({ tempData, onSave, onClose }) => {
                 </div>
                 <div>
                     <label className={STYLES.label} htmlFor="res-title-input">합주 제목 / 팀 이름</label>
-                    <input id="res-title-input" type="text" className={STYLES.input} placeholder="예: [정기] 들불 밴드 합주" value={data.title} onChange={e => { setData({...data, title: e.target.value}); if (error) setError(''); }} autoFocus />
+                    <input id="res-title-input" type="text" className={STYLES.input} placeholder="예: [정기] 밴드 합주" value={data.title} onChange={e => { setData({...data, title: e.target.value}); if (error) setError(''); }} autoFocus />
                 </div>
                 <div>
                     <label className={STYLES.label} htmlFor="res-name-input">예약자 이름</label>
@@ -955,7 +955,7 @@ const HelpModal = ({ onClose }) => {
         }
     ];
     return (
-        <ModalLayout title="들불 10초 사용 가이드" description="처음 오신 분들을 위한 핵심 기능 안내입니다." onClose={onClose} footer={
+        <ModalLayout title="10초 사용 가이드" description="처음 오신 분들을 위한 핵심 기능 안내입니다." onClose={onClose} footer={
             <button onClick={onClose} className={`w-full py-4 ${STYLES.buttonPrimary}`}>확인했어요</button>
         }>
             <div className="space-y-4">
@@ -1183,10 +1183,7 @@ const ServerLobbyView = React.memo(({ servers, onEnterServer, onJoinByCode, onCr
                         <div className="w-11 h-11 bg-[#F5F5F7] rounded-2xl flex items-center justify-center shadow-lg shadow-black/30 shrink-0">
                             <Icon name="mic-2" className="text-black w-5 h-5" />
                         </div>
-                        <div>
-                            <div className="text-xs font-medium text-[#30D158] tracking-tight">들불 · 합주실 아지트</div>
-                            <h1 className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tracking-tight">우리 밴드 서버 선택</h1>
-                        </div>
+                        <h1 className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tracking-tight">우리 밴드 서버 선택</h1>
                     </div>
                     <p className="text-sm text-[#A1A1A6] font-normal leading-relaxed max-w-2xl">
                         밴드별 독립 서버에 입장해 합주실 예약, 일정 조율, 곡 선정을 시작하세요. 다른 밴드와 데이터가 섞이지 않습니다.
@@ -1244,7 +1241,7 @@ const ServerLobbyView = React.memo(({ servers, onEnterServer, onJoinByCode, onCr
                                         id="create-server-name"
                                         type="text"
                                         className={STYLES.input}
-                                        placeholder="예: 들불 밴드 1기"
+                                        placeholder="예: 홍대 직장인 밴드"
                                         value={serverName}
                                         onChange={e => { setServerName(e.target.value); if (createError) setCreateError(''); }}
                                     />
@@ -1323,7 +1320,7 @@ const ServerLobbyView = React.memo(({ servers, onEnterServer, onJoinByCode, onCr
                 )}
             </main>
             <footer className="border-t border-white/[0.07] py-8 safe-bottom text-center text-[#7A7A80]">
-                <p className="text-xs font-medium tracking-tight">&copy; 2026 들불. 모든 뮤지션을 위하여.</p>
+                <p className="text-xs font-medium tracking-tight">모든 뮤지션을 위하여.</p>
             </footer>
         </div>
     );
@@ -1378,7 +1375,7 @@ const HomeView = React.memo(({ server, onExitServer, onCopyInvite, onNavigate, o
         {
             id: 'help',
             title: '사용 가이드',
-            desc: '들불 앱의 핵심 기능을 10초 만에 빠르게 살펴봅니다.',
+            desc: '핵심 기능을 10초 만에 빠르게 살펴봅니다.',
             icon: 'help-circle',
             badge: '도움말'
         }
@@ -1522,13 +1519,13 @@ const Sidebar = React.memo(({ server, onExitServer, onCopyInvite, currentView, o
                             aria-label="시작 페이지로 이동"
                             title="시작 페이지로 이동"
                             onKeyDown={e => e.key === 'Enter' && handleSelect('home')}
-                            className="flex items-center space-x-3 cursor-pointer group"
+                            className="flex items-center space-x-3 cursor-pointer group min-w-0"
                         >
                             <div className="w-9 h-9 bg-[#F5F5F7] rounded-xl flex items-center justify-center shadow-md shadow-black/30 transition-transform group-hover:scale-105 shrink-0">
                                 <Icon name="mic-2" className="text-black w-5 h-5" />
                             </div>
-                            <div>
-                                <div className="text-base font-medium text-[#F5F5F7] leading-none tracking-tight">들불</div>
+                            <div className="min-w-0">
+                                <div className="text-sm font-medium text-[#F5F5F7] leading-tight tracking-tight truncate">{server?.name || '합주실 대시보드'}</div>
                                 <span className="text-[11px] font-medium text-[#A1A1A6]">합주실 대시보드</span>
                             </div>
                         </div>
@@ -1681,7 +1678,7 @@ const MobileTopBar = React.memo(({ currentView, onOpenMenu, onNavigate, onOpenHe
                 className="flex items-center space-x-2 text-sm font-medium text-[#F5F5F7] truncate px-2 py-1"
                 title="시작 페이지로 이동"
             >
-                <span>{currentItem ? currentItem.label : '들불'}</span>
+                <span>{currentItem ? currentItem.label : '합주실 대시보드'}</span>
             </button>
             <button
                 onClick={onOpenHelp}
@@ -1703,7 +1700,7 @@ const OnboardingBanner = React.memo(({ onOpenHelp, onDismiss }) => (
                     <Icon name="info" className="w-5 h-5" />
                 </div>
                 <div>
-                    <div className="text-sm font-medium text-[#F5F5F7]">들불 합주실이 처음이신가요?</div>
+                    <div className="text-sm font-medium text-[#F5F5F7]">합주실 대시보드가 처음이신가요?</div>
                     <p className="text-xs sm:text-sm text-[#A1A1A6] font-normal mt-0.5 leading-relaxed">
                         캘린더에서 <strong className="text-[#F5F5F7] font-medium">날짜를 눌러 합주 일정을 기록</strong>하고, 일정 조율에서 최다 체크를 받은 <strong className="text-[#30D158] font-medium">★ 추천 날짜</strong>를 확인해 보세요.
                     </p>
@@ -3018,7 +3015,7 @@ const BandWorkspace = ({ server, onExitServer, onCopyInvite, addToast }) => {
     }, [chatRooms]);
 
     useEffect(() => {
-        const suffix = server?.name ? ` · ${server.name}` : ' - 들불';
+        const suffix = server?.name ? ` · ${server.name}` : '';
         if (view === 'timeline') document.title = `합주실 예약${suffix}`;
         else if (view === 'coordinate') document.title = `합주 일정 조율${suffix}`;
         else if (view === 'notices') document.title = `아지트 소식통${suffix}`;
@@ -3028,7 +3025,7 @@ const BandWorkspace = ({ server, onExitServer, onCopyInvite, addToast }) => {
             const room = chatRooms.find(r => r.id === activeChatId);
             document.title = room ? `#${room.name}${suffix}` : `메시지${suffix}`;
         } else {
-            document.title = server?.name ? `${server.name} - 들불` : '들불 - 합주실 대시보드';
+            document.title = server?.name || '합주실 대시보드';
         }
     }, [view, activeChatId, chatRooms, server]);
 
@@ -3245,7 +3242,7 @@ const BandWorkspace = ({ server, onExitServer, onCopyInvite, addToast }) => {
                         />
                     </main>
                     <footer className="border-t border-white/[0.07] py-10 safe-bottom text-center text-[#7A7A80]">
-                        <p className="text-xs font-medium tracking-tight">&copy; 2026 들불. 모든 뮤지션을 위하여.</p>
+                        <p className="text-xs font-medium tracking-tight">모든 뮤지션을 위하여.</p>
                     </footer>
                 </div>
             ) : (
@@ -3280,7 +3277,7 @@ const BandWorkspace = ({ server, onExitServer, onCopyInvite, addToast }) => {
                                 <div className="w-7 h-7 bg-white/[0.08] border border-white/[0.1] rounded-lg flex items-center justify-center"><Icon name="mic-2" className="w-3.5 h-3.5 text-[#F5F5F7]" /></div>
                                 <span className="text-sm font-medium text-[#F5F5F7]">{server.name}</span>
                             </div>
-                            <p className="text-xs font-medium tracking-tight">&copy; 2026 들불. 모든 뮤지션을 위하여.</p>
+                            <p className="text-xs font-medium tracking-tight">모든 뮤지션을 위하여.</p>
                         </footer>
                     </div>
                 </div>
@@ -3340,7 +3337,7 @@ const App = () => {
 
     useEffect(() => {
         if (!activeServer) {
-            document.title = '들불 - 밴드 서버 선택';
+            document.title = '밴드 서버 선택';
         }
     }, [activeServer]);
 
