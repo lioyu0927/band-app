@@ -16,7 +16,7 @@ export const NoticeSection = React.memo(({ notices, currentUser, onAddNotice, on
     return (
         <section className="animate-fade-in pb-20">
             <div className="flex flex-wrap gap-4 justify-between items-end mb-8">
-                <SectionHeader title="아지트 소식통" icon="megaphone" subtitle="합주실 공지사항 및 커뮤니티 게시판입니다. 작성자 본인만 글을 수정·삭제할 수 있습니다." />
+                <SectionHeader title="공지사항 · 게시판" icon="megaphone" subtitle="합주실 공지사항 및 커뮤니티 게시판입니다. 작성자 본인만 글을 수정·삭제할 수 있습니다." />
                 <button onClick={onAddNotice} className={`${STYLES.buttonSecondary} px-8 py-3 mb-2`}>+ 글쓰기</button>
             </div>
             {notices.length === 0 ? (

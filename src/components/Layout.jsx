@@ -4,11 +4,11 @@ import { STYLES } from '../utils/helpers.js';
 
 export const NAV_ITEMS = [
     { id: 'home', label: '시작 홈', icon: 'home', desc: '전체 메뉴 한눈에 보기' },
-    { id: 'timeline', label: '합주실 예약', icon: 'calendar-days', desc: '실시간 예약표 확인·등록' },
-    { id: 'coordinate', label: '합주 일정 조율', icon: 'layout-grid', desc: '팀원 가능 날짜 히트맵' },
-    { id: 'songs', label: '곡 선정 도우미', icon: 'music', desc: '하고 싶은 곡 검색·재생·좋아요 투표' },
-    { id: 'notices', label: '아지트 소식통', icon: 'megaphone', desc: '합주실 공지 및 댓글' },
-    { id: 'chat_list', label: '메시지', icon: 'message-circle', desc: '커뮤니티 채널 채팅' }
+    { id: 'timeline', label: '합주실 예약 캘린더', icon: 'calendar-days', desc: '실시간 예약표 확인·등록' },
+    { id: 'coordinate', label: '팀원 합주 날짜 조율', icon: 'layout-grid', desc: '팀원 가능 날짜 히트맵' },
+    { id: 'songs', label: '합주곡 추천 · 투표', icon: 'music', desc: '하고 싶은 곡 검색·재생·좋아요 투표' },
+    { id: 'notices', label: '공지사항 · 게시판', icon: 'megaphone', desc: '합주실 공지 및 댓글' },
+    { id: 'chat_list', label: '팀 실시간 채팅', icon: 'message-circle', desc: '커뮤니티 채널 채팅' }
 ];
 
 export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, currentView, onNavigate, onOpenHelp, isMobileOpen, onCloseMobile, currentUser, onLogout }) => {
@@ -173,7 +173,7 @@ export const Sidebar = React.memo(({ server, realtimeConnected, onExitServer, cu
                         className={`w-full flex items-center justify-center space-x-2 px-4 py-2.5 text-xs ${STYLES.buttonSecondary}`}
                     >
                         <Icon name="help-circle" className="w-4 h-4" />
-                        <span>10초 사용 가이드</span>
+                        <span>사용 방법 안내</span>
                     </button>
                 </div>
             </aside>

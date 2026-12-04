@@ -31,12 +31,12 @@ const CHAT_ROOMS = [
 
 const VIEW_LABELS = {
     home: '시작 홈',
-    timeline: '합주실 예약',
-    coordinate: '합주 일정 조율',
-    songs: '곡 선정 도우미',
-    notices: '아지트 소식통',
-    chat_list: '메시지',
-    chat_room: '채팅방'
+    timeline: '합주실 예약 캘린더',
+    coordinate: '팀원 합주 날짜 조율',
+    songs: '합주곡 추천 · 투표',
+    notices: '공지사항 · 게시판',
+    chat_list: '팀 실시간 채팅',
+    chat_room: '팀 실시간 채팅'
 };
 
 export const BandWorkspace = ({ server, onExitServer, onAdminAccess, addToast }) => {

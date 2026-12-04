@@ -12,15 +12,13 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
         {
             id: 'timeline',
             title: '합주실 예약 캘린더',
-            desc: '월간 캘린더에서 합주 일정을 기록·수정하고, 시간 겹침 경고와 일정 조율 추천 날짜를 바로 확인합니다.',
             icon: 'calendar-days',
             badge: topRecLabel,
             highlight: Boolean(recommendation && recommendation.topDates.length > 0)
         },
         {
             id: 'coordinate',
-            title: '합주 일정 조율',
-            desc: '팀원들과 캘린더에서 가능한 날짜를 체크해 가장 많은 인원이 모이는 최적의 합주일을 찾습니다.',
+            title: '팀원 합주 날짜 조율',
             icon: 'layout-grid',
             badge: `팀 ${counts.coordinations}개`,
             highlight: false
@@ -30,29 +28,25 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
     const secondaryBlocks = [
         {
             id: 'songs',
-            title: '곡 선정 도우미',
-            desc: '하고 싶은 곡을 검색해 올리고, 눌러서 바로 들으며 좋아요로 투표하세요.',
+            title: '합주곡 추천 · 투표',
             icon: 'music',
             badge: `추천곡 ${counts.songs}곡`
         },
         {
             id: 'notices',
-            title: '아지트 소식통',
-            desc: '합주실 공지사항과 장비 주의사항을 확인하고 댓글을 남깁니다.',
+            title: '공지사항 · 게시판',
             icon: 'megaphone',
             badge: `소식 ${counts.notices}개`
         },
         {
             id: 'chat_list',
-            title: '메시지',
-            desc: '커뮤니티 채널에 참여해 밴드 멤버들과 실시간으로 소통하세요.',
+            title: '팀 실시간 채팅',
             icon: 'message-circle',
             badge: `참여 ${counts.joinedRooms}개`
         },
         {
             id: 'help',
-            title: '사용 가이드',
-            desc: '핵심 기능을 10초 만에 빠르게 살펴봅니다.',
+            title: '사용 방법 안내',
             icon: 'help-circle',
             badge: '도움말'
         }
@@ -92,9 +86,9 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
                         key={block.id}
                         type="button"
                         onClick={() => onNavigate(block.id)}
-                        className="group text-left apple-bento-card rounded-[1.75rem] p-6 sm:p-8 flex flex-col justify-between min-h-[190px] sm:min-h-[215px] lg:col-span-6"
+                        className="group text-left apple-bento-card rounded-[1.75rem] p-6 sm:p-7 flex flex-col justify-between min-h-[140px] sm:min-h-[156px] lg:col-span-6"
                     >
-                        <div className="flex items-start justify-between gap-3 mb-6">
+                        <div className="flex items-start justify-between gap-3 mb-7">
                             <div className="p-3.5 bg-white/[0.08] group-hover:bg-[#F5F5F7] text-[#F5F5F7] group-hover:text-black rounded-2xl border border-white/[0.1] transition-colors">
                                 <Icon name={block.icon} className="w-6 h-6" />
                             </div>
@@ -102,12 +96,9 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
                                 {block.highlight ? `★ ${block.badge}` : block.badge}
                             </span>
                         </div>
-                        <div>
-                            <div className="flex items-center justify-between gap-2 mb-2">
-                                <h2 className="text-xl sm:text-2xl font-semibold text-[#F5F5F7] tracking-tight">{block.title}</h2>
-                                <Icon name="arrow-right" className="w-5 h-5 text-[#7A7A80] group-hover:text-[#30D158] group-hover:translate-x-1 transition-all shrink-0" />
-                            </div>
-                            <p className="text-sm text-[#A1A1A6] font-normal leading-relaxed">{block.desc}</p>
+                        <div className="flex items-center justify-between gap-2">
+                            <h2 className="text-xl sm:text-2xl font-semibold text-[#F5F5F7] tracking-tight">{block.title}</h2>
+                            <Icon name="arrow-right" className="w-5 h-5 text-[#7A7A80] group-hover:text-[#30D158] group-hover:translate-x-1 transition-all shrink-0" />
                         </div>
                     </button>
                 ))}
@@ -117,9 +108,9 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
                         key={block.id}
                         type="button"
                         onClick={() => block.id === 'help' ? onOpenHelp() : onNavigate(block.id)}
-                        className="group text-left apple-bento-card rounded-[1.75rem] p-5 sm:p-6 flex flex-col justify-between min-h-[168px] lg:col-span-3"
+                        className="group text-left apple-bento-card rounded-[1.75rem] p-5 sm:p-6 flex flex-col justify-between min-h-[124px] sm:min-h-[136px] lg:col-span-3"
                     >
-                        <div className="flex items-start justify-between gap-2 mb-5">
+                        <div className="flex items-start justify-between gap-2 mb-6">
                             <div className="p-3 bg-white/[0.07] group-hover:bg-[#F5F5F7] text-[#F5F5F7] group-hover:text-black rounded-2xl border border-white/[0.09] transition-colors">
                                 <Icon name={block.icon} className="w-5 h-5" />
                             </div>
@@ -127,12 +118,9 @@ export const HomeView = React.memo(({ server, realtimeConnected, onExitServer, o
                                 {block.badge}
                             </span>
                         </div>
-                        <div>
-                            <div className="flex items-center justify-between gap-2 mb-1.5">
-                                <h2 className="text-base sm:text-lg font-semibold text-[#F5F5F7] tracking-tight">{block.title}</h2>
-                                <Icon name="arrow-right" className="w-4 h-4 text-[#7A7A80] group-hover:text-[#30D158] group-hover:translate-x-1 transition-all shrink-0" />
-                            </div>
-                            <p className="text-xs sm:text-sm text-[#A1A1A6] font-normal leading-relaxed">{block.desc}</p>
+                        <div className="flex items-center justify-between gap-2">
+                            <h2 className="text-base sm:text-lg font-semibold text-[#F5F5F7] tracking-tight">{block.title}</h2>
+                            <Icon name="arrow-right" className="w-4 h-4 text-[#7A7A80] group-hover:text-[#30D158] group-hover:translate-x-1 transition-all shrink-0" />
                         </div>
                     </button>
                 ))}

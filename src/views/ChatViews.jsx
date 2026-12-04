@@ -45,7 +45,7 @@ export const ChatPreview = React.memo(({ joinedRooms, messages, onEnterRoom, onS
 
 export const ChatMainView = React.memo(({ rooms, joinedIds, onJoin, onEnter }) => (
     <section className="max-w-4xl mx-auto px-4 md:px-8 py-12 animate-fade-in">
-        <SectionHeader title="커뮤니티 채널" icon="message-circle" subtitle="우리 밴드 멤버들과 실시간으로 소통하고 정보를 나누세요." />
+        <SectionHeader title="팀 실시간 채팅" icon="message-circle" subtitle="우리 밴드 멤버들과 실시간으로 소통하고 정보를 나누세요." />
         <div className="grid gap-6">
             {rooms.map(room => (
                 <div key={room.id} className={`${STYLES.card} p-6 md:p-8 flex flex-wrap gap-4 justify-between items-center`}>

@@ -86,7 +86,7 @@ export const CoordinationSection = React.memo(({
     return (
         <section className="animate-fade-in">
             <div className="flex flex-wrap gap-4 justify-between items-end mb-8">
-                <SectionHeader title="합주 일정 조율" icon="layout-grid" subtitle="캘린더에서 본인 계정으로 가능한 날짜를 체크하세요. 가장 많은 체크를 받은 날짜는 예약 캘린더에 추천으로 표시됩니다." />
+                <SectionHeader title="팀원 합주 날짜 조율" icon="layout-grid" subtitle="캘린더에서 본인 계정으로 가능한 날짜를 체크하세요. 가장 많은 체크를 받은 날짜는 예약 캘린더에 추천으로 표시됩니다." />
                 <button onClick={onAddGroup} className={`${STYLES.buttonSecondary} px-6 py-3 mb-2`}>+ 새로운 팀 추가</button>
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 lg:gap-10">

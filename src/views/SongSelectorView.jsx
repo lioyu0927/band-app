@@ -230,7 +230,7 @@ export const SongSelectorView = React.memo(({
 
             <div className="flex flex-wrap gap-4 justify-between items-end mb-8 md:mb-10">
                 <SectionHeader
-                    title="곡 선정 도우미"
+                    title="합주곡 추천 · 투표"
                     icon="music"
                     subtitle="하고 싶은 곡을 자유롭게 올려보세요. 블록을 누르면 추천자가 표시되며 자동으로 재생되고, 좋아요 많은 순으로 정렬됩니다."
                 />

@@ -707,22 +707,22 @@ export const HelpModal = ({ onClose }) => {
         },
         {
             icon: 'layout-grid',
-            title: '2. 캘린더 날짜별 일정 조율',
+            title: '2. 팀원 합주 날짜 조율',
             desc: '팀을 만들고 멤버를 추가한 뒤 본인 계정으로 가능한 날짜를 체크하세요. 팀·멤버 삭제도 생성자/본인 계정만 안전하게 처리할 수 있습니다.'
         },
         {
             icon: 'music',
-            title: '3. 곡 선정 도우미',
+            title: '3. 합주곡 추천 · 투표',
             desc: '하고 싶은 곡을 음악 검색으로 올려두고, 블록을 눌러 미리듣기와 좋아요 투표를 진행하세요. 중복 등록이 자동 방지되며 추천 본인만 삭제할 수 있습니다.'
         },
         {
             icon: 'message-circle',
-            title: '4. 소식통 & 실시간 메시지',
+            title: '4. 공지사항 · 팀 실시간 채팅',
             desc: '모든 예약·일정·곡·소식·채팅이 같은 밴드 서버 멤버들과 실시간으로 동기화됩니다. 내가 작성한 공지와 댓글만 안전하게 수정·삭제할 수 있습니다.'
         }
     ];
     return (
-        <ModalLayout title="10초 사용 가이드" description="처음 오신 분들을 위한 핵심 기능 안내입니다." onClose={onClose} footer={
+        <ModalLayout title="사용 방법 안내" description="처음 오신 분들을 위한 핵심 기능 안내입니다." onClose={onClose} footer={
             <button onClick={onClose} className={`w-full py-4 ${STYLES.buttonPrimary}`}>확인했어요</button>
         }>
             <div className="space-y-4">
