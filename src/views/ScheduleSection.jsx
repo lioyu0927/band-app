@@ -334,11 +334,7 @@ export const ScheduleSection = React.memo(({
                         </button>
                     </div>
 
-                    {isCheckMode ? (
-                        <span className="text-xs font-medium text-[#6EE7B7] text-center sm:text-right">
-                            달력 날짜를 톡톡 눌러 체크하세요 · 시간 지정은 아래에서 선택
-                        </span>
-                    ) : topInfo.topDates.length > 0 ? (
+                    {!isCheckMode && (topInfo.topDates.length > 0 ? (
                         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar">
                             <span className="text-[11px] text-[#A1A1A6] shrink-0">최다 가능:</span>
                             {topInfo.topDates.slice(0, 3).map(dk => (
@@ -356,7 +352,7 @@ export const ScheduleSection = React.memo(({
                         <span className="text-xs text-[#7A7A80] text-center sm:text-right">
                             내 가능일 체크를 눌러 가능한 날짜를 표시해 보세요
                         </span>
-                    )}
+                    ))}
                 </div>
 
                 {/* 인원별 필터 칩 (체크한 멤버 자동 표시 · 누르면 해당 멤버 날짜만 강조) */}
@@ -420,7 +416,86 @@ export const ScheduleSection = React.memo(({
 
             {/* 3. 통합 캘린더 + 선택한 날짜 상세 & 확정 패널 */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 items-start">
-                <div className="xl:col-span-8">
+                <div className="xl:col-span-8 space-y-2.5 sm:space-y-3">
+                    {/* 캘린더 바로 위 시간대 선택 바 (날짜 체크/선택 시 스크롤 없이 즉시 조작) */}
+                    {isSelfCheckedOnSelected ? (
+                        <div
+                            aria-label="선택한 날짜 가능 시간대 선택 바"
+                            className="apple-glass rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 border-[#6EE7B7]/40 bg-[#6EE7B7]/[0.07] space-y-2 animate-fade-in"
+                        >
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-[#6EE7B7] tabular-nums">
+                                    {helpers.formatKoreanDate(selectedDate)} · 내 가능 시간
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => onToggleSlot(selectedDate, 'remove')}
+                                    className="text-[11px] font-medium text-[#A1A1A6] hover:text-[#FF453A] transition-colors shrink-0"
+                                >
+                                    체크 해제
+                                </button>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                {TIME_PRESETS.map(tp => {
+                                    const active = (selfTimePref.presets || []).includes(tp.id);
+                                    return (
+                                        <button
+                                            key={tp.id}
+                                            type="button"
+                                            onClick={() => handleTogglePresetChip(tp.id)}
+                                            aria-pressed={active}
+                                            className={`px-3 py-1.5 rounded-full text-xs font-medium border min-h-[36px] transition-all ${
+                                                active
+                                                    ? 'bg-[#6EE7B7] text-[#042117] border-[#6EE7B7] font-semibold shadow-sm shadow-[#6EE7B7]/25'
+                                                    : 'bg-white/[0.06] text-[#F5F5F7] border-white/[0.12] hover:bg-white/[0.12]'
+                                            }`}
+                                        >
+                                            {tp.label}
+                                            {tp.id !== 'all' && <span className={`hidden sm:inline ml-1 text-[10px] ${active ? 'text-[#042117]/75' : 'text-[#A1A1A6]'}`}>{tp.range}</span>}
+                                        </button>
+                                    );
+                                })}
+                                <button
+                                    type="button"
+                                    onClick={() => setShowCustomInput(p => !p)}
+                                    aria-pressed={showCustomInput || Boolean(selfTimePref.custom)}
+                                    className={`px-3 py-1.5 rounded-full text-xs font-medium border min-h-[36px] transition-all ${
+                                        showCustomInput || selfTimePref.custom
+                                            ? 'bg-[#6EE7B7]/20 text-[#6EE7B7] border-[#6EE7B7]/55'
+                                            : 'bg-white/[0.06] text-[#A1A1A6] border-white/[0.12] hover:text-[#F5F5F7] hover:bg-white/[0.12]'
+                                    }`}
+                                >
+                                    직접 입력
+                                </button>
+                            </div>
+
+                            {showCustomInput && (
+                                <div className="flex items-center space-x-2 pt-0.5 animate-fade-in">
+                                    <input
+                                        type="text"
+                                        maxLength={30}
+                                        className={`${STYLES.input} py-2 text-xs min-h-[40px]`}
+                                        placeholder="예: 19:30 ~ 22:00"
+                                        value={customTimeDraft}
+                                        onChange={e => setCustomTimeDraft(e.target.value)}
+                                        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleApplyCustomTime(); } }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleApplyCustomTime}
+                                        className="px-4 py-2 rounded-xl bg-[#6EE7B7] text-[#042117] text-xs font-semibold shrink-0 min-h-[40px] hover:bg-[#A7F3D0] transition-colors"
+                                    >
+                                        적용
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    ) : isCheckMode ? (
+                        <div className="apple-glass rounded-2xl px-3.5 py-2.5 border-white/[0.1] flex items-center justify-between gap-2 text-xs text-[#A1A1A6]">
+                            <span>아래 달력에서 가능한 날짜를 누르면 여기에 시간대(종일·오전·오후·저녁) 바가 뜹니다</span>
+                        </div>
+                    ) : null}
+
                     <div className={STYLES.card}>
                         <div className="p-3 sm:p-5 border-b border-white/[0.08] flex items-center justify-between gap-2">
                             <div className="flex items-center space-x-1.5 sm:space-x-2">
@@ -573,96 +648,24 @@ export const ScheduleSection = React.memo(({
                             )}
                         </div>
 
-                        {/* 방안 A: 내 가능 체크 + 선택적 시간대 1탭 칩 */}
-                        <div className="space-y-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-medium text-[#A1A1A6]">내 가능 시간 (선택)</span>
-                                {isSelfCheckedOnSelected && (
-                                    <button
-                                        type="button"
-                                        onClick={() => onToggleSlot(selectedDate, 'remove')}
-                                        className="text-xs text-[#A1A1A6] hover:text-[#FF453A] transition-colors"
-                                    >
-                                        체크 해제
-                                    </button>
-                                )}
-                            </div>
-
-                            {!isSelfCheckedOnSelected ? (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        onRequireAuth('가능 날짜 체크', () => {
-                                            onToggleSlot(selectedDate, 'add');
-                                        });
-                                    }}
-                                    className="w-full py-3 px-4 rounded-xl bg-[#6EE7B7]/14 hover:bg-[#6EE7B7]/24 border border-[#6EE7B7]/35 text-[#6EE7B7] text-xs sm:text-sm font-semibold flex items-center justify-center space-x-1.5 min-h-[44px] transition-all"
-                                >
-                                    <Icon name="check" className="w-4 h-4" />
-                                    <span>이 날 가능으로 체크 (종일)</span>
-                                </button>
-                            ) : (
-                                <div className="space-y-2.5 animate-fade-in">
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {TIME_PRESETS.map(tp => {
-                                            const active = (selfTimePref.presets || []).includes(tp.id);
-                                            return (
-                                                <button
-                                                    key={tp.id}
-                                                    type="button"
-                                                    onClick={() => handleTogglePresetChip(tp.id)}
-                                                    aria-pressed={active}
-                                                    className={`px-3.5 py-2 rounded-full text-xs font-medium border min-h-[38px] transition-all ${
-                                                        active
-                                                            ? 'bg-[#6EE7B7] text-[#042117] border-[#6EE7B7] font-semibold'
-                                                            : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7] hover:bg-white/[0.1]'
-                                                    }`}
-                                                >
-                                                    {tp.label}
-                                                    {tp.id !== 'all' && <span className={`ml-1 text-[10px] ${active ? 'text-[#042117]/75' : 'text-[#7A7A80]'}`}>{tp.range}</span>}
-                                                </button>
-                                            );
-                                        })}
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowCustomInput(p => !p)}
-                                            aria-pressed={showCustomInput || Boolean(selfTimePref.custom)}
-                                            className={`px-3.5 py-2 rounded-full text-xs font-medium border min-h-[38px] transition-all ${
-                                                showCustomInput || selfTimePref.custom
-                                                    ? 'bg-[#6EE7B7]/20 text-[#6EE7B7] border-[#6EE7B7]/50'
-                                                    : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7] hover:bg-white/[0.1]'
-                                            }`}
-                                        >
-                                            직접 입력
-                                        </button>
-                                    </div>
-
-                                    {showCustomInput && (
-                                        <div className="flex items-center space-x-2 animate-fade-in">
-                                            <input
-                                                type="text"
-                                                maxLength={30}
-                                                className={`${STYLES.input} py-2 text-xs min-h-[40px]`}
-                                                placeholder="예: 19:30 ~ 22:00"
-                                                value={customTimeDraft}
-                                                onChange={e => setCustomTimeDraft(e.target.value)}
-                                                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleApplyCustomTime(); } }}
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={handleApplyCustomTime}
-                                                className="px-4 py-2 rounded-xl bg-[#6EE7B7] text-[#042117] text-xs font-semibold shrink-0 min-h-[40px] hover:bg-[#A7F3D0] transition-colors"
-                                            >
-                                                적용
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                        </div>
+                        {/* 미체크 날짜 빠른 체크 버튼 (체크된 날짜의 시간대 바는 캘린더 바로 위에 표시됨) */}
+                        {!isSelfCheckedOnSelected && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onRequireAuth('가능 날짜 체크', () => {
+                                        onToggleSlot(selectedDate, 'add');
+                                    });
+                                }}
+                                className="w-full py-3 px-4 rounded-xl bg-[#6EE7B7]/14 hover:bg-[#6EE7B7]/24 border border-[#6EE7B7]/35 text-[#6EE7B7] text-xs sm:text-sm font-semibold flex items-center justify-center space-x-1.5 min-h-[44px] transition-all"
+                            >
+                                <Icon name="check" className="w-4 h-4" />
+                                <span>이 날 가능으로 체크 (종일)</span>
+                            </button>
+                        )}
 
                         {/* 이 날 가능한 인원 & 공통 추천 시간 */}
-                        <div className="space-y-2.5 pt-3.5 border-t border-white/[0.08]">
+                        <div className={`space-y-2.5 ${!isSelfCheckedOnSelected ? 'pt-3.5 border-t border-white/[0.08]' : ''}`}>
                             <div className="flex flex-wrap items-center justify-between gap-1.5">
                                 <span className="text-xs font-medium text-[#A1A1A6]">가능한 인원 ({selectedDateMembers.length}명)</span>
                                 {dateTimeSummary.bestLabel && (
