@@ -30,6 +30,17 @@ const normalizeCoordSlots = (rawSlots) => {
 };
 
 const dbMappers = {
+    toServer: (row) => ({
+        id: row.id,
+        code: String(row.code || '').toUpperCase(),
+        name: row.name,
+        createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now()
+    }),
+    fromServer: (s) => ({
+        id: String(s.id),
+        code: String(s.code || '').toUpperCase(),
+        name: s.name
+    }),
     toReservation: (row) => ({
         id: row.id,
         date: row.date && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : getDateOffsetStr(0),
@@ -38,8 +49,9 @@ const dbMappers = {
         name: row.name,
         color: row.color || '#6366f1'
     }),
-    fromReservation: (r) => ({
+    fromReservation: (r, serverId = 'default') => ({
         id: String(r.id),
+        server_id: String(serverId),
         date: r.date,
         time: r.time || '',
         day: 0,
@@ -62,8 +74,9 @@ const dbMappers = {
         likes: Number(row.likes) || 0,
         createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now()
     }),
-    fromSong: (s) => ({
+    fromSong: (s, serverId = 'default') => ({
         id: String(s.id),
+        server_id: String(serverId),
         title: s.title,
         artist: s.artist,
         album: s.album || '',
@@ -75,9 +88,9 @@ const dbMappers = {
         likes: Number(s.likes) || 0
     }),
     toNotice: (row) => ({ id: row.id, title: row.title, content: row.content, comments: Array.isArray(row.comments) ? row.comments : [] }),
-    fromNotice: (n) => ({ id: String(n.id), title: n.title, content: n.content, comments: n.comments || [] }),
+    fromNotice: (n, serverId = 'default') => ({ id: String(n.id), server_id: String(serverId), title: n.title, content: n.content, comments: n.comments || [] }),
     toCoordination: (row) => ({ id: row.id, name: row.name, members: Array.isArray(row.members) ? row.members : [], slots: normalizeCoordSlots(row.slots) }),
-    fromCoordination: (c) => ({ id: String(c.id), name: c.name, members: c.members || [], slots: c.slots || {} }),
+    fromCoordination: (c, serverId = 'default') => ({ id: String(c.id), server_id: String(serverId), name: c.name, members: c.members || [], slots: c.slots || {} }),
     toMessagesMap: (rows) => {
         const map = {};
         (rows || []).forEach(row => {
@@ -87,6 +100,14 @@ const dbMappers = {
         return map;
     }
 };
+
+const isDbSetupError = (err) => Boolean(err && (
+    err.code === '42501' ||
+    err.code === '42P01' ||
+    err.code === '42703' ||
+    err.code === 'PGRST204' ||
+    err.code === 'PGRST205'
+));
 
 // --- 1. Constants & Styles ---
 const THEME_COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ef4444', '#06b6d4', '#f97316', '#84cc16'];
@@ -187,6 +208,13 @@ const helpers = {
         return THEME_COLORS[Math.abs(hash) % THEME_COLORS.length];
     },
     generateId: () => `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
+    normalizeServerCode: (raw) => String(raw || '').trim().replace(/\s+/g, '').toUpperCase(),
+    generateServerCode: () => {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        return out;
+    },
     formatDateKey,
     getDateOffsetStr,
     isDateKey: (str) => /^\d{4}-\d{2}-\d{2}$/.test(String(str || '')),
@@ -1089,7 +1117,219 @@ const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout }) => {
     );
 });
 
-const HomeView = React.memo(({ onNavigate, onOpenHelp, counts, recommendation, currentUser, onLogin, onLogout }) => {
+const ServerLobbyView = React.memo(({ servers, onEnterServer, onJoinByCode, onCreateServer, onCopyInvite, onRemoveServer }) => {
+    const [joinCode, setJoinCode] = useState('');
+    const [joinError, setJoinError] = useState('');
+    const [isJoining, setIsJoining] = useState(false);
+
+    const [serverName, setServerName] = useState('');
+    const [customCode, setCustomCode] = useState('');
+    const [createError, setCreateError] = useState('');
+    const [isCreating, setIsCreating] = useState(false);
+
+    const handleJoinSubmit = async (e) => {
+        if (e) e.preventDefault();
+        const code = helpers.normalizeServerCode(joinCode);
+        if (!code) {
+            setJoinError('입장할 서버의 초대 코드를 입력해 주세요.');
+            return;
+        }
+        setIsJoining(true);
+        setJoinError('');
+        try {
+            const res = await onJoinByCode(code);
+            if (res && res.error) {
+                setJoinError(res.error);
+            } else {
+                setJoinCode('');
+            }
+        } finally {
+            setIsJoining(false);
+        }
+    };
+
+    const handleCreateSubmit = async (e) => {
+        if (e) e.preventDefault();
+        const name = serverName.trim();
+        const code = helpers.normalizeServerCode(customCode);
+        if (!name) {
+            setCreateError('밴드 또는 서버 이름을 입력해 주세요.');
+            return;
+        }
+        if (code && (code.length < 2 || code.length > 20 || !/^[A-Z0-9_-]+$/.test(code))) {
+            setCreateError('초대 코드는 영문/숫자 2~20자로 입력해 주세요.');
+            return;
+        }
+        setIsCreating(true);
+        setCreateError('');
+        try {
+            const res = await onCreateServer(name, code);
+            if (res && res.error) {
+                setCreateError(res.error);
+            } else {
+                setServerName('');
+                setCustomCode('');
+            }
+        } finally {
+            setIsCreating(false);
+        }
+    };
+
+    return (
+        <div className="min-h-screen flex flex-col">
+            <main id="main-content" tabIndex="-1" className="flex-grow outline-none flex flex-col justify-center max-w-5xl w-full mx-auto px-5 sm:px-8 py-10 sm:py-16 animate-fade-in">
+                <div className="mb-8 sm:mb-10 flex flex-col items-start gap-3">
+                    <div className="flex items-center space-x-3">
+                        <div className="w-11 h-11 bg-[#F5F5F7] rounded-2xl flex items-center justify-center shadow-lg shadow-black/30 shrink-0">
+                            <Icon name="mic-2" className="text-black w-5 h-5" />
+                        </div>
+                        <div>
+                            <div className="text-xs font-medium text-[#30D158] tracking-tight">들불 · 합주실 아지트</div>
+                            <h1 className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tracking-tight">우리 밴드 서버 선택</h1>
+                        </div>
+                    </div>
+                    <p className="text-sm text-[#A1A1A6] font-normal leading-relaxed max-w-2xl">
+                        밴드별 독립 서버에 입장해 합주실 예약, 일정 조율, 곡 선정을 시작하세요. 다른 밴드와 데이터가 섞이지 않습니다.
+                    </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8">
+                    <section aria-labelledby="join-server-heading" className="apple-glass rounded-[1.75rem] p-6 sm:p-7 flex flex-col justify-between">
+                        <div>
+                            <div className="flex items-center space-x-3 mb-4">
+                                <div className="p-2.5 bg-[#30D158]/15 border border-[#30D158]/30 text-[#30D158] rounded-2xl shrink-0">
+                                    <Icon name="log-in" className="w-5 h-5" />
+                                </div>
+                                <div>
+                                    <h2 id="join-server-heading" className="text-lg font-medium text-[#F5F5F7] tracking-tight">서버 입장하기</h2>
+                                    <p className="text-xs text-[#A1A1A6]">팀원에게 받은 초대 코드로 바로 입장합니다.</p>
+                                </div>
+                            </div>
+                            <form onSubmit={handleJoinSubmit} noValidate className="space-y-4">
+                                <div>
+                                    <label htmlFor="join-server-code" className={STYLES.label}>초대 코드</label>
+                                    <input
+                                        id="join-server-code"
+                                        type="text"
+                                        className={`${STYLES.input} uppercase tracking-wider font-mono`}
+                                        placeholder="예: K7M2P9"
+                                        value={joinCode}
+                                        onChange={e => { setJoinCode(e.target.value); if (joinError) setJoinError(''); }}
+                                        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleJoinSubmit(); } }}
+                                    />
+                                    {joinError && <p role="alert" className="text-xs text-[#FF453A] mt-2 ml-0.5">{joinError}</p>}
+                                </div>
+                                <button type="submit" disabled={isJoining} className={`w-full py-3.5 ${STYLES.buttonPrimary}`}>
+                                    {isJoining ? '서버 확인 중...' : '서버 입장하기'}
+                                </button>
+                            </form>
+                        </div>
+                    </section>
+
+                    <section aria-labelledby="create-server-heading" className="apple-glass rounded-[1.75rem] p-6 sm:p-7 flex flex-col justify-between">
+                        <div>
+                            <div className="flex items-center space-x-3 mb-4">
+                                <div className="p-2.5 bg-white/[0.08] border border-white/[0.12] text-[#F5F5F7] rounded-2xl shrink-0">
+                                    <Icon name="plus-circle" className="w-5 h-5" />
+                                </div>
+                                <div>
+                                    <h2 id="create-server-heading" className="text-lg font-medium text-[#F5F5F7] tracking-tight">새 서버 만들기</h2>
+                                    <p className="text-xs text-[#A1A1A6]">우리 밴드만의 독립 방을 만들고 입장합니다.</p>
+                                </div>
+                            </div>
+                            <form onSubmit={handleCreateSubmit} noValidate className="space-y-3.5">
+                                <div>
+                                    <label htmlFor="create-server-name" className={STYLES.label}>밴드 / 서버 이름</label>
+                                    <input
+                                        id="create-server-name"
+                                        type="text"
+                                        className={STYLES.input}
+                                        placeholder="예: 들불 밴드 1기"
+                                        value={serverName}
+                                        onChange={e => { setServerName(e.target.value); if (createError) setCreateError(''); }}
+                                    />
+                                </div>
+                                <div>
+                                    <label htmlFor="create-server-code" className={STYLES.label}>초대 코드 (선택 · 비우면 자동 생성)</label>
+                                    <input
+                                        id="create-server-code"
+                                        type="text"
+                                        className={`${STYLES.input} uppercase tracking-wider font-mono`}
+                                        placeholder="예: FIRE01 (비워두면 6자리 자동 생성)"
+                                        value={customCode}
+                                        onChange={e => { setCustomCode(e.target.value); if (createError) setCreateError(''); }}
+                                        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleCreateSubmit(); } }}
+                                    />
+                                </div>
+                                {createError && <p role="alert" className="text-xs text-[#FF453A] ml-0.5">{createError}</p>}
+                                <button type="submit" disabled={isCreating} className={`w-full py-3.5 ${STYLES.buttonSecondary} hover:bg-white/[0.16]`}>
+                                    {isCreating ? '서버 생성 중...' : '서버 만들고 입장하기'}
+                                </button>
+                            </form>
+                        </div>
+                    </section>
+                </div>
+
+                {servers.length > 0 && (
+                    <section aria-labelledby="saved-servers-heading" className="space-y-3.5 animate-fade-in">
+                        <div className="flex items-center justify-between px-1">
+                            <h2 id="saved-servers-heading" className="text-sm font-medium text-[#A1A1A6]">내 서버 목록 ({servers.length})</h2>
+                            <span className="text-xs text-[#7A7A80]">클릭해서 바로 입장</span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                            {servers.map(srv => (
+                                <div
+                                    key={srv.id}
+                                    role="button"
+                                    tabIndex="0"
+                                    onClick={() => onEnterServer(srv)}
+                                    onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onEnterServer(srv); } }}
+                                    className="group apple-bento-card rounded-2xl p-4 flex items-center justify-between gap-3 cursor-pointer text-left"
+                                >
+                                    <div className="flex items-center space-x-3 min-w-0">
+                                        <div className="w-10 h-10 rounded-xl bg-[#30D158]/15 border border-[#30D158]/30 text-[#30D158] flex items-center justify-center font-medium text-sm shrink-0">
+                                            {(srv.name || '?').slice(0, 1)}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <div className="text-sm font-medium text-[#F5F5F7] truncate">{srv.name}</div>
+                                            <div className="text-xs font-mono text-[#A1A1A6] tracking-wide mt-0.5">#{srv.code}</div>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center space-x-1 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); onCopyInvite(srv); }}
+                                            aria-label={`${srv.name} 초대 코드 복사`}
+                                            title="초대 코드 복사"
+                                            className="p-2 rounded-full text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors"
+                                        >
+                                            <Icon name="copy" className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); onRemoveServer(srv.id); }}
+                                            aria-label={`${srv.name} 목록에서 제거`}
+                                            title="목록에서 제거"
+                                            className="p-2 rounded-full text-[#7A7A80] hover:text-[#FF453A] hover:bg-[#FF453A]/10 transition-colors"
+                                        >
+                                            <Icon name="x" className="w-3.5 h-3.5" />
+                                        </button>
+                                        <Icon name="arrow-right" className="w-4 h-4 text-[#7A7A80] group-hover:text-[#30D158] group-hover:translate-x-0.5 transition-all ml-0.5" />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                )}
+            </main>
+            <footer className="border-t border-white/[0.07] py-8 safe-bottom text-center text-[#7A7A80]">
+                <p className="text-xs font-medium tracking-tight">&copy; 2026 들불. 모든 뮤지션을 위하여.</p>
+            </footer>
+        </div>
+    );
+});
+
+const HomeView = React.memo(({ server, onExitServer, onCopyInvite, onNavigate, onOpenHelp, counts, recommendation, currentUser, onLogin, onLogout }) => {
     const topRecLabel = recommendation && recommendation.topDates.length > 0
         ? `추천 ${helpers.formatKoreanDate(recommendation.topDates[0])}`
         : `예약 ${counts.reservations}건`;
@@ -1146,7 +1386,37 @@ const HomeView = React.memo(({ onNavigate, onOpenHelp, counts, recommendation, c
 
     return (
         <section className="min-h-screen flex flex-col justify-center max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-16 animate-fade-in">
-            <h1 className="sr-only">합주실 대시보드</h1>
+            <h1 className="sr-only">{server ? `${server.name} 합주실 대시보드` : '합주실 대시보드'}</h1>
+
+            {server && (
+                <div className="mb-4 apple-glass rounded-2xl px-4 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center space-x-2.5 min-w-0">
+                        <span className="w-2 h-2 rounded-full bg-[#30D158] shrink-0" aria-hidden="true"></span>
+                        <span className="text-sm font-medium text-[#F5F5F7] truncate">{server.name}</span>
+                        <span className="text-xs font-mono text-[#A1A1A6] bg-white/[0.07] border border-white/[0.1] px-2.5 py-0.5 rounded-full shrink-0">
+                            #{server.code}
+                        </span>
+                    </div>
+                    <div className="flex items-center space-x-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => onCopyInvite(server)}
+                            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.1] text-xs font-medium text-[#F5F5F7] transition-colors"
+                        >
+                            <Icon name="copy" className="w-3.5 h-3.5" />
+                            <span>초대 복사</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={onExitServer}
+                            className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.09] text-xs font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors"
+                        >
+                            <Icon name="log-out" className="w-3.5 h-3.5" />
+                            <span>서버 변경</span>
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <GuestLoginCard currentUser={currentUser} onLogin={onLogin} onLogout={onLogout} />
 
@@ -1213,7 +1483,7 @@ const HomeView = React.memo(({ onNavigate, onOpenHelp, counts, recommendation, c
     );
 });
 
-const Sidebar = React.memo(({ currentView, onNavigate, onOpenHelp, isMobileOpen, onCloseMobile, currentUser, onLogout }) => {
+const Sidebar = React.memo(({ server, onExitServer, onCopyInvite, currentView, onNavigate, onOpenHelp, isMobileOpen, onCloseMobile, currentUser, onLogout }) => {
     useEffect(() => {
         if (!isMobileOpen) return;
         const handleEsc = (e) => { if (e.key === 'Escape') onCloseMobile(); };
@@ -1270,6 +1540,36 @@ const Sidebar = React.memo(({ currentView, onNavigate, onOpenHelp, isMobileOpen,
                             <Icon name="x" className="w-5 h-5" />
                         </button>
                     </div>
+
+                    {server && (
+                        <div className="p-3 rounded-2xl apple-surface-2 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center space-x-2 min-w-0">
+                                    <span className="w-2 h-2 rounded-full bg-[#30D158] shrink-0" aria-hidden="true"></span>
+                                    <span className="text-xs font-medium text-[#F5F5F7] truncate">{server.name}</span>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => onCopyInvite(server)}
+                                    title="초대 코드 복사"
+                                    aria-label="초대 코드 복사"
+                                    className="p-1 rounded-lg text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors shrink-0"
+                                >
+                                    <Icon name="copy" className="w-3.5 h-3.5" />
+                                </button>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-mono text-[#A1A1A6]">#{server.code}</span>
+                                <button
+                                    type="button"
+                                    onClick={() => { onCloseMobile(); onExitServer(); }}
+                                    className="text-[11px] font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors"
+                                >
+                                    서버 변경
+                                </button>
+                            </div>
+                        </div>
+                    )}
 
                     <nav className="space-y-5" aria-label="메인 메뉴">
                         <div>
@@ -2549,38 +2849,34 @@ const NoticeSection = React.memo(({ notices, onAddNotice, onAddComment, onDelete
     );
 });
 
-// --- 7. Main App ---
-const App = () => {
+// --- 7. Band Workspace (서버별 완전 독립 공간) ---
+const BandWorkspace = ({ server, onExitServer, onCopyInvite, addToast }) => {
+    const serverId = server.id;
+    const storagePrefix = `band_s_${serverId}_`;
+
     const chatRooms = useMemo(() => [
-        {id: 1, name: '자유수다방', description: '뮤지션들끼리 자유롭게 소통하세요'},
+        {id: 1, name: '자유수다방', description: '우리 밴드 멤버끼리 자유롭게 소통하세요'},
         {id: 2, name: '중고장터', description: '악기 및 장비 거래'}
     ], []);
 
     const initialRoute = useMemo(() => helpers.parseRouteFromPath(window.location.pathname, chatRooms), [chatRooms]);
     const [view, setView] = useState(initialRoute.view);
     const [activeChatId, setActiveChatId] = useState(initialRoute.activeChatId);
-    const [toasts, setToasts] = useState([]);
     const [isHelpOpen, setIsHelpOpen] = useState(false);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [newestCoordGroupId, setNewestCoordGroupId] = useState(null);
     const [isSongPlayerOpen, setIsSongPlayerOpen] = useState(false);
 
-    const addToast = useCallback((msg, onUndo = null) => {
-        const id = helpers.generateId();
-        setToasts(prev => [...prev, { id, msg, onUndo }]);
-        setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), onUndo ? 5000 : 3000);
-    }, []);
-
     const [onboardingDismissed, setOnboardingDismissed] = useStorage('band_onboarding_dismissed', false);
-    const [guestUsers, setGuestUsers] = useStorage('band_guest_users', {});
-    const [currentUser, setCurrentUser] = useStorage('band_current_user', null);
-    const [reservations, setReservations] = useStorage('band_reservations', SAMPLE_RESERVATIONS);
-    const [songs, setSongs] = useStorage('band_songs', SAMPLE_SONGS);
-    const [likedSongIds, setLikedSongIds] = useStorage('band_liked_songs', []);
-    const [notices, setNotices] = useStorage('band_notices', [{id: 'sample-notice-1', title: '앰프 사용 시 주의사항', content: '사용 후 반드시 전원을 꺼주시고 볼륨을 0으로 낮춰주세요.', comments: []}]);
-    const [coordinations, setCoordinations] = useStorage('band_coordinations', SAMPLE_COORDINATIONS);
-    const [joinedRoomIds, setJoinedRoomIds] = useStorage('band_joined_rooms', [1]);
-    const [messages, setMessages] = useStorage('band_messages', {});
+    const [guestUsers, setGuestUsers] = useStorage(`${storagePrefix}guest_users`, {});
+    const [currentUser, setCurrentUser] = useStorage(`${storagePrefix}current_user`, null);
+    const [reservations, setReservations] = useStorage(`${storagePrefix}reservations`, []);
+    const [songs, setSongs] = useStorage(`${storagePrefix}songs`, []);
+    const [likedSongIds, setLikedSongIds] = useStorage(`${storagePrefix}liked_songs`, []);
+    const [notices, setNotices] = useStorage(`${storagePrefix}notices`, []);
+    const [coordinations, setCoordinations] = useStorage(`${storagePrefix}coordinations`, []);
+    const [joinedRoomIds, setJoinedRoomIds] = useStorage(`${storagePrefix}joined_rooms`, [1]);
+    const [messages, setMessages] = useStorage(`${storagePrefix}messages`, {});
 
     const [isResModalOpen, setIsResModalOpen] = useState(false);
     const [tempRes, setTempRes] = useState(null);
@@ -2598,27 +2894,6 @@ const App = () => {
     coordinationsRef.current = coordinations;
     const noticesRef = useRef(notices);
     noticesRef.current = notices;
-
-    // 이전 버전 localStorage 데이터(시간표 형식) → 캘린더 날짜 형식 자동 마이그레이션
-    useEffect(() => {
-        if (reservations.some(r => !helpers.isDateKey(r.date))) {
-            setReservations(prev => prev.map((r, idx) => {
-                if (helpers.isDateKey(r.date)) return r;
-                return {
-                    ...r,
-                    date: helpers.getDateOffsetStr((typeof r.day === 'number' ? r.day : idx) % 7 + 1),
-                    time: r.time || '19:00 ~ 21:00'
-                };
-            }));
-        }
-        const needsCoordMigration = coordinations.some(g => {
-            const keys = Object.keys(g.slots || {});
-            return keys.length > 0 && keys.every(k => !helpers.isDateKey(k));
-        });
-        if (needsCoordMigration) {
-            setCoordinations(prev => prev.map(g => ({ ...g, slots: normalizeCoordSlots(g.slots) })));
-        }
-    }, []);
 
     const joinedRooms = chatRooms.filter(r => joinedRoomIds.includes(r.id));
     const recommendation = useMemo(() => helpers.getRecommendedDates(coordinations), [coordinations]);
@@ -2644,8 +2919,6 @@ const App = () => {
         addToast('로그아웃되었습니다.');
     }, [setCurrentUser, addToast]);
 
-    const isDbSetupError = (err) => Boolean(err && (err.code === '42501' || err.code === 'PGRST205' || err.code === '42P01'));
-
     const syncDb = useCallback((tableName, runQuery) => {
         if (!supabaseClient || disabledTablesRef.current.has(tableName)) return;
         Promise.resolve(runQuery(supabaseClient))
@@ -2670,11 +2943,11 @@ const App = () => {
         let cancelled = false;
         const tableNames = ['reservations', 'songs', 'notices', 'coordinations', 'messages'];
         Promise.all([
-            supabaseClient.from('reservations').select('*').order('created_at', { ascending: true }),
-            supabaseClient.from('songs').select('*').order('likes', { ascending: false }),
-            supabaseClient.from('notices').select('*').order('created_at', { ascending: false }),
-            supabaseClient.from('coordinations').select('*').order('created_at', { ascending: false }),
-            supabaseClient.from('messages').select('*').order('time', { ascending: true })
+            supabaseClient.from('reservations').select('*').eq('server_id', String(serverId)).order('created_at', { ascending: true }),
+            supabaseClient.from('songs').select('*').eq('server_id', String(serverId)).order('likes', { ascending: false }),
+            supabaseClient.from('notices').select('*').eq('server_id', String(serverId)).order('created_at', { ascending: false }),
+            supabaseClient.from('coordinations').select('*').eq('server_id', String(serverId)).order('created_at', { ascending: false }),
+            supabaseClient.from('messages').select('*').eq('server_id', String(serverId)).order('time', { ascending: true })
         ]).then((results) => {
             if (cancelled) return;
             const [resQ, songQ, noticeQ, coordQ, msgQ] = results;
@@ -2690,7 +2963,7 @@ const App = () => {
                 }
             });
             if (failedSetupTables.length > 0) {
-                console.warn(`Supabase 테이블(${failedSetupTables.join(', ')})이 아직 초기화되지 않았거나 권한이 없어 로컬 모드로 동작합니다. Supabase SQL Editor에서 supabase_schema.sql을 실행해 주세요.`);
+                console.warn(`Supabase 테이블(${failedSetupTables.join(', ')})이 아직 초기화되지 않았거나 권한/컬럼이 없어 로컬 모드로 동작합니다. Supabase SQL Editor에서 supabase_schema.sql을 실행해 주세요.`);
             }
             if (!resQ.error && resQ.data) setReservations(resQ.data.map(dbMappers.toReservation));
             if (!songQ.error && songQ.data) setSongs(songQ.data.map(dbMappers.toSong));
@@ -2701,7 +2974,7 @@ const App = () => {
             console.warn('Supabase 연결 실패 (로컬 모드로 동작합니다):', err);
         });
         return () => { cancelled = true; };
-    }, []);
+    }, [serverId]);
 
     const navigate = useCallback((nextView, nextChatId = null) => {
         const targetPath = helpers.buildPathFromRoute(nextView, nextChatId);
@@ -2745,18 +3018,19 @@ const App = () => {
     }, [chatRooms]);
 
     useEffect(() => {
-        if (view === 'timeline') document.title = '합주실 예약 - 들불';
-        else if (view === 'coordinate') document.title = '합주 일정 조율 - 들불';
-        else if (view === 'notices') document.title = '아지트 소식통 - 들불';
-        else if (view === 'songs') document.title = '곡 선정 도우미 - 들불';
-        else if (view === 'chat_list') document.title = '메시지 - 들불';
+        const suffix = server?.name ? ` · ${server.name}` : ' - 들불';
+        if (view === 'timeline') document.title = `합주실 예약${suffix}`;
+        else if (view === 'coordinate') document.title = `합주 일정 조율${suffix}`;
+        else if (view === 'notices') document.title = `아지트 소식통${suffix}`;
+        else if (view === 'songs') document.title = `곡 선정 도우미${suffix}`;
+        else if (view === 'chat_list') document.title = `메시지${suffix}`;
         else if (view === 'chat_room') {
             const room = chatRooms.find(r => r.id === activeChatId);
-            document.title = room ? `#${room.name} - 들불` : '메시지 - 들불';
+            document.title = room ? `#${room.name}${suffix}` : `메시지${suffix}`;
         } else {
-            document.title = '들불 - 합주실 대시보드';
+            document.title = server?.name ? `${server.name} - 들불` : '들불 - 합주실 대시보드';
         }
-    }, [view, activeChatId, chatRooms]);
+    }, [view, activeChatId, chatRooms, server]);
 
     const handleAddSong = useCallback((songData) => {
         const newSong = {
@@ -2766,9 +3040,9 @@ const App = () => {
             createdAt: Date.now()
         };
         setSongs(prev => [newSong, ...prev]);
-        syncDb('songs', db => db.from('songs').upsert([dbMappers.fromSong(newSong)]));
+        syncDb('songs', db => db.from('songs').upsert([dbMappers.fromSong(newSong, serverId)]));
         addToast(`'${newSong.title}' 곡이 추천 목록에 등록되었습니다.`);
-    }, [setSongs, syncDb, addToast]);
+    }, [serverId, setSongs, syncDb, addToast]);
 
     const handleToggleSongLike = useCallback((songId) => {
         const alreadyLiked = likedSongIds.includes(songId);
@@ -2778,8 +3052,8 @@ const App = () => {
         const nextLikes = Math.max(0, (Number(target.likes) || 0) + delta);
         setLikedSongIds(prev => alreadyLiked ? prev.filter(id => id !== songId) : [...prev, songId]);
         setSongs(prev => prev.map(s => s.id === songId ? { ...s, likes: nextLikes } : s));
-        syncDb('songs', db => db.from('songs').update({ likes: nextLikes }).eq('id', String(songId)));
-    }, [likedSongIds, setLikedSongIds, setSongs, syncDb]);
+        syncDb('songs', db => db.from('songs').update({ likes: nextLikes }).eq('id', String(songId)).eq('server_id', String(serverId)));
+    }, [serverId, likedSongIds, setLikedSongIds, setSongs, syncDb]);
 
     const handleUpdateSongMeta = useCallback((songId, patch) => {
         const target = songsRef.current.find(s => s.id === songId);
@@ -2791,27 +3065,27 @@ const App = () => {
             artwork_url: updated.artworkUrl || '',
             album: updated.album || '',
             track_view_url: updated.trackViewUrl || ''
-        }).eq('id', String(songId)));
-    }, [setSongs, syncDb]);
+        }).eq('id', String(songId)).eq('server_id', String(serverId)));
+    }, [serverId, setSongs, syncDb]);
 
     const handleDeleteReservation = useCallback((id) => {
         const target = reservations.find(r => r.id === id);
         if (!target) return;
         setReservations(prev => prev.filter(r => r.id !== id));
-        syncDb('reservations', db => db.from('reservations').delete().eq('id', String(id)));
+        syncDb('reservations', db => db.from('reservations').delete().eq('id', String(id)).eq('server_id', String(serverId)));
         addToast(`'${target.title}' 예약이 취소되었습니다.`, () => {
             setReservations(prev => prev.some(r => r.id === target.id) ? prev : [...prev, target]);
-            syncDb('reservations', db => db.from('reservations').upsert([dbMappers.fromReservation(target)]));
+            syncDb('reservations', db => db.from('reservations').upsert([dbMappers.fromReservation(target, serverId)]));
             addToast('예약이 복구되었습니다.');
         });
-    }, [reservations, setReservations, addToast, syncDb]);
+    }, [serverId, reservations, setReservations, addToast, syncDb]);
 
     const handleDeleteSong = useCallback((id) => {
         const idx = songs.findIndex(s => s.id === id);
         if (idx === -1) return;
         const target = songs[idx];
         setSongs(prev => prev.filter(s => s.id !== id));
-        syncDb('songs', db => db.from('songs').delete().eq('id', String(id)));
+        syncDb('songs', db => db.from('songs').delete().eq('id', String(id)).eq('server_id', String(serverId)));
         addToast(`'${target.title}' 추천곡이 삭제되었습니다.`, () => {
             setSongs(prev => {
                 if (prev.some(s => s.id === target.id)) return prev;
@@ -2819,17 +3093,17 @@ const App = () => {
                 copy.splice(Math.min(idx, copy.length), 0, target);
                 return copy;
             });
-            syncDb('songs', db => db.from('songs').upsert([dbMappers.fromSong(target)]));
+            syncDb('songs', db => db.from('songs').upsert([dbMappers.fromSong(target, serverId)]));
             addToast('추천곡이 복구되었습니다.');
         });
-    }, [songs, setSongs, addToast, syncDb]);
+    }, [serverId, songs, setSongs, addToast, syncDb]);
 
     const handleDeleteNotice = useCallback((id) => {
         const idx = notices.findIndex(n => n.id === id);
         if (idx === -1) return;
         const target = notices[idx];
         setNotices(prev => prev.filter(n => n.id !== id));
-        syncDb('notices', db => db.from('notices').delete().eq('id', String(id)));
+        syncDb('notices', db => db.from('notices').delete().eq('id', String(id)).eq('server_id', String(serverId)));
         addToast('소식이 삭제되었습니다.', () => {
             setNotices(prev => {
                 if (prev.some(n => n.id === target.id)) return prev;
@@ -2837,10 +3111,10 @@ const App = () => {
                 copy.splice(Math.min(idx, copy.length), 0, target);
                 return copy;
             });
-            syncDb('notices', db => db.from('notices').upsert([dbMappers.fromNotice(target)]));
+            syncDb('notices', db => db.from('notices').upsert([dbMappers.fromNotice(target, serverId)]));
             addToast('소식이 복구되었습니다.');
         });
-    }, [notices, setNotices, addToast, syncDb]);
+    }, [serverId, notices, setNotices, addToast, syncDb]);
 
     const handleSetCoordSlot = useCallback((groupId, key, memberName, mode) => {
         const targetGroup = coordinationsRef.current.find(g => g.id === groupId);
@@ -2853,8 +3127,8 @@ const App = () => {
         const updated = mode === 'add' ? [...current, memberName] : current.filter(u => u !== memberName);
         const nextSlots = { ...slots, [key]: updated };
         setCoordinations(prev => prev.map(g => g.id === groupId ? { ...g, slots: nextSlots } : g));
-        syncDb('coordinations', db => db.from('coordinations').update({ slots: nextSlots }).eq('id', String(groupId)));
-    }, [setCoordinations, syncDb]);
+        syncDb('coordinations', db => db.from('coordinations').update({ slots: nextSlots }).eq('id', String(groupId)).eq('server_id', String(serverId)));
+    }, [serverId, setCoordinations, syncDb]);
 
     const renderSubView = () => {
         switch (view) {
@@ -2918,7 +3192,7 @@ const App = () => {
                             onDeleteNotice={handleDeleteNotice}
                             onEditNotice={(id, data) => {
                                 setNotices(prev => prev.map(n => n.id === id ? {...n, ...data} : n));
-                                syncDb('notices', db => db.from('notices').update({ title: data.title, content: data.content }).eq('id', String(id)));
+                                syncDb('notices', db => db.from('notices').update({ title: data.title, content: data.content }).eq('id', String(id)).eq('server_id', String(serverId)));
                                 addToast('글이 수정되었습니다.');
                             }}
                         />
@@ -2940,19 +3214,21 @@ const App = () => {
             case 'chat_list':
                 return <ChatMainView rooms={chatRooms} joinedIds={joinedRoomIds} onJoin={id => { setJoinedRoomIds(prev => prev.includes(id) ? prev : [...prev, id]); addToast('채널에 참여했습니다.'); }} onEnter={id => navigate('chat_room', id)} />;
             case 'chat_room':
-                return activeChatId && <ChatRoomView room={chatRooms.find(r => r.id === activeChatId)} currentUserName={currentUser?.name || ''} messages={messages[activeChatId] || []} onSendMessage={(id, t) => { const senderName = currentUser?.name || '나'; const msg = { id: helpers.generateId(), sender: senderName, text: t, time: Date.now() }; setMessages(prev => ({...prev, [id]: [...(prev[id]||[]), msg]})); syncDb('messages', db => db.from('messages').insert([{ id: msg.id, room_id: id, sender: msg.sender, text: msg.text, time: msg.time }])); }} onBack={() => navigate('chat_list')} />;
+                return activeChatId && <ChatRoomView room={chatRooms.find(r => r.id === activeChatId)} currentUserName={currentUser?.name || ''} messages={messages[activeChatId] || []} onSendMessage={(id, t) => { const senderName = currentUser?.name || '나'; const msg = { id: helpers.generateId(), sender: senderName, text: t, time: Date.now() }; setMessages(prev => ({...prev, [id]: [...(prev[id]||[]), msg]})); syncDb('messages', db => db.from('messages').insert([{ id: msg.id, server_id: String(serverId), room_id: id, sender: msg.sender, text: msg.text, time: msg.time }])); }} onBack={() => navigate('chat_list')} />;
             default:
                 return null;
         }
     };
 
     return (
-        <div className="min-h-screen bg-transparent text-[#F5F5F7] font-normal">
-            <a href="#main-content" className="skip-link">본문으로 바로가기</a>
+        <>
             {view === 'home' ? (
                 <div className="min-h-screen flex flex-col">
                     <main id="main-content" tabIndex="-1" className="flex-grow outline-none">
                         <HomeView
+                            server={server}
+                            onExitServer={onExitServer}
+                            onCopyInvite={onCopyInvite}
                             onNavigate={navigate}
                             onOpenHelp={() => setIsHelpOpen(true)}
                             currentUser={currentUser}
@@ -2975,6 +3251,9 @@ const App = () => {
             ) : (
                 <div className="min-h-screen flex">
                     <Sidebar
+                        server={server}
+                        onExitServer={onExitServer}
+                        onCopyInvite={onCopyInvite}
                         currentView={view}
                         onNavigate={navigate}
                         onOpenHelp={() => setIsHelpOpen(true)}
@@ -2999,15 +3278,15 @@ const App = () => {
                         >
                             <div className="mb-2 flex items-center justify-center space-x-2">
                                 <div className="w-7 h-7 bg-white/[0.08] border border-white/[0.1] rounded-lg flex items-center justify-center"><Icon name="mic-2" className="w-3.5 h-3.5 text-[#F5F5F7]" /></div>
-                                <span className="text-sm font-medium text-[#F5F5F7]">들불</span>
+                                <span className="text-sm font-medium text-[#F5F5F7]">{server.name}</span>
                             </div>
                             <p className="text-xs font-medium tracking-tight">&copy; 2026 들불. 모든 뮤지션을 위하여.</p>
                         </footer>
                     </div>
                 </div>
             )}
-            {isResModalOpen && tempRes && <ReservationModal tempData={tempRes} onSave={d => { setReservations(prev => [...prev, d]); syncDb('reservations', db => db.from('reservations').upsert([dbMappers.fromReservation(d)])); setIsResModalOpen(false); addToast('예약이 완료되었습니다.'); }} onClose={() => setIsResModalOpen(false)} />}
-            {isGroupModalOpen && <GroupModal onSave={n => { const newGroup = {id: helpers.generateId(), name: n, members: [], slots: {}}; setCoordinations(prev => [newGroup, ...prev]); setNewestCoordGroupId(newGroup.id); syncDb('coordinations', db => db.from('coordinations').upsert([dbMappers.fromCoordination(newGroup)])); setIsGroupModalOpen(false); addToast('팀이 추가되었습니다.'); }} onClose={() => setIsGroupModalOpen(false)} />}
+            {isResModalOpen && tempRes && <ReservationModal tempData={tempRes} onSave={d => { setReservations(prev => [...prev, d]); syncDb('reservations', db => db.from('reservations').upsert([dbMappers.fromReservation(d, serverId)])); setIsResModalOpen(false); addToast('예약이 완료되었습니다.'); }} onClose={() => setIsResModalOpen(false)} />}
+            {isGroupModalOpen && <GroupModal onSave={n => { const newGroup = {id: helpers.generateId(), name: n, members: [], slots: {}}; setCoordinations(prev => [newGroup, ...prev]); setNewestCoordGroupId(newGroup.id); syncDb('coordinations', db => db.from('coordinations').upsert([dbMappers.fromCoordination(newGroup, serverId)])); setIsGroupModalOpen(false); addToast('팀이 추가되었습니다.'); }} onClose={() => setIsGroupModalOpen(false)} />}
             {isMemberModalOpen && <MemberModal onSave={n => {
                 const targetGroup = coordinationsRef.current.find(g => g.id === activeCoordGroupId);
                 if (!targetGroup) {
@@ -3020,11 +3299,11 @@ const App = () => {
                 }
                 const nextMembers = [...(targetGroup.members || []), { name: n, color: helpers.getRandomColor() }];
                 setCoordinations(prev => prev.map(g => g.id === activeCoordGroupId ? { ...g, members: nextMembers } : g));
-                syncDb('coordinations', db => db.from('coordinations').update({ members: nextMembers }).eq('id', String(targetGroup.id)));
+                syncDb('coordinations', db => db.from('coordinations').update({ members: nextMembers }).eq('id', String(targetGroup.id)).eq('server_id', String(serverId)));
                 setIsMemberModalOpen(false);
                 addToast('멤버가 초대되었습니다.');
             }} onClose={() => setIsMemberModalOpen(false)} />}
-            {isNoticeModalOpen && <NoticeModal onSave={d => { const newNotice = {...d, id: helpers.generateId(), comments:[]}; setNotices(prev => [newNotice, ...prev]); syncDb('notices', db => db.from('notices').upsert([dbMappers.fromNotice(newNotice)])); setIsNoticeModalOpen(false); addToast('글이 등록되었습니다.'); }} onClose={() => setIsNoticeModalOpen(false)} />}
+            {isNoticeModalOpen && <NoticeModal onSave={d => { const newNotice = {...d, id: helpers.generateId(), comments:[]}; setNotices(prev => [newNotice, ...prev]); syncDb('notices', db => db.from('notices').upsert([dbMappers.fromNotice(newNotice, serverId)])); setIsNoticeModalOpen(false); addToast('글이 등록되었습니다.'); }} onClose={() => setIsNoticeModalOpen(false)} />}
             {isCommentModalOpen && <CommentModal onSave={t => {
                 const targetNotice = noticesRef.current.find(nt => nt.id === activeNoticeId);
                 if (!targetNotice) {
@@ -3033,11 +3312,219 @@ const App = () => {
                 }
                 const nextComments = [...(targetNotice.comments || []), { name: currentUser?.name || '익명 뮤지션', text: t, time: Date.now() }];
                 setNotices(prev => prev.map(nt => nt.id === activeNoticeId ? { ...nt, comments: nextComments } : nt));
-                syncDb('notices', db => db.from('notices').update({ comments: nextComments }).eq('id', String(targetNotice.id)));
+                syncDb('notices', db => db.from('notices').update({ comments: nextComments }).eq('id', String(targetNotice.id)).eq('server_id', String(serverId)));
                 setIsCommentModalOpen(false);
                 addToast('댓글이 등록되었습니다.');
             }} onClose={() => setIsCommentModalOpen(false)} />}
             {isHelpOpen && <HelpModal onClose={() => setIsHelpOpen(false)} />}
+        </>
+    );
+};
+
+// --- 8. Root App (서버 로비 + 워크스페이스 라우팅) ---
+const App = () => {
+    const [servers, setServers] = useStorage('band_servers', []);
+    const [activeServerId, setActiveServerId] = useStorage('band_active_server_id', null);
+    const [toasts, setToasts] = useState([]);
+    const serversTableDisabledRef = useRef(false);
+    const serversRef = useRef(servers);
+    serversRef.current = servers;
+
+    const addToast = useCallback((msg, onUndo = null) => {
+        const id = helpers.generateId();
+        setToasts(prev => [...prev, { id, msg, onUndo }]);
+        setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), onUndo ? 5000 : 3000);
+    }, []);
+
+    const activeServer = useMemo(() => servers.find(s => s.id === activeServerId) || null, [servers, activeServerId]);
+
+    useEffect(() => {
+        if (!activeServer) {
+            document.title = '들불 - 밴드 서버 선택';
+        }
+    }, [activeServer]);
+
+    const upsertLocalServer = useCallback((srv) => {
+        setServers(prev => {
+            const exists = prev.some(item => item.id === srv.id || item.code === srv.code);
+            if (exists) {
+                return prev.map(item => (item.id === srv.id || item.code === srv.code) ? { ...item, ...srv } : item);
+            }
+            return [srv, ...prev];
+        });
+    }, [setServers]);
+
+    const handleEnterServer = useCallback((srv) => {
+        upsertLocalServer(srv);
+        setActiveServerId(srv.id);
+        window.history.replaceState({ view: 'home', activeChatId: null }, '', '/');
+        addToast(`'${srv.name}' 서버에 입장했습니다.`);
+    }, [upsertLocalServer, setActiveServerId, addToast]);
+
+    const handleJoinByCode = useCallback(async (rawCode) => {
+        const code = helpers.normalizeServerCode(rawCode);
+        if (!code) return { error: '초대 코드를 입력해 주세요.' };
+
+        const localMatch = serversRef.current.find(s => helpers.normalizeServerCode(s.code) === code);
+        if (localMatch) {
+            handleEnterServer(localMatch);
+            return { ok: true };
+        }
+
+        if (supabaseClient && !serversTableDisabledRef.current) {
+            try {
+                const { data, error } = await supabaseClient
+                    .from('servers')
+                    .select('*')
+                    .eq('code', code)
+                    .maybeSingle();
+                if (error) {
+                    if (isDbSetupError(error)) {
+                        serversTableDisabledRef.current = true;
+                    } else {
+                        console.error('Supabase 서버 조회 오류:', error);
+                    }
+                } else if (data) {
+                    handleEnterServer(dbMappers.toServer(data));
+                    return { ok: true };
+                }
+            } catch (e) {
+                console.warn('Supabase 서버 조회 실패:', e);
+            }
+        }
+
+        return { error: `'${code}' 코드의 서버를 찾을 수 없습니다. 초대 코드를 확인하거나 새 서버를 만들어 주세요.` };
+    }, [handleEnterServer]);
+
+    const handleCreateServer = useCallback(async (name, customCode = '') => {
+        const trimmedName = String(name || '').trim();
+        if (!trimmedName) return { error: '밴드 또는 서버 이름을 입력해 주세요.' };
+
+        let code = helpers.normalizeServerCode(customCode);
+        if (!code) {
+            const used = new Set(serversRef.current.map(s => helpers.normalizeServerCode(s.code)));
+            do {
+                code = helpers.generateServerCode();
+            } while (used.has(code));
+        }
+
+        if (serversRef.current.some(s => helpers.normalizeServerCode(s.code) === code)) {
+            return { error: `이미 사용 중인 초대 코드('${code}')입니다. 다른 코드를 입력하거나 비워두세요.` };
+        }
+
+        const newServer = {
+            id: `srv-${code.toLowerCase()}-${helpers.generateId().slice(-6)}`,
+            code,
+            name: trimmedName,
+            createdAt: Date.now()
+        };
+
+        if (supabaseClient && !serversTableDisabledRef.current) {
+            try {
+                const { data: existing, error: checkErr } = await supabaseClient
+                    .from('servers')
+                    .select('id')
+                    .eq('code', code)
+                    .maybeSingle();
+                if (checkErr) {
+                    if (isDbSetupError(checkErr)) {
+                        serversTableDisabledRef.current = true;
+                    }
+                } else if (existing) {
+                    return { error: `이미 사용 중인 초대 코드('${code}')입니다. 다른 코드를 입력해 주세요.` };
+                } else {
+                    const { error: insertErr } = await supabaseClient
+                        .from('servers')
+                        .insert([dbMappers.fromServer(newServer)]);
+                    if (insertErr && isDbSetupError(insertErr)) {
+                        serversTableDisabledRef.current = true;
+                    } else if (insertErr && insertErr.code === '23505') {
+                        return { error: `이미 사용 중인 초대 코드('${code}')입니다. 다른 코드를 입력해 주세요.` };
+                    }
+                }
+            } catch (e) {
+                console.warn('Supabase 서버 저장 건너뜀 (로컬 생성):', e);
+            }
+        }
+
+        upsertLocalServer(newServer);
+        setActiveServerId(newServer.id);
+        window.history.replaceState({ view: 'home', activeChatId: null }, '', '/');
+        addToast(`'${newServer.name}' 서버가 만들어졌습니다! 초대 코드: ${newServer.code}`);
+        return { ok: true };
+    }, [upsertLocalServer, setActiveServerId, addToast]);
+
+    const handleExitServer = useCallback(() => {
+        setActiveServerId(null);
+        window.history.pushState({}, '', '/');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        addToast('서버에서 나왔습니다.');
+    }, [setActiveServerId, addToast]);
+
+    const handleRemoveServer = useCallback((id) => {
+        const idx = serversRef.current.findIndex(s => s.id === id);
+        if (idx === -1) return;
+        const target = serversRef.current[idx];
+        setServers(prev => prev.filter(s => s.id !== id));
+        if (activeServerId === id) setActiveServerId(null);
+        addToast(`'${target.name}' 서버를 목록에서 제거했습니다.`, () => {
+            setServers(prev => {
+                if (prev.some(s => s.id === target.id)) return prev;
+                const copy = [...prev];
+                copy.splice(Math.min(idx, copy.length), 0, target);
+                return copy;
+            });
+            addToast('서버가 목록에 복구되었습니다.');
+        });
+    }, [activeServerId, setServers, setActiveServerId, addToast]);
+
+    const handleCopyInvite = useCallback((srv) => {
+        if (!srv) return;
+        const link = `${window.location.origin}/?server=${encodeURIComponent(srv.code)}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(link).then(() => {
+                addToast(`초대 링크와 코드(${srv.code})가 복사되었습니다.`);
+            }).catch(() => {
+                addToast(`초대 코드: ${srv.code}`);
+            });
+        } else {
+            addToast(`초대 코드: ${srv.code}`);
+        }
+    }, [addToast]);
+
+    // 초대 링크(?server=CODE)로 접속 시 해당 서버로 자동 입장
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const invitedCode = params.get('server');
+        if (!invitedCode) return;
+        handleJoinByCode(invitedCode).then((res) => {
+            if (res && res.error) {
+                addToast(res.error);
+            }
+        });
+    }, []);
+
+    return (
+        <div className="min-h-screen bg-transparent text-[#F5F5F7] font-normal">
+            <a href="#main-content" className="skip-link">본문으로 바로가기</a>
+            {activeServer ? (
+                <BandWorkspace
+                    key={activeServer.id}
+                    server={activeServer}
+                    onExitServer={handleExitServer}
+                    onCopyInvite={handleCopyInvite}
+                    addToast={addToast}
+                />
+            ) : (
+                <ServerLobbyView
+                    servers={servers}
+                    onEnterServer={handleEnterServer}
+                    onJoinByCode={handleJoinByCode}
+                    onCreateServer={handleCreateServer}
+                    onCopyInvite={handleCopyInvite}
+                    onRemoveServer={handleRemoveServer}
+                />
+            )}
             <div className="toast-container">
                 {toasts.map(t => (
                     <div key={t.id} className="toast" role="status" aria-live="polite">

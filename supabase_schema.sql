@@ -3,9 +3,18 @@
 -- 사용 방법: Supabase 대시보드 > SQL Editor > New query 에 붙여넣고 Run 클릭
 -- ============================================================
 
+-- 0. 밴드 서버(방) 테이블 (밴드별 독립 공간 분리용)
+create table if not exists public.servers (
+    id text primary key,
+    code text not null unique,
+    name text not null,
+    created_at timestamptz default now()
+);
+
 -- 1. 합주실 예약 테이블 (캘린더 날짜 기반)
 create table if not exists public.reservations (
     id text primary key,
+    server_id text not null default 'default',
     date text not null default '',
     time text not null default '',
     day integer not null default 0,
@@ -17,7 +26,8 @@ create table if not exists public.reservations (
     created_at timestamptz default now()
 );
 
--- 기존 테이블이 이미 생성되어 있을 경우 날짜/시간 컬럼 안전 추가
+-- 기존 테이블이 이미 생성되어 있을 경우 컬럼 안전 추가
+alter table public.reservations add column if not exists server_id text not null default 'default';
 alter table public.reservations add column if not exists date text not null default '';
 alter table public.reservations add column if not exists time text not null default '';
 
@@ -34,34 +44,41 @@ create table if not exists public.posts (
 -- 3. 아지트 소식통 (공지/게시글 + 댓글) 테이블
 create table if not exists public.notices (
     id text primary key,
+    server_id text not null default 'default',
     title text not null,
     content text not null,
     comments jsonb not null default '[]'::jsonb,
     created_at timestamptz default now()
 );
+alter table public.notices add column if not exists server_id text not null default 'default';
 
 -- 4. 합주 일정 조율 테이블
 create table if not exists public.coordinations (
     id text primary key,
+    server_id text not null default 'default',
     name text not null,
     members jsonb not null default '[]'::jsonb,
     slots jsonb not null default '{}'::jsonb,
     created_at timestamptz default now()
 );
+alter table public.coordinations add column if not exists server_id text not null default 'default';
 
 -- 5. 커뮤니티 채팅 메시지 테이블
 create table if not exists public.messages (
     id text primary key,
+    server_id text not null default 'default',
     room_id integer not null,
     sender text not null,
     text text not null,
     time bigint not null,
     created_at timestamptz default now()
 );
+alter table public.messages add column if not exists server_id text not null default 'default';
 
 -- 6. 곡 선정 도우미 테이블
 create table if not exists public.songs (
     id text primary key,
+    server_id text not null default 'default',
     title text not null,
     artist text not null,
     album text not null default '',
@@ -73,12 +90,20 @@ create table if not exists public.songs (
     likes integer not null default 0,
     created_at timestamptz default now()
 );
+alter table public.songs add column if not exists server_id text not null default 'default';
+
+create index if not exists idx_reservations_server_id on public.reservations(server_id);
+create index if not exists idx_notices_server_id on public.notices(server_id);
+create index if not exists idx_coordinations_server_id on public.coordinations(server_id);
+create index if not exists idx_messages_server_id on public.messages(server_id);
+create index if not exists idx_songs_server_id on public.songs(server_id);
 
 -- ============================================================
 -- 권한 부여 및 RLS (Row Level Security) 활성화 / 초기 공개 정책
 -- (추후 로그인 기능을 붙일 때 auth.uid() 기준으로 정책을 강화하세요)
 -- ============================================================
 grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.servers to anon, authenticated;
 grant select, insert, update, delete on table public.reservations to anon, authenticated;
 grant select, insert, update, delete on table public.posts to anon, authenticated;
 grant select, insert, update, delete on table public.notices to anon, authenticated;
@@ -86,12 +111,16 @@ grant select, insert, update, delete on table public.coordinations to anon, auth
 grant select, insert, update, delete on table public.messages to anon, authenticated;
 grant select, insert, update, delete on table public.songs to anon, authenticated;
 
+alter table public.servers enable row level security;
 alter table public.reservations enable row level security;
 alter table public.posts enable row level security;
 alter table public.notices enable row level security;
 alter table public.coordinations enable row level security;
 alter table public.messages enable row level security;
 alter table public.songs enable row level security;
+
+drop policy if exists "public_all_servers" on public.servers;
+create policy "public_all_servers" on public.servers for all using (true) with check (true);
 
 drop policy if exists "public_all_reservations" on public.reservations;
 create policy "public_all_reservations" on public.reservations for all using (true) with check (true);
