@@ -41,7 +41,7 @@ const STYLES = {
     input: "w-full bg-zinc-950/80 border-2 border-zinc-800 rounded-xl px-4 py-3 text-sm font-bold text-zinc-100 focus:border-zinc-400 outline-none transition-all placeholder:text-zinc-600",
     buttonPrimary: "bg-zinc-100 text-zinc-950 rounded-2xl text-sm font-black shadow-lg shadow-black/30 hover:bg-white transition-all active:scale-95 disabled:opacity-50",
     buttonSecondary: "bg-zinc-800/90 text-zinc-200 border border-zinc-700/80 rounded-2xl text-sm font-black hover:bg-zinc-700 transition-all active:scale-95",
-    sectionTitle: "text-2xl font-black text-zinc-100 tracking-tight",
+    sectionTitle: "text-xl md:text-2xl font-black text-zinc-100 tracking-tight",
     label: "block text-[10px] font-black text-zinc-400 uppercase tracking-widest mb-1.5 ml-1"
 };
 
@@ -170,14 +170,14 @@ class ErrorBoundary extends React.Component {
 }
 
 const SectionHeader = React.memo(({ title, icon, subtitle }) => (
-    <div className="mb-8">
+    <div className="mb-5 md:mb-8">
         <div className="flex items-center space-x-2 mb-1">
-            <div className="p-2 bg-zinc-800/90 border border-zinc-700/60 rounded-xl text-zinc-200">
-                <Icon name={icon} className="w-6 h-6" />
+            <div className="p-2 bg-zinc-800/90 border border-zinc-700/60 rounded-xl text-zinc-200 shrink-0">
+                <Icon name={icon} className="w-5 h-5 md:w-6 md:h-6" />
             </div>
             <h2 className={STYLES.sectionTitle}>{title}</h2>
         </div>
-        {subtitle && <p className="text-sm text-zinc-400 font-medium ml-12">{subtitle}</p>}
+        {subtitle && <p className="text-xs sm:text-sm text-zinc-400 font-medium ml-0 sm:ml-12 mt-1.5 sm:mt-0 leading-relaxed">{subtitle}</p>}
     </div>
 ));
 
@@ -246,19 +246,19 @@ const ModalLayout = ({ title, description, onClose, children, footer }) => {
             <div
                 ref={dialogRef}
                 onClick={e => e.stopPropagation()}
-                className="bg-zinc-900 border border-zinc-800 rounded-[2.5rem] shadow-2xl w-full max-w-lg overflow-hidden transform animate-zoom-in flex flex-col max-h-[90vh]"
+                className="bg-zinc-900 border border-zinc-800 rounded-3xl sm:rounded-[2.5rem] shadow-2xl w-full max-w-lg overflow-hidden transform animate-zoom-in flex flex-col max-h-[90dvh]"
             >
-                <div className="p-8 border-b border-zinc-800 flex justify-between items-center bg-zinc-900/80">
-                    <div>
-                        <h3 id="modal-title" className="text-2xl font-black text-zinc-100 tracking-tight">{title}</h3>
-                        {description && <p className="text-sm text-zinc-400 mt-1 font-bold">{description}</p>}
+                <div className="p-5 sm:p-8 border-b border-zinc-800 flex justify-between items-center gap-3 bg-zinc-900/80">
+                    <div className="min-w-0">
+                        <h3 id="modal-title" className="text-xl sm:text-2xl font-black text-zinc-100 tracking-tight">{title}</h3>
+                        {description && <p className="text-xs sm:text-sm text-zinc-400 mt-1 font-bold">{description}</p>}
                     </div>
-                    <button onClick={onClose} className="p-3 hover:bg-white/10 rounded-full text-zinc-400 transition-colors" aria-label="창 닫기" title="창 닫기 (ESC)">
-                        <Icon name="x" className="w-6 h-6" />
+                    <button onClick={onClose} className="p-2.5 sm:p-3 hover:bg-white/10 rounded-full text-zinc-400 transition-colors shrink-0" aria-label="창 닫기" title="창 닫기 (ESC)">
+                        <Icon name="x" className="w-5 h-5 sm:w-6 sm:h-6" />
                     </button>
                 </div>
-                <div className="p-8 space-y-6 overflow-y-auto custom-scrollbar">{children}</div>
-                {footer && <div className="p-8 bg-zinc-950/60 border-t border-zinc-800 flex space-x-4">{footer}</div>}
+                <div className="p-5 sm:p-8 space-y-5 sm:space-y-6 overflow-y-auto custom-scrollbar">{children}</div>
+                {footer && <div className="p-5 sm:p-8 bg-zinc-950/60 border-t border-zinc-800 flex space-x-3 sm:space-x-4">{footer}</div>}
             </div>
         </div>
     );
@@ -555,18 +555,29 @@ const HelpModal = ({ onClose }) => {
 
 // --- 6. UI Components ---
 const Header = React.memo(({ setView, currentView, onOpenHelp }) => (
-    <header className="sticky top-0 z-50 bg-zinc-950/75 backdrop-blur-md border-b border-zinc-800/80 px-4 md:px-8 py-4 flex flex-wrap gap-3 justify-between items-center" role="banner">
-        <div className="flex items-center space-x-3 cursor-pointer group" onClick={() => setView('main')} tabIndex="0" role="button" aria-label="메인 페이지로 이동" title="메인 대시보드로 이동" onKeyDown={e => e.key === 'Enter' && setView('main')}>
-            <div className="w-10 h-10 bg-zinc-100 rounded-2xl flex items-center justify-center shadow-lg shadow-black/40 group-hover:rotate-12 transition-transform">
-                <Icon name="mic-2" className="text-zinc-950 w-6 h-6" />
+    <header className="sticky top-0 z-50 bg-zinc-950/80 backdrop-blur-md border-b border-zinc-800/80 px-4 md:px-8 py-3 md:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" role="banner">
+        <div className="flex items-center justify-between w-full sm:w-auto">
+            <div className="flex items-center space-x-3 cursor-pointer group" onClick={() => setView('main')} tabIndex="0" role="button" aria-label="메인 페이지로 이동" title="메인 대시보드로 이동" onKeyDown={e => e.key === 'Enter' && setView('main')}>
+                <div className="w-9 h-9 sm:w-10 sm:h-10 bg-zinc-100 rounded-2xl flex items-center justify-center shadow-lg shadow-black/40 group-hover:rotate-12 transition-transform shrink-0">
+                    <Icon name="mic-2" className="text-zinc-950 w-5 h-5 sm:w-6 sm:h-6" />
+                </div>
+                <div>
+                    <h1 className="text-base sm:text-lg font-black text-zinc-100 leading-none">들불</h1>
+                    <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">합주실 대시보드</span>
+                </div>
             </div>
-            <div>
-                <h1 className="text-lg font-black text-zinc-100 leading-none">들불</h1>
-                <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">합주실 대시보드</span>
-            </div>
+            <button
+                onClick={onOpenHelp}
+                title="기능 사용법 보기"
+                aria-label="사용법 도움말 열기"
+                className="sm:hidden px-3 py-2 rounded-xl bg-zinc-800/90 text-zinc-200 border border-zinc-700/80 hover:bg-zinc-700 text-xs font-black flex items-center space-x-1.5 transition-all"
+            >
+                <Icon name="help-circle" className="w-4 h-4" />
+                <span>사용법</span>
+            </button>
         </div>
-        <div className="flex items-center space-x-2 md:space-x-3">
-            <nav className="flex space-x-1 bg-zinc-900 border border-zinc-800 p-1 rounded-2xl" aria-label="메인 메뉴">
+        <div className="flex items-center space-x-2 md:space-x-3 w-full sm:w-auto">
+            <nav className="flex flex-1 sm:flex-none space-x-1 bg-zinc-900 border border-zinc-800 p-1 rounded-2xl" aria-label="메인 메뉴">
                 {[
                     {id: 'main', label: '타임라인', icon: 'calendar', desc: '예약표 · 일정조율 · 소식통'},
                     {id: 'marketplace', label: '시장통', icon: 'users', desc: '밴드 멤버 모집'},
@@ -576,7 +587,7 @@ const Header = React.memo(({ setView, currentView, onOpenHelp }) => (
                         key={item.id}
                         onClick={() => setView(item.id)} 
                         title={item.desc}
-                        className={`px-3 md:px-5 py-2.5 rounded-xl text-xs md:text-sm font-black transition-all flex items-center space-x-1.5 md:space-x-2 ${currentView === item.id || (item.id === 'chat_list' && currentView === 'chat_room') ? 'bg-zinc-100 text-zinc-950 shadow-sm' : 'text-zinc-400 hover:text-zinc-200'}`}
+                        className={`flex-1 sm:flex-none justify-center px-3 md:px-5 py-2 sm:py-2.5 rounded-xl text-xs md:text-sm font-black transition-all flex items-center space-x-1.5 md:space-x-2 ${currentView === item.id || (item.id === 'chat_list' && currentView === 'chat_room') ? 'bg-zinc-100 text-zinc-950 shadow-sm' : 'text-zinc-400 hover:text-zinc-200'}`}
                         aria-current={currentView === item.id ? 'page' : undefined}
                     >
                         <Icon name={item.icon} className="w-4 h-4" />
@@ -588,10 +599,10 @@ const Header = React.memo(({ setView, currentView, onOpenHelp }) => (
                 onClick={onOpenHelp}
                 title="기능 사용법 보기"
                 aria-label="사용법 도움말 열기"
-                className="px-3.5 py-2.5 rounded-2xl bg-zinc-800/90 text-zinc-200 border border-zinc-700/80 hover:bg-zinc-700 text-xs font-black flex items-center space-x-1.5 transition-all"
+                className="hidden sm:flex px-3.5 py-2.5 rounded-2xl bg-zinc-800/90 text-zinc-200 border border-zinc-700/80 hover:bg-zinc-700 text-xs font-black items-center space-x-1.5 transition-all shrink-0"
             >
                 <Icon name="help-circle" className="w-4 h-4" />
-                <span className="hidden sm:inline">사용법</span>
+                <span>사용법</span>
             </button>
         </div>
     </header>
@@ -660,14 +671,19 @@ const TimetableSection = React.memo(({ reservations, onSlotClick, onCancelSelect
             )}
 
             <div className={STYLES.card}>
-                <div className="grid grid-cols-8 divide-x divide-zinc-800/70 border-b border-zinc-800 bg-zinc-950/60 text-center font-black text-zinc-400 text-[10px] sticky top-0 z-20 tracking-widest">
-                    <div className="py-4 px-2">시간</div>
-                    {DAYS.map((d, i) => <div key={i} className={`py-4 px-2 flex-1 ${i >= 5 ? 'text-zinc-500' : 'text-zinc-300'}`}>{d}</div>)}
+                <div className="sm:hidden px-4 py-2 bg-zinc-950/80 border-b border-zinc-800/80 text-[11px] font-bold text-zinc-400 text-center">
+                    ← 표를 좌우로 밀어 월~일 전체를 확인하세요 →
                 </div>
-                <div className="overflow-y-auto custom-scrollbar h-[650px] relative bg-zinc-900/40" onMouseLeave={() => setHoverCell(null)}>
-                    {timeSlots.map((slot, idx) => (
-                        <div key={idx} className={`grid grid-cols-8 divide-x divide-zinc-800/50 h-12 items-stretch ${slot.m === 0 ? 'border-t border-zinc-800/80' : 'border-t border-zinc-800/30'}`}>
-                            <div className="flex items-start justify-center pt-3 bg-zinc-950/40 text-[10px] text-zinc-500 font-black">{slot.label}</div>
+                <div className="overflow-x-auto custom-scrollbar">
+                    <div className="min-w-[580px]">
+                        <div className="grid grid-cols-8 divide-x divide-zinc-800/70 border-b border-zinc-800 bg-zinc-950/60 text-center font-black text-zinc-400 text-[10px] sticky top-0 z-20 tracking-widest">
+                            <div className="py-3.5 sm:py-4 px-2">시간</div>
+                            {DAYS.map((d, i) => <div key={i} className={`py-3.5 sm:py-4 px-2 flex-1 ${i >= 5 ? 'text-zinc-500' : 'text-zinc-300'}`}>{d}</div>)}
+                        </div>
+                        <div className="overflow-y-auto custom-scrollbar h-[480px] sm:h-[580px] lg:h-[650px] relative bg-zinc-900/40" onMouseLeave={() => setHoverCell(null)}>
+                            {timeSlots.map((slot, idx) => (
+                                <div key={idx} className={`grid grid-cols-8 divide-x divide-zinc-800/50 h-12 items-stretch ${slot.m === 0 ? 'border-t border-zinc-800/80' : 'border-t border-zinc-800/30'}`}>
+                                    <div className="flex items-start justify-center pt-3 bg-zinc-950/40 text-[10px] text-zinc-500 font-black">{slot.label}</div>
                             {DAYS.map((dayName, dayIdx) => {
                                 const res = reservationMap[`${dayIdx}-${idx}`];
                                 const isSelecting = selection && selection.day === dayIdx;
@@ -726,6 +742,8 @@ const TimetableSection = React.memo(({ reservations, onSlotClick, onCancelSelect
                             })}
                         </div>
                     ))}
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -761,22 +779,22 @@ const MarketplaceDetail = React.memo(({ posts, onAddPost, onDeletePost, onJoinSe
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                     {posts.map(post => (
-                        <div key={post.id} className={`${STYLES.card} p-8 flex flex-col h-full border-t-4 border-t-zinc-500`}>
-                            <div className="flex justify-between items-start mb-6">
+                        <div key={post.id} className={`${STYLES.card} p-6 md:p-8 flex flex-col h-full border-t-4 border-t-zinc-500`}>
+                            <div className="flex justify-between items-start mb-5 md:mb-6">
                                 <span className="px-3 py-1.5 bg-zinc-800 text-zinc-300 text-[10px] font-black rounded-lg uppercase tracking-widest">{post.genre}</span>
                                 <button onClick={() => onDeletePost(post.id)} className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-bold text-zinc-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" aria-label="공고 삭제" title="공고 삭제">
                                     <Icon name="trash-2" className="w-3.5 h-3.5" />
                                     <span>삭제</span>
                                 </button>
                             </div>
-                            <h3 className="text-2xl font-black text-zinc-100 mb-3">{post.title}</h3>
-                            <p className="text-sm text-zinc-400 mb-8 font-medium leading-relaxed flex-grow">{post.appeal}</p>
-                            <div className="space-y-3 bg-zinc-950/60 border border-zinc-800/80 p-5 rounded-2xl">
+                            <h3 className="text-xl md:text-2xl font-black text-zinc-100 mb-3">{post.title}</h3>
+                            <p className="text-sm text-zinc-400 mb-6 md:mb-8 font-medium leading-relaxed flex-grow">{post.appeal}</p>
+                            <div className="space-y-3 bg-zinc-950/60 border border-zinc-800/80 p-4 md:p-5 rounded-2xl">
                                 <div className="text-[10px] font-black text-zinc-500 uppercase tracking-widest mb-1">모집 세션 (이름 입력 후 지원)</div>
                                 {post.instruments.map((inst, idx) => {
                                     const key = `${post.id}-${idx}`;
                                     return (
-                                        <div key={idx} className="flex items-center justify-between gap-2 bg-zinc-900 p-3 rounded-xl border border-zinc-800 shadow-sm">
+                                        <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 bg-zinc-900 p-3 rounded-xl border border-zinc-800 shadow-sm">
                                             <span className="text-sm font-black text-zinc-200 shrink-0">{inst.type}</span>
                                             {inst.member ? (
                                                 <div className="flex items-center space-x-1.5">
@@ -791,11 +809,11 @@ const MarketplaceDetail = React.memo(({ posts, onAddPost, onDeletePost, onJoinSe
                                                     </button>
                                                 </div>
                                             ) : (
-                                                <div className="flex space-x-1.5">
+                                                <div className="flex space-x-1.5 w-full sm:w-auto">
                                                     <input
                                                         type="text"
                                                         aria-label={`${inst.type} 지원자 이름`}
-                                                        className="text-xs bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-600 rounded-lg px-2.5 py-1.5 outline-none focus:border-zinc-400 w-24 font-bold"
+                                                        className="text-xs bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-600 rounded-lg px-2.5 py-1.5 outline-none focus:border-zinc-400 min-w-0 flex-1 sm:flex-none sm:w-28 font-bold"
                                                         placeholder="내 이름"
                                                         value={applicantNames[key] || ''}
                                                         onChange={e => setApplicantNames(prev => ({ ...prev, [key]: e.target.value }))}
@@ -898,34 +916,34 @@ const ChatRoomView = React.memo(({ room, messages, onSendMessage, onBack }) => {
     };
 
     return (
-        <section className="max-w-3xl mx-auto h-[82vh] flex flex-col bg-zinc-900/90 backdrop-blur-md shadow-2xl rounded-[3rem] overflow-hidden my-6 border border-zinc-800 animate-fade-in">
-            <div className="p-6 md:p-8 bg-zinc-950 border-b border-zinc-800 text-zinc-100 flex items-center justify-between">
-                <div className="flex items-center space-x-4">
-                    <button onClick={onBack} className="flex items-center space-x-1 px-3 py-2 hover:bg-white/10 rounded-xl transition-colors text-xs font-black text-zinc-300" aria-label="채널 목록으로 돌아가기" title="채널 목록으로 돌아가기">
+        <section className="max-w-3xl mx-3 sm:mx-auto h-[calc(100dvh-145px)] sm:h-[82vh] flex flex-col bg-zinc-900/90 backdrop-blur-md shadow-2xl rounded-3xl sm:rounded-[3rem] overflow-hidden my-3 sm:my-6 border border-zinc-800 animate-fade-in">
+            <div className="p-4 sm:p-6 md:p-8 bg-zinc-950 border-b border-zinc-800 text-zinc-100 flex items-center justify-between">
+                <div className="flex items-center space-x-3 sm:space-x-4 min-w-0">
+                    <button onClick={onBack} className="flex items-center space-x-1 px-2.5 sm:px-3 py-2 hover:bg-white/10 rounded-xl transition-colors text-xs font-black text-zinc-300 shrink-0" aria-label="채널 목록으로 돌아가기" title="채널 목록으로 돌아가기">
                         <Icon name="chevron-left" className="w-5 h-5" />
                         <span>목록</span>
                     </button>
-                    <div>
-                        <h3 className="font-black text-xl">#{room?.name}</h3>
-                        <p className="text-xs font-bold text-zinc-400">{room?.description}</p>
+                    <div className="min-w-0">
+                        <h3 className="font-black text-lg sm:text-xl truncate">#{room?.name}</h3>
+                        <p className="text-xs font-bold text-zinc-400 truncate">{room?.description}</p>
                     </div>
                 </div>
             </div>
-            <div ref={scrollRef} className="flex-grow overflow-y-auto p-6 md:p-8 space-y-6 custom-scrollbar bg-zinc-950/40">
+            <div ref={scrollRef} className="flex-grow overflow-y-auto p-4 sm:p-6 md:p-8 space-y-4 sm:space-y-6 custom-scrollbar bg-zinc-950/40">
                 {messages.length === 0 ? (
                     <div className="h-full flex items-center justify-center text-sm font-bold text-zinc-500">
                         첫 메시지를 남겨 대화를 시작해 보세요!
                     </div>
                 ) : messages.map((m, i) => (
                     <div key={i} className={`flex ${m.isMine ? 'justify-end' : 'justify-start'}`}>
-                        <div className={`max-w-[75%] p-4 rounded-2xl shadow-sm ${m.isMine ? 'bg-zinc-100 text-zinc-950 rounded-tr-none' : 'bg-zinc-800 text-zinc-100 rounded-tl-none border border-zinc-700'}`}>
+                        <div className={`max-w-[85%] sm:max-w-[75%] p-3.5 sm:p-4 rounded-2xl shadow-sm ${m.isMine ? 'bg-zinc-100 text-zinc-950 rounded-tr-none' : 'bg-zinc-800 text-zinc-100 rounded-tl-none border border-zinc-700'}`}>
                             {!m.isMine && <div className="text-[10px] font-black text-zinc-400 mb-1">{m.sender}</div>}
-                            <div className="text-sm font-bold leading-relaxed">{m.text}</div>
+                            <div className="text-sm font-bold leading-relaxed break-words">{m.text}</div>
                         </div>
                     </div>
                 ))}
             </div>
-            <div className="p-6 md:p-8 bg-zinc-900 border-t border-zinc-800 flex space-x-3">
+            <div className="p-4 sm:p-6 md:p-8 bg-zinc-900 border-t border-zinc-800 flex space-x-2.5 sm:space-x-3">
                 <input
                     type="text"
                     aria-label="채팅 메시지 입력"
@@ -935,7 +953,7 @@ const ChatRoomView = React.memo(({ room, messages, onSendMessage, onBack }) => {
                     onChange={e => setText(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && handleSend()}
                 />
-                <button onClick={handleSend} title="메시지 전송" aria-label="메시지 전송" className="bg-zinc-100 text-zinc-950 px-5 py-4 rounded-xl shadow-lg hover:bg-white transition-all active:scale-90 flex items-center space-x-1.5 font-black text-sm shrink-0">
+                <button onClick={handleSend} title="메시지 전송" aria-label="메시지 전송" className="bg-zinc-100 text-zinc-950 px-4 sm:px-5 py-3.5 sm:py-4 rounded-xl shadow-lg hover:bg-white transition-all active:scale-90 flex items-center space-x-1.5 font-black text-sm shrink-0">
                     <Icon name="send" className="w-4 h-4" />
                     <span className="hidden sm:inline">전송</span>
                 </button>
@@ -1051,14 +1069,19 @@ const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember
                                 )}
                             </div>
                             
-                            <div className="grid grid-cols-8 gap-2 md:gap-3 mb-4">
-                                <div></div>
-                                {DAYS.map(d => <div key={d} className="text-center text-xs font-black text-zinc-400">{d}</div>)}
+                            <div className="sm:hidden text-[11px] font-bold text-zinc-400 text-center mb-3">
+                                ← 표를 좌우로 밀어 요일을 확인하고 눌러 선택하세요 →
                             </div>
-                            <div className="space-y-2.5">
-                                {timeLabels.map((time, rowIdx) => (
-                                    <div key={rowIdx} className="grid grid-cols-8 gap-2 md:gap-3 h-11">
-                                        <div className="flex items-center justify-center text-[11px] font-black text-zinc-500">{time}</div>
+                            <div className="overflow-x-auto custom-scrollbar pb-1">
+                                <div className="min-w-[460px]">
+                                    <div className="grid grid-cols-8 gap-2 md:gap-3 mb-4">
+                                        <div></div>
+                                        {DAYS.map(d => <div key={d} className="text-center text-xs font-black text-zinc-400">{d}</div>)}
+                                    </div>
+                                    <div className="space-y-2.5">
+                                        {timeLabels.map((time, rowIdx) => (
+                                            <div key={rowIdx} className="grid grid-cols-8 gap-2 md:gap-3 h-11">
+                                                <div className="flex items-center justify-center text-[11px] font-black text-zinc-500">{time}</div>
                                         {DAYS.map((dayName, colIdx) => {
                                             const key = `${colIdx}-${rowIdx}`;
                                             const membersAtSlot = activeGroup.slots?.[key] || [];
@@ -1102,7 +1125,7 @@ const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember
                                                             : (count > 0 ? '#10b981' : '#27272a'),
                                                         opacity: activeMemberName ? (isSelectedByCurrent ? 1 : 0.65) : (count > 0 ? heatmapOpacity : 0.8)
                                                     }}
-                                                    className={`rounded-xl transition-all border-2 flex items-center justify-center relative ${activeMemberName ? 'cursor-pointer' : 'cursor-default'} ${isSelectedByCurrent || (!activeMemberName && count > 0) ? 'border-zinc-200/80 shadow-md scale-[1.03]' : 'border-transparent hover:bg-zinc-700'}`}
+                                                    className={`rounded-xl transition-all border-2 flex items-center justify-center relative touch-manipulation ${activeMemberName ? 'cursor-pointer' : 'cursor-default'} ${isSelectedByCurrent || (!activeMemberName && count > 0) ? 'border-zinc-200/80 shadow-md scale-[1.03]' : 'border-transparent hover:bg-zinc-700'}`}
                                                     title={
                                                         activeMemberName
                                                             ? `${dayName}요일 ${time} — 클릭 또는 드래그해 선택`
@@ -1120,10 +1143,12 @@ const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember
                                         })}
                                     </div>
                                 ))}
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     ) : (
-                        <div className="h-[500px] flex flex-col items-center justify-center text-center bg-zinc-900/70 backdrop-blur-md rounded-[3rem] border-2 border-dashed border-zinc-800 p-8">
+                        <div className="min-h-[340px] lg:h-[500px] flex flex-col items-center justify-center text-center bg-zinc-900/70 backdrop-blur-md rounded-3xl sm:rounded-[3rem] border-2 border-dashed border-zinc-800 p-6 sm:p-8">
                             <div className="p-4 bg-zinc-800 text-zinc-200 rounded-2xl mb-4">
                                 <Icon name="layout-grid" className="w-8 h-8" />
                             </div>
@@ -1161,10 +1186,10 @@ const NoticeSection = React.memo(({ notices, onAddNotice, onAddComment, onDelete
                     const commentCount = n.comments?.length || 0;
                     const isOpen = Boolean(openCommentIds[n.id]);
                     return (
-                        <div key={n.id} className={`${STYLES.card} p-8 md:p-10 flex flex-col justify-between`}>
+                        <div key={n.id} className={`${STYLES.card} p-6 md:p-10 flex flex-col justify-between`}>
                             <div>
-                                <div className="flex justify-between items-start gap-4 mb-4">
-                                    <h4 className="text-xl md:text-2xl font-black text-zinc-100">{n.title}</h4>
+                                <div className="flex flex-wrap justify-between items-start gap-3 mb-4">
+                                    <h4 className="text-lg sm:text-xl md:text-2xl font-black text-zinc-100">{n.title}</h4>
                                     <div className="flex items-center space-x-1 shrink-0">
                                         <button onClick={() => setEditingNotice(n)} className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-bold text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 rounded-lg transition-all" aria-label="소식 수정" title="글 수정">
                                             <Icon name="edit-3" className="w-3.5 h-3.5" />
@@ -1475,30 +1500,30 @@ const App = () => {
                                 </div>
                                 <div className="lg:col-span-1">
                                     <SectionHeader title="나의 메시지" icon="message-square" subtitle="채널에 바로 입장하세요." />
-                                    <div className="h-[650px]">
+                                    <div className="h-[300px] lg:h-[650px]">
                                         <ChatPreview joinedRooms={joinedRooms} messages={messages} onEnterRoom={id => navigate('chat_room', id)} onSeeAll={() => navigate('chat_list')} />
                                     </div>
                                 </div>
                             </div>
                         </section>
-                        <section className="bg-zinc-950/55 backdrop-blur-md py-20 border-y border-zinc-800/80 shadow-sm">
+                        <section className="bg-zinc-950/55 backdrop-blur-md py-12 md:py-20 border-y border-zinc-800/80 shadow-sm">
                             <div className="max-w-7xl mx-auto px-4 md:px-8">
-                                <div className="flex justify-between items-end mb-10">
+                                <div className="flex flex-wrap gap-3 justify-between items-end mb-8 md:mb-10">
                                     <SectionHeader title="새로운 시장통" icon="users-2" subtitle="현재 팀원을 구하고 있는 공고들입니다. 카드를 누르면 시장통으로 이동합니다." />
-                                    <button onClick={() => navigate('marketplace')} className="text-sm font-black text-zinc-200 hover:text-white hover:underline mb-2 shrink-0">공고 전체보기 →</button>
+                                    <button onClick={() => navigate('marketplace')} className="text-xs sm:text-sm font-black text-zinc-200 hover:text-white hover:underline mb-2 shrink-0">공고 전체보기 →</button>
                                 </div>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
                                     {posts.slice(0, 3).map(p => (
-                                        <div key={p.id} onClick={() => navigate('marketplace')} tabIndex="0" role="button" onKeyDown={e => e.key === 'Enter' && navigate('marketplace')} className={`${STYLES.card} p-8 cursor-pointer group`}>
+                                        <div key={p.id} onClick={() => navigate('marketplace')} tabIndex="0" role="button" onKeyDown={e => e.key === 'Enter' && navigate('marketplace')} className={`${STYLES.card} p-6 md:p-8 cursor-pointer group`}>
                                             <span className="text-[10px] font-black text-zinc-300 bg-zinc-800 px-2.5 py-1 rounded-lg mb-3 inline-block">모집중 · {p.genre}</span>
-                                            <h3 className="text-xl font-black text-zinc-100 group-hover:text-white transition-colors">{p.title}</h3>
+                                            <h3 className="text-lg md:text-xl font-black text-zinc-100 group-hover:text-white transition-colors">{p.title}</h3>
                                             <p className="text-sm text-zinc-400 mt-2 line-clamp-2 font-bold">{p.appeal}</p>
                                         </div>
                                     ))}
                                 </div>
                             </div>
                         </section>
-                        <div className="max-w-7xl mx-auto px-4 md:px-8 space-y-16">
+                        <div className="max-w-7xl mx-auto px-4 md:px-8 space-y-12 md:space-y-16">
                             <CoordinationSection
                                 coordinations={coordinations}
                                 onAddGroup={() => setIsGroupModalOpen(true)}

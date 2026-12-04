@@ -5,6 +5,8 @@ body {
     background: linear-gradient(160deg, #060708 0%, #0b0c0e 50%, #07080a 100%);
     color: #f4f4f5;
     min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
 }
 
 #root {
@@ -137,12 +139,15 @@ body {
 /* Toast Notifications */
 .toast-container {
     position: fixed;
-    bottom: 2rem;
+    bottom: 1.25rem;
     left: 50%;
     transform: translateX(-50%);
     z-index: 1000;
+    width: calc(100% - 2rem);
+    max-width: 28rem;
     display: flex;
     flex-direction: column;
+    align-items: center;
     gap: 0.5rem;
     pointer-events: none;
 }
@@ -160,6 +165,8 @@ body {
     pointer-events: auto;
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    max-width: 100%;
     gap: 0.75rem;
 }
 
