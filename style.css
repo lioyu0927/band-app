@@ -33,6 +33,7 @@
 html {
     font-size: 16px;
     scroll-behavior: smooth;
+    color-scheme: dark;
 }
 
 body {
@@ -284,6 +285,48 @@ body {
 :focus-visible {
     outline: 2px solid var(--accent-green);
     outline-offset: 2px;
+}
+
+/* Apple Style Audio Range Slider */
+.apple-range {
+    -webkit-appearance: none;
+    appearance: none;
+    background: rgba(255, 255, 255, 0.16);
+    height: 6px;
+    border-radius: 9999px;
+    cursor: pointer;
+    transition: height 0.15s var(--ease-apple);
+}
+
+.apple-range:hover {
+    height: 8px;
+}
+
+.apple-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    background: #F5F5F7;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    border: 2px solid #30D158;
+    cursor: pointer;
+    transition: transform 0.15s var(--ease-apple);
+}
+
+.apple-range::-webkit-slider-thumb:hover {
+    transform: scale(1.18);
+}
+
+.apple-range::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    background: #F5F5F7;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    border: 2px solid #30D158;
+    cursor: pointer;
 }
 
 /* Dynamic Island Pill Toast Notifications */

@@ -59,15 +59,39 @@ create table if not exists public.messages (
     created_at timestamptz default now()
 );
 
+-- 6. 곡 선정 도우미 테이블
+create table if not exists public.songs (
+    id text primary key,
+    title text not null,
+    artist text not null,
+    album text not null default '',
+    artwork_url text not null default '',
+    preview_url text not null default '',
+    track_view_url text not null default '',
+    recommended_by text not null,
+    memo text not null default '',
+    likes integer not null default 0,
+    created_at timestamptz default now()
+);
+
 -- ============================================================
--- RLS (Row Level Security) 활성화 및 초기 공개 정책
+-- 권한 부여 및 RLS (Row Level Security) 활성화 / 초기 공개 정책
 -- (추후 로그인 기능을 붙일 때 auth.uid() 기준으로 정책을 강화하세요)
 -- ============================================================
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.reservations to anon, authenticated;
+grant select, insert, update, delete on table public.posts to anon, authenticated;
+grant select, insert, update, delete on table public.notices to anon, authenticated;
+grant select, insert, update, delete on table public.coordinations to anon, authenticated;
+grant select, insert, update, delete on table public.messages to anon, authenticated;
+grant select, insert, update, delete on table public.songs to anon, authenticated;
+
 alter table public.reservations enable row level security;
 alter table public.posts enable row level security;
 alter table public.notices enable row level security;
 alter table public.coordinations enable row level security;
 alter table public.messages enable row level security;
+alter table public.songs enable row level security;
 
 drop policy if exists "public_all_reservations" on public.reservations;
 create policy "public_all_reservations" on public.reservations for all using (true) with check (true);
@@ -83,6 +107,9 @@ create policy "public_all_coordinations" on public.coordinations for all using (
 
 drop policy if exists "public_all_messages" on public.messages;
 create policy "public_all_messages" on public.messages for all using (true) with check (true);
+
+drop policy if exists "public_all_songs" on public.songs;
+create policy "public_all_songs" on public.songs for all using (true) with check (true);
 
 -- ============================================================
 -- 초기 예시 데이터 (중복 실행해도 안전합니다)
@@ -114,7 +141,18 @@ insert into public.coordinations (id, name, members, slots)
 values (
     'sample-coord-1',
     '예시: 들불 밴드 1기',
-    '[{"name":"김기타","color":"#6366f1"},{"name":"박드럼","color":"#10b981"}]'::jsonb,
-    '{"2-10":["김기타","박드럼"],"2-11":["김기타","박드럼"],"4-11":["김기타"],"5-5":["김기타","박드럼"],"5-6":["박드럼"]}'::jsonb
+    '[{"name":"김기타","color":"#6366f1"},{"name":"박드럼","color":"#10b981"},{"name":"이베이스","color":"#f59e0b"}]'::jsonb,
+    jsonb_build_object(
+        to_char(current_date + 2, 'YYYY-MM-DD'), '["김기타","박드럼"]'::jsonb,
+        to_char(current_date + 3, 'YYYY-MM-DD'), '["김기타","박드럼","이베이스"]'::jsonb,
+        to_char(current_date + 5, 'YYYY-MM-DD'), '["김기타","이베이스"]'::jsonb
+    )
 )
+on conflict (id) do nothing;
+
+insert into public.songs (id, title, artist, album, recommended_by, memo, likes)
+values
+    ('sample-song-1', '한 페이지가 될 수 있게', 'DAY6', 'The Book of Us : Gravity', '김기타', '다같이 신나게 시작하기 좋은 오프닝 곡!', 4),
+    ('sample-song-2', '주저하는 연인들을 위해', '잔나비', '전설', '박드럼', '건반이랑 보컬 호흡 맞추기 좋을 것 같아요.', 2),
+    ('sample-song-3', 'NO PAIN', '실리카겔', 'NO PAIN', '이베이스', '기타 리프가 멋져서 꼭 한 번 합주해보고 싶어요!', 1)
 on conflict (id) do nothing;

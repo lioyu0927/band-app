@@ -4,14 +4,30 @@ const { useState, useEffect, useRef, useMemo, useCallback } = React;
 const supabaseClient = (() => {
     try {
         const cfg = window.SUPABASE_CONFIG;
-        if (window.supabase && cfg && cfg.url && cfg.anonKey && cfg.url.trim() && cfg.anonKey.trim()) {
-            return window.supabase.createClient(cfg.url.trim(), cfg.anonKey.trim());
+        const url = cfg && typeof cfg.url === 'string' ? cfg.url.trim() : '';
+        const anonKey = cfg && typeof cfg.anonKey === 'string' ? cfg.anonKey.trim() : '';
+        if (window.supabase && /^https?:\/\//i.test(url) && anonKey) {
+            return window.supabase.createClient(url, anonKey);
         }
     } catch (e) {
         console.warn('Supabase 초기화 건너뜀 (로컬 모드 사용):', e);
     }
     return null;
 })();
+
+const normalizeCoordSlots = (rawSlots) => {
+    if (!rawSlots || typeof rawSlots !== 'object' || Array.isArray(rawSlots)) return {};
+    const keys = Object.keys(rawSlots);
+    if (keys.length === 0 || keys.some(k => /^\d{4}-\d{2}-\d{2}$/.test(k))) return rawSlots;
+    const migrated = {};
+    Object.entries(rawSlots).forEach(([k, members], i) => {
+        const offset = (parseInt(k.split('-')[0], 10) || i) % 7 + 1;
+        const dk = getDateOffsetStr(offset);
+        const merged = new Set([...(migrated[dk] || []), ...(Array.isArray(members) ? members : [])]);
+        migrated[dk] = Array.from(merged);
+    });
+    return migrated;
+};
 
 const dbMappers = {
     toReservation: (row) => ({
@@ -33,17 +49,40 @@ const dbMappers = {
         name: r.name,
         color: r.color || '#6366f1'
     }),
-    toPost: (row) => ({ id: row.id, title: row.title, genre: row.genre, appeal: row.appeal, instruments: Array.isArray(row.instruments) ? row.instruments : [] }),
-    fromPost: (p) => ({ id: String(p.id), title: p.title, genre: p.genre, appeal: p.appeal, instruments: p.instruments || [] }),
+    toSong: (row) => ({
+        id: row.id,
+        title: row.title,
+        artist: row.artist,
+        album: row.album || '',
+        artworkUrl: row.artwork_url || '',
+        previewUrl: row.preview_url || '',
+        trackViewUrl: row.track_view_url || '',
+        recommendedBy: row.recommended_by || '익명',
+        memo: row.memo || '',
+        likes: Number(row.likes) || 0,
+        createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now()
+    }),
+    fromSong: (s) => ({
+        id: String(s.id),
+        title: s.title,
+        artist: s.artist,
+        album: s.album || '',
+        artwork_url: s.artworkUrl || '',
+        preview_url: s.previewUrl || '',
+        track_view_url: s.trackViewUrl || '',
+        recommended_by: s.recommendedBy || '익명',
+        memo: s.memo || '',
+        likes: Number(s.likes) || 0
+    }),
     toNotice: (row) => ({ id: row.id, title: row.title, content: row.content, comments: Array.isArray(row.comments) ? row.comments : [] }),
     fromNotice: (n) => ({ id: String(n.id), title: n.title, content: n.content, comments: n.comments || [] }),
-    toCoordination: (row) => ({ id: row.id, name: row.name, members: Array.isArray(row.members) ? row.members : [], slots: row.slots && typeof row.slots === 'object' ? row.slots : {} }),
+    toCoordination: (row) => ({ id: row.id, name: row.name, members: Array.isArray(row.members) ? row.members : [], slots: normalizeCoordSlots(row.slots) }),
     fromCoordination: (c) => ({ id: String(c.id), name: c.name, members: c.members || [], slots: c.slots || {} }),
     toMessagesMap: (rows) => {
         const map = {};
         (rows || []).forEach(row => {
             if (!map[row.room_id]) map[row.room_id] = [];
-            map[row.room_id].push({ id: row.id, sender: row.sender, text: row.text, time: Number(row.time) || Date.now(), isMine: row.sender === '나' });
+            map[row.room_id].push({ id: row.id, sender: row.sender, text: row.text, time: Number(row.time) || Date.now() });
         });
         return map;
     }
@@ -51,7 +90,6 @@ const dbMappers = {
 
 // --- 1. Constants & Styles ---
 const THEME_COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ef4444', '#06b6d4', '#f97316', '#84cc16'];
-const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 const CALENDAR_DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 const formatDateKey = (d) => {
@@ -80,6 +118,48 @@ const SAMPLE_RESERVATIONS = [
     { id: 'sample-res-1', date: getDateOffsetStr(1), time: '19:00 ~ 21:00', title: '[예시] 들불 정기 합주', name: '김뮤직', color: '#6366f1' }
 ];
 
+const SAMPLE_SONGS = [
+    {
+        id: 'sample-song-1',
+        title: '한 페이지가 될 수 있게',
+        artist: 'DAY6',
+        album: 'The Book of Us : Gravity',
+        artworkUrl: '',
+        previewUrl: '',
+        trackViewUrl: '',
+        recommendedBy: '김기타',
+        memo: '다같이 신나게 시작하기 좋은 오프닝 곡!',
+        likes: 4,
+        createdAt: Date.now() - 300000
+    },
+    {
+        id: 'sample-song-2',
+        title: '주저하는 연인들을 위해',
+        artist: '잔나비',
+        album: '전설',
+        artworkUrl: '',
+        previewUrl: '',
+        trackViewUrl: '',
+        recommendedBy: '박드럼',
+        memo: '건반이랑 보컬 호흡 맞추기 좋을 것 같아요.',
+        likes: 2,
+        createdAt: Date.now() - 200000
+    },
+    {
+        id: 'sample-song-3',
+        title: 'NO PAIN',
+        artist: '실리카겔',
+        album: 'NO PAIN',
+        artworkUrl: '',
+        previewUrl: '',
+        trackViewUrl: '',
+        recommendedBy: '이베이스',
+        memo: '기타 리프가 멋져서 꼭 한 번 합주해보고 싶어요!',
+        likes: 1,
+        createdAt: Date.now() - 100000
+    }
+];
+
 const SAMPLE_COORDINATIONS = [
     {
         id: 'sample-coord-1',
@@ -106,7 +186,7 @@ const helpers = {
         for (let i = 0; i < str.length; i++) hash = ((hash << 5) - hash + str.charCodeAt(i)) | 0;
         return THEME_COLORS[Math.abs(hash) % THEME_COLORS.length];
     },
-    generateId: () => `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+    generateId: () => `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
     formatDateKey,
     getDateOffsetStr,
     isDateKey: (str) => /^\d{4}-\d{2}-\d{2}$/.test(String(str || '')),
@@ -145,19 +225,42 @@ const helpers = {
             : [];
         return { maxCount, dateStats, topDates };
     },
-    formatSlotTime: (idx) => {
-        const totalMinutes = 9 * 60 + idx * 30;
-        const h = Math.floor(totalMinutes / 60) % 24;
-        const m = totalMinutes % 60;
-        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    formatAudioTime: (sec) => {
+        if (!Number.isFinite(sec) || sec < 0) return '0:00';
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${m}:${String(s).padStart(2, '0')}`;
     },
-    formatSlotEndTime: (idx) => helpers.formatSlotTime(idx + 1),
+    searchSongsItunes: async (term, limit = 10) => {
+        const q = (term || '').trim();
+        if (!q) return [];
+        const fetchStore = async (extraParams = '') => {
+            const url = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&lang=ko_kr&limit=${limit}${extraParams}`;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('음악 검색 응답 오류');
+            const json = await res.json();
+            return Array.isArray(json.results) ? json.results : [];
+        };
+        let rows = await fetchStore();
+        if (rows.length === 0) {
+            rows = await fetchStore('&country=JP');
+        }
+        return rows.map(item => ({
+            trackId: String(item.trackId || helpers.generateId()),
+            title: item.trackName || '',
+            artist: item.artistName || '',
+            album: item.collectionName || '',
+            artworkUrl: item.artworkUrl100 ? item.artworkUrl100.replace('100x100', '300x300') : '',
+            previewUrl: item.previewUrl || '',
+            trackViewUrl: item.trackViewUrl || ''
+        }));
+    },
     parseRouteFromPath: (pathname, chatRooms) => {
         const clean = (pathname || '/').replace(/\/+$/, '') || '/';
         if (clean === '/timeline') return { view: 'timeline', activeChatId: null };
         if (clean === '/coordinate') return { view: 'coordinate', activeChatId: null };
         if (clean === '/notices') return { view: 'notices', activeChatId: null };
-        if (clean === '/marketplace') return { view: 'marketplace', activeChatId: null };
+        if (clean === '/songs' || clean === '/marketplace') return { view: 'songs', activeChatId: null };
         if (clean === '/chat') return { view: 'chat_list', activeChatId: null };
         if (clean.startsWith('/chat/')) {
             const rawId = clean.slice('/chat/'.length);
@@ -171,7 +274,7 @@ const helpers = {
         if (view === 'timeline') return '/timeline';
         if (view === 'coordinate') return '/coordinate';
         if (view === 'notices') return '/notices';
-        if (view === 'marketplace') return '/marketplace';
+        if (view === 'songs' || view === 'marketplace') return '/songs';
         if (view === 'chat_list') return '/chat';
         if (view === 'chat_room' && activeChatId != null) return `/chat/${activeChatId}`;
         return '/';
@@ -209,7 +312,7 @@ const Icon = React.memo(({ name, className = "w-5 h-5" }) => {
         i.setAttribute('data-lucide', name);
         i.className = className;
         el.appendChild(i);
-        window.lucide.createIcons({ targets: [i] });
+        window.lucide.createIcons({ root: el });
     }, [name, className]);
     return <span ref={containerRef} className="inline-flex items-center justify-center shrink-0 pointer-events-none" aria-hidden="true"></span>;
 });
@@ -365,10 +468,10 @@ const GroupModal = ({ onSave, onClose }) => {
                     placeholder="예: 데이식스 커버팀"
                     value={name}
                     onChange={e => { setName(e.target.value); if (error) setError(''); }}
-                    onKeyDown={e => e.key === 'Enter' && handleSubmit()}
+                    onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleSubmit(); } }}
                     autoFocus
                 />
-                {error && <p className="text-xs font-normal text-red-500 mt-2 ml-1">{error}</p>}
+                {error && <p role="alert" className="text-xs font-normal text-[#FF453A] mt-2 ml-1">{error}</p>}
             </div>
         </ModalLayout>
     );
@@ -397,10 +500,10 @@ const MemberModal = ({ onSave, onClose }) => {
                     placeholder="예: 홍길동 (보컬)"
                     value={name}
                     onChange={e => { setName(e.target.value); if (error) setError(''); }}
-                    onKeyDown={e => e.key === 'Enter' && handleSubmit()}
+                    onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleSubmit(); } }}
                     autoFocus
                 />
-                {error && <p className="text-xs font-normal text-red-500 mt-2 ml-1">{error}</p>}
+                {error && <p role="alert" className="text-xs font-normal text-[#FF453A] mt-2 ml-1">{error}</p>}
             </div>
         </ModalLayout>
     );
@@ -432,7 +535,7 @@ const NoticeModal = ({ onSave, onClose }) => {
                     <label className={STYLES.label} htmlFor="notice-content-input">내용</label>
                     <textarea id="notice-content-input" className={`${STYLES.input} h-32 resize-none`} placeholder="내용을 입력하세요." value={form.content} onChange={e => { setForm({...form, content: e.target.value}); if (error) setError(''); }}></textarea>
                 </div>
-                {error && <p className="text-xs font-normal text-red-500 ml-1">{error}</p>}
+                {error && <p role="alert" className="text-xs font-normal text-[#FF453A] ml-1">{error}</p>}
             </div>
         </ModalLayout>
     );
@@ -464,7 +567,7 @@ const EditNoticeModal = ({ notice, onSave, onClose }) => {
                     <label className={STYLES.label} htmlFor="edit-notice-content">내용</label>
                     <textarea id="edit-notice-content" className={`${STYLES.input} h-32 resize-none`} placeholder="내용을 입력하세요." value={form.content} onChange={e => { setForm({...form, content: e.target.value}); if (error) setError(''); }}></textarea>
                 </div>
-                {error && <p className="text-xs font-normal text-red-500 ml-1">{error}</p>}
+                {error && <p role="alert" className="text-xs font-normal text-[#FF453A] ml-1">{error}</p>}
             </div>
         </ModalLayout>
     );
@@ -487,7 +590,7 @@ const CommentModal = ({ onSave, onClose }) => {
             <div>
                 <label className={STYLES.label} htmlFor="comment-input">댓글 내용</label>
                 <textarea id="comment-input" className={`${STYLES.input} h-24 resize-none`} placeholder="댓글 내용..." value={text} onChange={e => { setText(e.target.value); if (error) setError(''); }} autoFocus></textarea>
-                {error && <p className="text-xs font-normal text-red-500 mt-2 ml-1">{error}</p>}
+                {error && <p role="alert" className="text-xs font-normal text-[#FF453A] mt-2 ml-1">{error}</p>}
             </div>
         </ModalLayout>
     );
@@ -498,7 +601,7 @@ const ReservationModal = ({ tempData, onSave, onClose }) => {
     const [error, setError] = useState('');
 
     const handleSubmit = () => {
-        if (!data.date || !data.title.trim() || !data.name.trim()) {
+        if (!helpers.isDateKey(data.date) || !data.title.trim() || !data.name.trim()) {
             setError('날짜, 합주 제목, 예약자 이름을 모두 입력해 주세요.');
             return;
         }
@@ -529,7 +632,7 @@ const ReservationModal = ({ tempData, onSave, onClose }) => {
                 </div>
                 <div>
                     <label className={STYLES.label} htmlFor="res-name-input">예약자 이름</label>
-                    <input id="res-name-input" type="text" className={STYLES.input} placeholder="예: 김뮤직" value={data.name} onChange={e => { setData({...data, name: e.target.value}); if (error) setError(''); }} onKeyDown={e => e.key === 'Enter' && handleSubmit()} />
+                    <input id="res-name-input" type="text" className={STYLES.input} placeholder="예: 김뮤직" value={data.name} onChange={e => { setData({...data, name: e.target.value}); if (error) setError(''); }} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleSubmit(); } }} />
                 </div>
                 {error && <p role="alert" className="text-xs font-normal text-red-400 ml-1">{error}</p>}
             </div>
@@ -537,55 +640,264 @@ const ReservationModal = ({ tempData, onSave, onClose }) => {
     );
 };
 
-const PostModal = ({ onClose, onSave }) => {
-    const [form, setForm] = useState({ title: '', genre: '', appeal: '', instruments: [{ type: '', member: '' }] });
+const SongAddModal = ({ onClose, onSave, currentUserName }) => {
+    const [mode, setMode] = useState('search'); // 'search' | 'manual'
+    const [query, setQuery] = useState('');
+    const [results, setResults] = useState([]);
+    const [isSearching, setIsSearching] = useState(false);
+    const [searchError, setSearchError] = useState('');
+    const [selectedTrack, setSelectedTrack] = useState(null);
+    const [manualForm, setManualForm] = useState({ title: '', artist: '' });
+    const [recommendedBy, setRecommendedBy] = useState(currentUserName || '');
+    const [memo, setMemo] = useState('');
     const [error, setError] = useState('');
+    const [previewingId, setPreviewingId] = useState(null);
+    const previewAudioRef = useRef(null);
+    const searchReqRef = useRef(0);
+
+    useEffect(() => {
+        return () => {
+            searchReqRef.current++;
+            if (previewAudioRef.current) {
+                previewAudioRef.current.pause();
+                previewAudioRef.current = null;
+            }
+        };
+    }, []);
+
+    const stopPreview = () => {
+        if (previewAudioRef.current) {
+            previewAudioRef.current.pause();
+            previewAudioRef.current = null;
+        }
+        setPreviewingId(null);
+    };
+
+    const toggleResultPreview = (item) => {
+        if (!item.previewUrl) return;
+        if (previewingId === item.trackId) {
+            stopPreview();
+            return;
+        }
+        stopPreview();
+        const audio = new Audio(item.previewUrl);
+        audio.volume = 0.75;
+        audio.onended = () => { if (previewAudioRef.current === audio) setPreviewingId(null); };
+        audio.onerror = () => { if (previewAudioRef.current === audio) setPreviewingId(null); };
+        previewAudioRef.current = audio;
+        setPreviewingId(item.trackId);
+        audio.play().catch(() => { if (previewAudioRef.current === audio) setPreviewingId(null); });
+    };
+
+    const runSearch = async (termOverride) => {
+        const q = (termOverride !== undefined ? termOverride : query).trim();
+        if (!q) return;
+        const reqId = ++searchReqRef.current;
+        setIsSearching(true);
+        setSearchError('');
+        stopPreview();
+        try {
+            const list = await helpers.searchSongsItunes(q, 8);
+            if (reqId !== searchReqRef.current) return;
+            setResults(list);
+            if (list.length === 0) setSearchError('검색 결과가 없습니다. 다른 키워드나 "직접 입력"을 이용해 보세요.');
+        } catch (e) {
+            if (reqId !== searchReqRef.current) return;
+            setSearchError('음악 검색 중 오류가 발생했습니다. 네트워크를 확인하거나 직접 입력해 주세요.');
+        } finally {
+            if (reqId === searchReqRef.current) setIsSearching(false);
+        }
+    };
 
     const handleSubmit = () => {
-        const cleanInst = form.instruments.filter(i => i.type.trim());
-        if (!form.title.trim() || !form.genre.trim() || !form.appeal.trim() || cleanInst.length === 0) {
-            setError('공고 제목, 장르, 활동 상세, 최소 1개 이상의 모집 세션을 입력해 주세요.');
+        stopPreview();
+        const by = recommendedBy.trim() || '익명 뮤지션';
+        if (mode === 'search') {
+            if (!selectedTrack) {
+                setError('검색 결과에서 추천할 곡을 먼저 선택해 주세요.');
+                return;
+            }
+            onSave({
+                title: selectedTrack.title,
+                artist: selectedTrack.artist,
+                album: selectedTrack.album,
+                artworkUrl: selectedTrack.artworkUrl,
+                previewUrl: selectedTrack.previewUrl,
+                trackViewUrl: selectedTrack.trackViewUrl,
+                recommendedBy: by,
+                memo: memo.trim()
+            });
+            return;
+        }
+        if (!manualForm.title.trim() || !manualForm.artist.trim()) {
+            setError('곡 제목과 아티스트를 모두 입력해 주세요.');
             return;
         }
         onSave({
-            title: form.title.trim(),
-            genre: form.genre.trim(),
-            appeal: form.appeal.trim(),
-            instruments: cleanInst.map(i => ({ type: i.type.trim(), member: '' }))
+            title: manualForm.title.trim(),
+            artist: manualForm.artist.trim(),
+            album: '',
+            artworkUrl: '',
+            previewUrl: '',
+            trackViewUrl: '',
+            recommendedBy: by,
+            memo: memo.trim()
         });
     };
 
     return (
-        <ModalLayout title="모집 공고 작성" description="어떤 음악을 함께하고 싶으신가요?" onClose={onClose} footer={
+        <ModalLayout title="하고 싶은 곡 추천하기" description="음악을 검색해 바로 등록하고 함께 들어보세요." onClose={() => { stopPreview(); onClose(); }} footer={
             <>
-                <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonPrimary}`}>공고 등록</button>
+                <button onClick={() => { stopPreview(); onClose(); }} className="flex-1 py-3 text-sm font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors">취소</button>
+                <button onClick={handleSubmit} className={`flex-[2] py-3 ${STYLES.buttonPrimary}`}>곡 등록하기</button>
             </>
         }>
-            <div className="space-y-5">
-                <div><label className={STYLES.label} htmlFor="post-title">공고 제목</label><input id="post-title" type="text" className={STYLES.input} placeholder="예: 90년대 얼터너티브 락 밴드 구합니다" value={form.title} onChange={e => { setForm({...form, title: e.target.value}); if (error) setError(''); }} autoFocus /></div>
-                <div><label className={STYLES.label} htmlFor="post-genre">주력 장르</label><input id="post-genre" type="text" className={STYLES.input} placeholder="Rock, Jazz 등" value={form.genre} onChange={e => { setForm({...form, genre: e.target.value}); if (error) setError(''); }} /></div>
-                <div><label className={STYLES.label} htmlFor="post-appeal">활동 상세 / 어필</label><textarea id="post-appeal" className={`${STYLES.input} h-28 resize-none`} placeholder="연습 주기, 지향점 등을 자유롭게 적어주세요." value={form.appeal} onChange={e => { setForm({...form, appeal: e.target.value}); if (error) setError(''); }}></textarea></div>
-                <div>
-                    <div className="flex justify-between items-center mb-3"><label className={STYLES.label}>모집 세션</label><button type="button" onClick={() => setForm({...form, instruments: [...form.instruments, { type: '', member: '' }]})} className="text-xs font-medium text-zinc-200 hover:text-white hover:underline">+ 세션 추가</button></div>
-                    <div className="space-y-2">
-                        {form.instruments.map((inst, idx) => (
-                            <div key={idx} className="flex items-center space-x-2">
-                                <input type="text" className={STYLES.input} placeholder="기타, 드럼, 베이스 등" value={inst.type} onChange={e => {
-                                    const newInst = form.instruments.map((item, i) => i === idx ? { ...item, type: e.target.value } : item);
-                                    setForm({...form, instruments: newInst});
-                                    if (error) setError('');
-                                }} />
-                                {form.instruments.length > 1 && (
-                                    <button type="button" onClick={() => setForm({...form, instruments: form.instruments.filter((_, i) => i !== idx)})} className="p-3 text-zinc-400 hover:text-red-400 rounded-xl hover:bg-red-500/10 transition-colors" aria-label="세션 삭제" title="세션 삭제">
-                                        <Icon name="x" className="w-4 h-4" />
+            <div className="space-y-4">
+                <div className="flex p-1 rounded-full bg-white/[0.06] border border-white/[0.08]">
+                    <button
+                        type="button"
+                        onClick={() => { setMode('search'); setError(''); }}
+                        className={`flex-1 py-2 rounded-full text-xs font-medium transition-all ${mode === 'search' ? 'bg-[#F5F5F7] text-black' : 'text-[#A1A1A6] hover:text-[#F5F5F7]'}`}
+                    >
+                        음악 검색으로 등록
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => { setMode('manual'); stopPreview(); setError(''); }}
+                        className={`flex-1 py-2 rounded-full text-xs font-medium transition-all ${mode === 'manual' ? 'bg-[#F5F5F7] text-black' : 'text-[#A1A1A6] hover:text-[#F5F5F7]'}`}
+                    >
+                        직접 입력
+                    </button>
+                </div>
+
+                {mode === 'search' ? (
+                    <div className="space-y-3">
+                        <div className="flex space-x-2">
+                            <input
+                                type="text"
+                                className={STYLES.input}
+                                placeholder="곡명 또는 아티스트 검색 (예: 데이식스)"
+                                value={query}
+                                onChange={e => setQuery(e.target.value)}
+                                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); runSearch(); } }}
+                                autoFocus
+                            />
+                            <button
+                                type="button"
+                                onClick={() => runSearch()}
+                                disabled={isSearching}
+                                className={`${STYLES.buttonPrimary} px-5 shrink-0`}
+                            >
+                                {isSearching ? '검색중' : '검색'}
+                            </button>
+                        </div>
+
+                        {results.length === 0 && !isSearching && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs text-[#7A7A80]">추천 검색:</span>
+                                {['데이식스', '잔나비', '실리카겔', '검정치마'].map(kw => (
+                                    <button
+                                        key={kw}
+                                        type="button"
+                                        onClick={() => { setQuery(kw); runSearch(kw); }}
+                                        className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors"
+                                    >
+                                        {kw}
                                     </button>
-                                )}
+                                ))}
                             </div>
-                        ))}
+                        )}
+
+                        {searchError && <p className="text-xs text-[#FF453A]">{searchError}</p>}
+
+                        {selectedTrack && (
+                            <div className="p-3 rounded-2xl bg-[#30D158]/12 border border-[#30D158]/35 flex items-center justify-between gap-3">
+                                <div className="flex items-center space-x-3 min-w-0">
+                                    {selectedTrack.artworkUrl ? (
+                                        <img src={selectedTrack.artworkUrl} alt="" className="w-11 h-11 rounded-xl object-cover shrink-0" />
+                                    ) : (
+                                        <div className="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center shrink-0"><Icon name="music" className="w-5 h-5" /></div>
+                                    )}
+                                    <div className="min-w-0">
+                                        <div className="text-xs text-[#30D158] font-medium">선택된 곡</div>
+                                        <div className="text-sm font-medium text-[#F5F5F7] truncate">{selectedTrack.title}</div>
+                                        <div className="text-xs text-[#A1A1A6] truncate">{selectedTrack.artist}</div>
+                                    </div>
+                                </div>
+                                <button type="button" onClick={() => setSelectedTrack(null)} className="p-1.5 text-[#A1A1A6] hover:text-[#F5F5F7]" aria-label="선택 해제">
+                                    <Icon name="x" className="w-4 h-4" />
+                                </button>
+                            </div>
+                        )}
+
+                        {results.length > 0 && (
+                            <div className="max-h-52 overflow-y-auto custom-scrollbar space-y-1.5 pr-1">
+                                {results.map(item => {
+                                    const isChosen = selectedTrack && selectedTrack.trackId === item.trackId;
+                                    const isPreviewing = previewingId === item.trackId;
+                                    return (
+                                        <div
+                                            key={item.trackId}
+                                            onClick={() => { setSelectedTrack(item); if (error) setError(''); }}
+                                            className={`p-2.5 rounded-2xl border flex items-center justify-between gap-2.5 cursor-pointer transition-all ${isChosen ? 'bg-white/[0.12] border-[#30D158]/60' : 'bg-white/[0.03] border-white/[0.07] hover:bg-white/[0.08]'}`}
+                                        >
+                                            <div className="flex items-center space-x-3 min-w-0">
+                                                {item.artworkUrl ? (
+                                                    <img src={item.artworkUrl} alt="" className="w-10 h-10 rounded-xl object-cover shrink-0" />
+                                                ) : (
+                                                    <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0"><Icon name="music" className="w-4 h-4" /></div>
+                                                )}
+                                                <div className="min-w-0">
+                                                    <div className="text-sm font-medium text-[#F5F5F7] truncate">{item.title}</div>
+                                                    <div className="text-xs text-[#A1A1A6] truncate">{item.artist}</div>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center space-x-1.5 shrink-0">
+                                                {item.previewUrl && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => { e.stopPropagation(); toggleResultPreview(item); }}
+                                                        aria-label={isPreviewing ? '미리듣기 중지' : '미리듣기'}
+                                                        title={isPreviewing ? '미리듣기 중지' : '30초 미리듣기'}
+                                                        className={`p-2 rounded-full border transition-colors ${isPreviewing ? 'bg-[#30D158] text-black border-[#30D158]' : 'bg-white/[0.07] text-[#F5F5F7] border-white/[0.1] hover:bg-white/[0.16]'}`}
+                                                    >
+                                                        <Icon name={isPreviewing ? 'pause' : 'play'} className="w-3.5 h-3.5" />
+                                                    </button>
+                                                )}
+                                                <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${isChosen ? 'bg-[#30D158] text-black' : 'bg-white/[0.08] text-[#F5F5F7]'}`}>
+                                                    {isChosen ? '선택됨' : '선택'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <div className="space-y-3">
+                        <div>
+                            <label className={STYLES.label} htmlFor="manual-song-title">곡 제목</label>
+                            <input id="manual-song-title" type="text" className={STYLES.input} placeholder="예: 한 페이지가 될 수 있게" value={manualForm.title} onChange={e => { setManualForm({...manualForm, title: e.target.value}); if (error) setError(''); }} autoFocus />
+                        </div>
+                        <div>
+                            <label className={STYLES.label} htmlFor="manual-song-artist">아티스트</label>
+                            <input id="manual-song-artist" type="text" className={STYLES.input} placeholder="예: DAY6" value={manualForm.artist} onChange={e => { setManualForm({...manualForm, artist: e.target.value}); if (error) setError(''); }} />
+                        </div>
+                    </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/[0.08]">
+                    <div>
+                        <label className={STYLES.label} htmlFor="song-recommender">추천한 사람</label>
+                        <input id="song-recommender" type="text" className={STYLES.input} placeholder="예: 김기타" value={recommendedBy} onChange={e => setRecommendedBy(e.target.value)} />
+                    </div>
+                    <div>
+                        <label className={STYLES.label} htmlFor="song-memo">추천 한마디 (선택)</label>
+                        <input id="song-memo" type="text" className={STYLES.input} placeholder="예: 다음 합주 오프닝으로 추천!" value={memo} onChange={e => setMemo(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleSubmit(); } }} />
                     </div>
                 </div>
-                {error && <p className="text-xs font-normal text-red-500 ml-1">{error}</p>}
+                {error && <p role="alert" className="text-xs font-normal text-[#FF453A] ml-0.5">{error}</p>}
             </div>
         </ModalLayout>
     );
@@ -604,9 +916,9 @@ const HelpModal = ({ onClose }) => {
             desc: '팀을 만들고 멤버를 초대한 뒤, 내 이름을 눌러 캘린더에서 가능한 날짜를 체크하세요. 가장 많이 겹치는 날짜가 자동으로 추천 날짜로 연동됩니다.'
         },
         {
-            icon: 'users',
-            title: '3. 시장통에서 멤버 구하기',
-            desc: '상단 [시장통] 메뉴에서 모집 공고를 올리거나, 원하는 악기/세션에 이름을 입력하고 [지원하기] 버튼을 눌러 바로 참여할 수 있습니다.'
+            icon: 'music',
+            title: '3. 곡 선정 도우미',
+            desc: '하고 싶은 곡을 음악 검색으로 올려두고, 블록을 눌러 추천자 확인 및 자동 재생으로 들어보세요. 좋아요를 많이 받은 곡이 자동으로 위로 정렬됩니다.'
         },
         {
             icon: 'message-circle',
@@ -640,7 +952,7 @@ const NAV_ITEMS = [
     { id: 'home', label: '시작 홈', icon: 'home', desc: '전체 메뉴 한눈에 보기' },
     { id: 'timeline', label: '합주실 예약', icon: 'calendar-days', desc: '실시간 예약표 확인·등록' },
     { id: 'coordinate', label: '합주 일정 조율', icon: 'layout-grid', desc: '팀원 가능 시간 히트맵' },
-    { id: 'marketplace', label: '시장통', icon: 'users', desc: '밴드 멤버 모집 및 지원' },
+    { id: 'songs', label: '곡 선정 도우미', icon: 'music', desc: '하고 싶은 곡 검색·재생·좋아요 투표' },
     { id: 'notices', label: '아지트 소식통', icon: 'megaphone', desc: '합주실 공지 및 댓글' },
     { id: 'chat_list', label: '메시지', icon: 'message-circle', desc: '커뮤니티 채널 채팅' }
 ];
@@ -656,7 +968,7 @@ const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout }) => {
             <div className="mb-8 apple-glass rounded-3xl px-5 py-4 sm:px-6 sm:py-5 border-[#30D158]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in">
                 <div className="flex items-center space-x-3.5 min-w-0">
                     <div className="w-11 h-11 rounded-full bg-[#30D158]/15 border border-[#30D158]/35 text-[#30D158] flex items-center justify-center font-medium text-base shrink-0" aria-hidden="true">
-                        {currentUser.name.slice(0, 1)}
+                        {(currentUser.name || '?').slice(0, 1)}
                     </div>
                     <div className="min-w-0">
                         <div className="flex items-center space-x-2">
@@ -664,7 +976,7 @@ const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout }) => {
                             <span className="text-xs font-medium text-[#30D158] bg-[#30D158]/15 px-2.5 py-0.5 rounded-full shrink-0">게스트</span>
                         </div>
                         <p className="text-xs sm:text-sm text-[#A1A1A6] font-normal mt-0.5 leading-relaxed">
-                            예약자 이름, 댓글, 채팅, 세션 지원에 내 이름이 자동으로 입력됩니다.
+                            예약자 이름, 댓글, 채팅, 곡 추천에 내 이름이 자동으로 입력됩니다.
                         </p>
                     </div>
                 </div>
@@ -803,11 +1115,11 @@ const HomeView = React.memo(({ onNavigate, onOpenHelp, counts, recommendation, c
 
     const secondaryBlocks = [
         {
-            id: 'marketplace',
-            title: '시장통',
-            desc: '밴드 멤버 모집 공고를 올리거나 원하는 악기 세션에 지원하세요.',
-            icon: 'users',
-            badge: `공고 ${counts.posts}건`
+            id: 'songs',
+            title: '곡 선정 도우미',
+            desc: '하고 싶은 곡을 검색해 올리고, 눌러서 바로 들으며 좋아요로 투표하세요.',
+            icon: 'music',
+            badge: `추천곡 ${counts.songs}곡`
         },
         {
             id: 'notices',
@@ -1015,7 +1327,7 @@ const Sidebar = React.memo(({ currentView, onNavigate, onOpenHelp, isMobileOpen,
                         <div className="p-3 rounded-2xl apple-surface-2 flex items-center justify-between gap-2">
                             <div className="flex items-center space-x-2.5 min-w-0">
                                 <div className="w-8 h-8 rounded-full bg-[#30D158]/15 border border-[#30D158]/35 text-[#30D158] flex items-center justify-center text-xs font-medium shrink-0" aria-hidden="true">
-                                    {currentUser.name.slice(0, 1)}
+                                    {(currentUser.name || '?').slice(0, 1)}
                                 </div>
                                 <div className="min-w-0">
                                     <div className="text-xs font-medium text-[#F5F5F7] truncate">{currentUser.name}</div>
@@ -1222,28 +1534,29 @@ const TimetableSection = React.memo(({ reservations, recommendation, onAddReserv
                                     onDoubleClick={() => onAddReservationForDate(cell.dateKey)}
                                     aria-label={`${helpers.formatKoreanDate(cell.dateKey)}, 일정 ${dayRes.length}건${isTopRec ? `, 추천 날짜 ${recCount}명 가능` : ''}`}
                                     aria-pressed={isSelected}
-                                    className={`min-h-[72px] sm:min-h-[96px] p-1.5 sm:p-2 rounded-2xl border text-left flex flex-col justify-between transition-all touch-manipulation relative ${
+                                    className={`min-h-[72px] sm:min-h-[96px] p-1 sm:p-2 rounded-2xl border text-left flex flex-col justify-between transition-all touch-manipulation relative overflow-hidden ${
                                         isTopRec
                                             ? (isSelected ? 'bg-[#30D158]/20 border-[#30D158] ring-2 ring-[#30D158]/40 shadow-lg shadow-[#30D158]/15' : 'bg-[#30D158]/10 border-[#30D158]/55 hover:bg-[#30D158]/18')
                                             : (isSelected ? 'bg-white/[0.12] border-white/50 shadow-md' : 'bg-white/[0.03] border-white/[0.07] hover:border-white/[0.18] hover:bg-white/[0.06]')
                                     }`}
                                 >
-                                    <div className="flex items-center justify-between gap-1 w-full">
-                                        <span className={`text-xs font-medium tabular-nums w-6 h-6 rounded-full flex items-center justify-center ${
+                                    <div className="flex items-center justify-between gap-0.5 sm:gap-1 w-full min-w-0">
+                                        <span className={`text-[11px] sm:text-xs font-medium tabular-nums w-4 h-4 sm:w-6 sm:h-6 rounded-full flex items-center justify-center shrink-0 ${
                                             isToday ? 'bg-[#F5F5F7] text-black font-medium' : isTopRec ? 'text-[#30D158]' : 'text-[#F5F5F7]'
                                         }`}>
                                             {cell.day}
                                         </span>
                                         {isTopRec && (
-                                            <span className="text-[11px] font-medium bg-[#30D158] text-black px-1.5 py-0.5 rounded-full leading-none shrink-0">
-                                                추천
+                                            <span className="text-[9px] sm:text-[11px] font-medium bg-[#30D158] text-black px-1 sm:px-1.5 py-0.5 rounded-full leading-none shrink-0" aria-label="추천 날짜">
+                                                <span className="sm:hidden">★</span>
+                                                <span className="hidden sm:inline">추천</span>
                                             </span>
                                         )}
                                     </div>
                                     <div className="space-y-1 mt-1 w-full overflow-hidden">
                                         {dayRes.slice(0, 2).map(r => (
-                                            <div key={r.id} style={{ backgroundColor: r.color }} className="text-[11px] font-medium text-white px-1.5 py-0.5 rounded-md truncate tabular-nums">
-                                                {r.time ? `${r.time.split('~')[0].trim()} ` : ''}{r.title}
+                                            <div key={r.id} style={{ backgroundColor: r.color }} className="text-[10px] sm:text-[11px] font-medium text-white px-1 sm:px-1.5 py-0.5 rounded-md truncate tabular-nums">
+                                                {r.time && <span className="hidden sm:inline">{r.time.split('~')[0].trim()} </span>}{r.title}
                                             </div>
                                         ))}
                                         {dayRes.length > 2 && (
@@ -1262,7 +1575,7 @@ const TimetableSection = React.memo(({ reservations, recommendation, onAddReserv
                     <div>
                         <div className="flex flex-wrap items-center gap-2">
                             <h4 className="text-base sm:text-lg font-medium text-[#F5F5F7] tabular-nums tracking-tight">{helpers.formatKoreanDate(selectedDate)}</h4>
-                            {isSelectedTopRec && (
+                            {isSelectedTopRec && selectedRecInfo && (
                                 <span className="text-xs font-medium bg-[#30D158] text-black px-2.5 py-0.5 rounded-full tabular-nums">
                                     ★ 추천 ({selectedRecInfo.count}명 가능)
                                 </span>
@@ -1315,93 +1628,461 @@ const TimetableSection = React.memo(({ reservations, recommendation, onAddReserv
     );
 });
 
-const MarketplaceDetail = React.memo(({ posts, onAddPost, onDeletePost, onJoinSession, onLeaveSession, currentUserName }) => {
-    const [isWriting, setIsWriting] = useState(false);
-    const [applicantNames, setApplicantNames] = useState({});
+const SongSelectorView = React.memo(({ songs, likedSongIds, onAddSong, onDeleteSong, onToggleLike, onUpdateSongMeta, currentUserName, onPlayerOpenChange }) => {
+    const [isAdding, setIsAdding] = useState(false);
+    const [activeSongId, setActiveSongId] = useState(null);
+    const [isPlaying, setIsPlaying] = useState(false);
+    const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+    const [audioError, setAudioError] = useState('');
+    const [currentTime, setCurrentTime] = useState(0);
+    const [duration, setDuration] = useState(0);
+    const [volume, setVolume] = useState(0.8);
+    const [isMuted, setIsMuted] = useState(false);
+    const audioRef = useRef(null);
+    const playRequestIdRef = useRef(0);
 
-    const handleApply = (postId, idx) => {
-        const key = `${postId}-${idx}`;
-        const raw = applicantNames[key] !== undefined ? applicantNames[key] : (currentUserName || '');
-        const name = raw.trim();
-        if (!name) return;
-        onJoinSession(postId, idx, name);
-        setApplicantNames(prev => ({ ...prev, [key]: '' }));
+    const sortedSongs = useMemo(() => {
+        return [...songs].sort((a, b) => {
+            const diff = (Number(b.likes) || 0) - (Number(a.likes) || 0);
+            if (diff !== 0) return diff;
+            return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
+        });
+    }, [songs]);
+
+    const activeSong = useMemo(() => sortedSongs.find(s => s.id === activeSongId) || null, [sortedSongs, activeSongId]);
+
+    useEffect(() => {
+        if (onPlayerOpenChange) onPlayerOpenChange(Boolean(activeSong));
+        return () => { if (onPlayerOpenChange) onPlayerOpenChange(false); };
+    }, [activeSong, onPlayerOpenChange]);
+
+    useEffect(() => {
+        const audio = audioRef.current;
+        if (!audio) return;
+        audio.volume = isMuted ? 0 : volume;
+    }, [volume, isMuted]);
+
+    useEffect(() => {
+        if (!activeSong && audioRef.current) {
+            audioRef.current.pause();
+            setIsPlaying(false);
+        }
+    }, [activeSong]);
+
+    useEffect(() => {
+        return () => {
+            playRequestIdRef.current++;
+            if (audioRef.current) {
+                audioRef.current.pause();
+            }
+        };
+    }, []);
+
+    const playSongObject = useCallback(async (song) => {
+        if (!song) return;
+        const reqId = ++playRequestIdRef.current;
+        setActiveSongId(song.id);
+        setAudioError('');
+        setCurrentTime(0);
+        setDuration(0);
+
+        let previewUrl = song.previewUrl;
+        if (!previewUrl) {
+            setIsLoadingAudio(true);
+            try {
+                const found = await helpers.searchSongsItunes(`${song.artist} ${song.title}`, 3);
+                if (reqId !== playRequestIdRef.current) return;
+                const match = found.find(f => f.previewUrl);
+                if (match) {
+                    previewUrl = match.previewUrl;
+                    onUpdateSongMeta(song.id, {
+                        previewUrl: match.previewUrl,
+                        artworkUrl: song.artworkUrl || match.artworkUrl,
+                        album: song.album || match.album,
+                        trackViewUrl: song.trackViewUrl || match.trackViewUrl
+                    });
+                }
+            } catch (e) {
+                if (reqId !== playRequestIdRef.current) return;
+            } finally {
+                if (reqId === playRequestIdRef.current) setIsLoadingAudio(false);
+            }
+        }
+
+        if (reqId !== playRequestIdRef.current) return;
+        const audio = audioRef.current;
+        if (!audio) return;
+
+        if (!previewUrl) {
+            audio.pause();
+            audio.removeAttribute('src');
+            setIsPlaying(false);
+            setAudioError('이 곡은 미리듣기 음원이 제공되지 않습니다.');
+            return;
+        }
+
+        if (audio.src !== previewUrl) {
+            audio.src = previewUrl;
+            audio.load();
+        } else if (Number.isFinite(audio.duration) && audio.duration > 0) {
+            setDuration(audio.duration);
+        }
+        audio.currentTime = 0;
+        audio.volume = isMuted ? 0 : volume;
+        try {
+            await audio.play();
+            if (reqId === playRequestIdRef.current) setIsPlaying(true);
+        } catch (err) {
+            if (reqId === playRequestIdRef.current) {
+                setIsPlaying(false);
+                if (err && err.name === 'NotAllowedError') {
+                    setAudioError('브라우저 자동 재생이 제한되었습니다. 아래 재생 버튼을 눌러 주세요.');
+                } else {
+                    setAudioError('음원을 재생할 수 없습니다. 아래 재생 버튼을 다시 눌러 주세요.');
+                }
+            }
+        }
+    }, [isMuted, volume, onUpdateSongMeta]);
+
+    const handleCardClick = (song) => {
+        if (activeSongId === song.id && audioRef.current && audioRef.current.src) {
+            if (isPlaying) {
+                audioRef.current.pause();
+                setIsPlaying(false);
+            } else {
+                audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+            }
+            return;
+        }
+        playSongObject(song);
     };
 
+    const togglePlayPause = () => {
+        const audio = audioRef.current;
+        if (!audio || !activeSong) return;
+        if (!audio.src) {
+            playSongObject(activeSong);
+            return;
+        }
+        if (isPlaying) {
+            audio.pause();
+            setIsPlaying(false);
+        } else {
+            audio.play().then(() => { setIsPlaying(true); setAudioError(''); }).catch(() => {});
+        }
+    };
+
+    const seekBy = (delta) => {
+        const audio = audioRef.current;
+        if (!audio || !duration) return;
+        const next = Math.max(0, Math.min(duration, audio.currentTime + delta));
+        audio.currentTime = next;
+        setCurrentTime(next);
+    };
+
+    const handleSeekInput = (e) => {
+        const val = Number(e.target.value);
+        if (audioRef.current && audioRef.current.readyState > 0) {
+            audioRef.current.currentTime = val;
+            setCurrentTime(val);
+        }
+    };
+
+    const playAdjacent = (step) => {
+        if (sortedSongs.length === 0) return;
+        const idx = sortedSongs.findIndex(s => s.id === activeSongId);
+        const nextIdx = idx === -1 ? 0 : (idx + step + sortedSongs.length) % sortedSongs.length;
+        playSongObject(sortedSongs[nextIdx]);
+    };
+
+    const closePlayer = () => {
+        playRequestIdRef.current++;
+        if (audioRef.current) {
+            audioRef.current.pause();
+            audioRef.current.currentTime = 0;
+        }
+        setIsPlaying(false);
+        setIsLoadingAudio(false);
+        setActiveSongId(null);
+        setAudioError('');
+    };
+
+    const openAddModal = () => {
+        if (audioRef.current && isPlaying) {
+            audioRef.current.pause();
+            setIsPlaying(false);
+        }
+        setIsAdding(true);
+    };
+
+    const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+
     return (
-        <section className="max-w-7xl mx-auto px-4 md:px-8 py-12 animate-fade-in">
-            <div className="flex flex-wrap gap-4 justify-between items-end mb-10">
-                <SectionHeader title="시장통" icon="users" subtitle="모집 중인 밴드 공고를 확인하거나, 원하는 악기 세션에 이름을 입력해 바로 지원해 보세요." />
-                <button onClick={() => setIsWriting(true)} className={`${STYLES.buttonPrimary} px-8 py-4 flex items-center space-x-2 mb-2`}>
+        <section className={`max-w-7xl mx-auto px-4 md:px-8 py-8 md:py-12 animate-fade-in ${activeSong ? 'pb-12' : 'pb-16'}`}>
+            <audio
+                ref={audioRef}
+                onTimeUpdate={() => audioRef.current && setCurrentTime(audioRef.current.currentTime)}
+                onLoadedMetadata={() => audioRef.current && setDuration(audioRef.current.duration || 0)}
+                onEnded={() => setIsPlaying(false)}
+                onPause={() => setIsPlaying(false)}
+                onPlay={() => setIsPlaying(true)}
+                onError={() => {
+                    setIsPlaying(false);
+                    setIsLoadingAudio(false);
+                    setAudioError('음원을 불러오지 못했습니다. 다시 눌러 시도해 주세요.');
+                }}
+            />
+
+            <div className="flex flex-wrap gap-4 justify-between items-end mb-8 md:mb-10">
+                <SectionHeader
+                    title="곡 선정 도우미"
+                    icon="music"
+                    subtitle="하고 싶은 곡을 자유롭게 올려보세요. 블록을 누르면 추천자가 표시되며 자동으로 재생되고, 좋아요 많은 순으로 정렬됩니다."
+                />
+                <button onClick={openAddModal} className={`${STYLES.buttonPrimary} px-6 py-3 flex items-center space-x-2 mb-2`}>
                     <Icon name="plus-circle" className="w-5 h-5" />
-                    <span>모집 공고 올리기</span>
+                    <span>곡 추천 올리기</span>
                 </button>
             </div>
-            {posts.length === 0 ? (
-                <div className={`${STYLES.card} p-16 text-center`}>
-                    <p className="text-zinc-400 font-medium mb-4">아직 등록된 모집 공고가 없습니다.</p>
-                    <button onClick={() => setIsWriting(true)} className={`${STYLES.buttonPrimary} px-6 py-3`}>첫 공고 올리기</button>
+
+            {sortedSongs.length === 0 ? (
+                <div className={`${STYLES.card} p-14 text-center`}>
+                    <p className="text-[#A1A1A6] font-normal mb-5">아직 추천된 곡이 없습니다. 합주하고 싶은 첫 곡을 올려보세요!</p>
+                    <button onClick={openAddModal} className={`${STYLES.buttonPrimary} px-6 py-3`}>첫 곡 추천하기</button>
                 </div>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                    {posts.map(post => (
-                        <div key={post.id} className={`${STYLES.card} p-6 md:p-8 flex flex-col h-full border-t-4 border-t-zinc-500`}>
-                            <div className="flex justify-between items-start mb-5 md:mb-6">
-                                <span className="px-3 py-1.5 bg-zinc-800 text-zinc-300 text-[10px] font-medium rounded-lg uppercase tracking-widest">{post.genre}</span>
-                                <button onClick={() => onDeletePost(post.id)} className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors" aria-label="공고 삭제" title="공고 삭제">
-                                    <Icon name="trash-2" className="w-3.5 h-3.5" />
-                                    <span>삭제</span>
-                                </button>
-                            </div>
-                            <h3 className="text-xl md:text-2xl font-medium text-zinc-100 mb-3">{post.title}</h3>
-                            <p className="text-sm text-zinc-400 mb-6 md:mb-8 font-normal leading-relaxed flex-grow">{post.appeal}</p>
-                            <div className="space-y-3 bg-zinc-950/60 border border-zinc-800/80 p-4 md:p-5 rounded-2xl">
-                                <div className="text-[10px] font-medium text-zinc-500 uppercase tracking-widest mb-1">모집 세션 (이름 입력 후 지원)</div>
-                                {post.instruments.map((inst, idx) => {
-                                    const key = `${post.id}-${idx}`;
-                                    return (
-                                        <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 bg-zinc-900 p-3 rounded-xl border border-zinc-800 shadow-sm">
-                                            <span className="text-sm font-medium text-zinc-200 shrink-0">{inst.type}</span>
-                                            {inst.member ? (
-                                                <div className="flex items-center space-x-1.5">
-                                                    <span className="text-xs font-medium text-zinc-100 bg-zinc-800 px-2.5 py-1 rounded-lg">완료: {inst.member}</span>
-                                                    <button
-                                                        onClick={() => onLeaveSession(post.id, idx)}
-                                                        className="text-[11px] font-medium text-zinc-400 hover:text-red-400 px-1.5 py-1 rounded-lg hover:bg-red-500/10 transition-colors"
-                                                        title="지원 취소"
-                                                        aria-label={`${inst.type} 세션 지원 취소`}
-                                                    >
-                                                        취소
-                                                    </button>
-                                                </div>
-                                            ) : (
-                                                <div className="flex space-x-1.5 w-full sm:w-auto">
-                                                    <input
-                                                        type="text"
-                                                        aria-label={`${inst.type} 지원자 이름`}
-                                                        className="text-xs bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-600 rounded-lg px-2.5 py-1.5 outline-none focus:border-zinc-400 min-w-0 flex-1 sm:flex-none sm:w-28 font-medium"
-                                                        placeholder="내 이름"
-                                                        value={applicantNames[key] !== undefined ? applicantNames[key] : (currentUserName || '')}
-                                                        onChange={e => setApplicantNames(prev => ({ ...prev, [key]: e.target.value }))}
-                                                        onKeyDown={e => { if (e.key === 'Enter') handleApply(post.id, idx); }}
-                                                    />
-                                                    <button
-                                                        onClick={() => handleApply(post.id, idx)}
-                                                        className="text-xs font-medium text-zinc-950 bg-zinc-100 px-3 py-1.5 rounded-lg hover:bg-white transition-all shrink-0"
-                                                    >
-                                                        지원하기
-                                                    </button>
-                                                </div>
-                                            )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                    {sortedSongs.map((song, idx) => {
+                        const isSelected = activeSongId === song.id;
+                        const isLiked = likedSongIds.includes(song.id);
+                        const rank = idx + 1;
+                        return (
+                            <div
+                                key={song.id}
+                                role="button"
+                                tabIndex="0"
+                                onClick={() => handleCardClick(song)}
+                                onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleCardClick(song); } }}
+                                aria-label={`${song.title} - ${song.artist}, 좋아요 ${song.likes || 0}개. 클릭하면 추천자 확인 및 자동 재생`}
+                                className={`group apple-bento-card rounded-[1.75rem] p-5 sm:p-6 flex flex-col justify-between cursor-pointer text-left ${isSelected ? 'border-[#30D158]/70 ring-1 ring-[#30D158]/40 bg-white/[0.08]' : ''}`}
+                            >
+                                <div>
+                                    <div className="flex items-center justify-between gap-2 mb-4">
+                                        <span className={`text-xs font-medium px-2.5 py-0.5 rounded-full tabular-nums ${rank === 1 && (song.likes || 0) > 0 ? 'bg-[#30D158] text-black' : 'bg-white/[0.08] text-[#A1A1A6]'}`}>
+                                            {rank === 1 && (song.likes || 0) > 0 ? '★ 인기 1위' : `${rank}위`}
+                                        </span>
+                                        <div className="flex items-center space-x-1">
+                                            <button
+                                                type="button"
+                                                onClick={(e) => { e.stopPropagation(); onToggleLike(song.id); }}
+                                                aria-pressed={isLiked}
+                                                aria-label={isLiked ? '좋아요 취소' : '좋아요'}
+                                                className={`touch-target flex items-center space-x-1.5 px-3 py-1.5 rounded-full border text-xs font-medium tabular-nums transition-all ${isLiked ? 'bg-[#30D158]/18 border-[#30D158]/50 text-[#30D158]' : 'bg-white/[0.06] border-white/[0.1] text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/[0.12]'}`}
+                                            >
+                                                <Icon name="heart" className="w-3.5 h-3.5" />
+                                                <span>{song.likes || 0}</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    if (activeSongId === song.id) closePlayer();
+                                                    onDeleteSong(song.id);
+                                                }}
+                                                aria-label="추천곡 삭제"
+                                                title="곡 삭제"
+                                                className="touch-target p-2 rounded-full text-[#7A7A80] hover:text-[#FF453A] hover:bg-[#FF453A]/10 transition-colors flex items-center justify-center"
+                                            >
+                                                <Icon name="trash-2" className="w-3.5 h-3.5" />
+                                            </button>
                                         </div>
-                                    );
-                                })}
+                                    </div>
+
+                                    <div className="flex items-center space-x-3.5 mb-4">
+                                        <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-white/[0.07] border border-white/[0.1] shrink-0 flex items-center justify-center">
+                                            {song.artworkUrl ? (
+                                                <img src={song.artworkUrl} alt="" className="w-full h-full object-cover" />
+                                            ) : (
+                                                <Icon name="music" className="w-6 h-6 text-[#A1A1A6]" />
+                                            )}
+                                            <div className={`absolute inset-0 flex items-center justify-center transition-opacity ${isSelected ? 'bg-black/45 opacity-100' : 'bg-black/35 opacity-0 group-hover:opacity-100'}`}>
+                                                <div className="w-8 h-8 rounded-full bg-[#F5F5F7] text-black flex items-center justify-center shadow">
+                                                    <Icon name={isSelected && isPlaying ? 'pause' : 'play'} className="w-4 h-4" />
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="min-w-0">
+                                            <h3 className="text-base sm:text-lg font-semibold text-[#F5F5F7] truncate tracking-tight">{song.title}</h3>
+                                            <p className="text-sm text-[#A1A1A6] font-normal truncate mt-0.5">{song.artist}</p>
+                                            {song.album && <p className="text-xs text-[#7A7A80] font-normal truncate mt-0.5">{song.album}</p>}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {isSelected ? (
+                                    <div className="mt-2 pt-3 border-t border-white/[0.1] space-y-1.5 animate-fade-in">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="inline-flex items-center space-x-1.5 text-xs font-medium text-[#30D158]">
+                                                <Icon name="user" className="w-3.5 h-3.5" />
+                                                <span>{song.recommendedBy}님이 올린 곡</span>
+                                            </span>
+                                            <span className="text-xs text-[#A1A1A6]">
+                                                {isLoadingAudio ? '불러오는 중...' : audioError ? '미리듣기 불가' : isPlaying ? '재생 중' : '일시정지'}
+                                            </span>
+                                        </div>
+                                        {song.memo && (
+                                            <p className="text-xs text-[#A1A1A6] font-normal leading-relaxed">“{song.memo}”</p>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div className="mt-2 pt-3 border-t border-white/[0.07] flex items-center justify-between text-xs text-[#7A7A80]">
+                                        <span>눌러서 추천자 보기 · 자동 재생</span>
+                                        <Icon name="play" className="w-3.5 h-3.5 text-[#A1A1A6]" />
+                                    </div>
+                                )}
                             </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
-            {isWriting && <PostModal onClose={() => setIsWriting(false)} onSave={(d) => { onAddPost(d); setIsWriting(false); }} />}
+
+            {activeSong && (
+                <div className="fixed bottom-3 left-3 right-3 lg:left-[272px] lg:right-6 z-40 safe-bottom pointer-events-none">
+                    <div className="max-w-4xl mx-auto apple-modal-panel rounded-[1.5rem] p-4 sm:px-6 sm:py-4 pointer-events-auto animate-fade-in">
+                        <div className="flex flex-col gap-3">
+                            <div className="flex items-center justify-between gap-3">
+                                <div className="flex items-center space-x-3 min-w-0">
+                                    <div className="w-11 h-11 rounded-xl overflow-hidden bg-white/[0.08] border border-white/[0.1] shrink-0 flex items-center justify-center">
+                                        {activeSong.artworkUrl ? (
+                                            <img src={activeSong.artworkUrl} alt="" className="w-full h-full object-cover" />
+                                        ) : (
+                                            <Icon name="music" className="w-5 h-5 text-[#A1A1A6]" />
+                                        )}
+                                    </div>
+                                    <div className="min-w-0">
+                                        <div className="flex items-center space-x-2">
+                                            <span className="text-sm font-medium text-[#F5F5F7] truncate">{activeSong.title}</span>
+                                            <span className="text-xs font-medium text-[#30D158] bg-[#30D158]/15 px-2 py-0.5 rounded-full shrink-0">
+                                                {activeSong.recommendedBy}님 추천
+                                            </span>
+                                        </div>
+                                        <div className="text-xs text-[#A1A1A6] truncate mt-0.5">
+                                            {activeSong.artist}{activeSong.memo ? ` · ${activeSong.memo}` : ''}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="flex items-center space-x-1 shrink-0">
+                                    {activeSong.trackViewUrl && (
+                                        <a
+                                            href={activeSong.trackViewUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            title="Apple Music에서 전체 곡 보기"
+                                            aria-label="Apple Music에서 전체 곡 보기"
+                                            className="touch-target p-2 rounded-full text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors flex items-center justify-center"
+                                        >
+                                            <Icon name="external-link" className="w-4 h-4" />
+                                        </a>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={closePlayer}
+                                        aria-label="플레이어 닫기"
+                                        title="플레이어 닫기"
+                                        className="touch-target p-2 rounded-full text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors flex items-center justify-center"
+                                    >
+                                        <Icon name="x" className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            </div>
+
+                            {audioError ? (
+                                <p role="alert" className="text-xs text-[#FF453A]">{audioError}</p>
+                            ) : (
+                                <div className="flex items-center space-x-3">
+                                    <span className="text-xs text-[#A1A1A6] tabular-nums w-9 text-right shrink-0">
+                                        {helpers.formatAudioTime(currentTime)}
+                                    </span>
+                                    <input
+                                        type="range"
+                                        min="0"
+                                        max={duration || 30}
+                                        step="0.1"
+                                        value={Math.min(currentTime, duration || 30)}
+                                        onChange={handleSeekInput}
+                                        disabled={!duration || isLoadingAudio}
+                                        aria-label="재생 위치 조절"
+                                        style={{
+                                            background: `linear-gradient(to right, #30D158 ${progressPct}%, rgba(255,255,255,0.16) ${progressPct}%)`
+                                        }}
+                                        className="apple-range flex-1 disabled:opacity-50"
+                                    />
+                                    <span className="text-xs text-[#A1A1A6] tabular-nums w-9 shrink-0">
+                                        {helpers.formatAudioTime(duration || 30)}
+                                    </span>
+                                </div>
+                            )}
+
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center space-x-1 sm:space-x-2">
+                                    <button type="button" onClick={() => playAdjacent(-1)} aria-label="이전 곡" title="이전 곡" className="touch-target p-2 rounded-full text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors flex items-center justify-center">
+                                        <Icon name="skip-back" className="w-4 h-4" />
+                                    </button>
+                                    <button type="button" onClick={() => seekBy(-5)} aria-label="5초 뒤로" title="5초 뒤로" className="touch-target px-2.5 py-1.5 rounded-full text-xs text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors flex items-center space-x-1">
+                                        <Icon name="rotate-ccw" className="w-3.5 h-3.5" />
+                                        <span className="tabular-nums">-5초</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={togglePlayPause}
+                                        disabled={isLoadingAudio}
+                                        aria-label={isPlaying ? '일시정지' : '재생'}
+                                        className="w-11 h-11 rounded-full bg-[#F5F5F7] hover:bg-white text-black flex items-center justify-center shadow-lg transition-transform active:scale-95 disabled:opacity-50"
+                                    >
+                                        <Icon name={isPlaying ? 'pause' : 'play'} className="w-5 h-5" />
+                                    </button>
+                                    <button type="button" onClick={() => seekBy(5)} aria-label="5초 앞으로" title="5초 앞으로" className="touch-target px-2.5 py-1.5 rounded-full text-xs text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors flex items-center space-x-1">
+                                        <span className="tabular-nums">+5초</span>
+                                        <Icon name="rotate-cw" className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button type="button" onClick={() => playAdjacent(1)} aria-label="다음 곡" title="다음 곡" className="touch-target p-2 rounded-full text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors flex items-center justify-center">
+                                        <Icon name="skip-forward" className="w-4 h-4" />
+                                    </button>
+                                </div>
+
+                                <div className="hidden sm:flex items-center space-x-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsMuted(prev => !prev)}
+                                        aria-label={isMuted ? '음소거 해제' : '음소거'}
+                                        className="p-2 rounded-full text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors"
+                                    >
+                                        <Icon name={isMuted || volume === 0 ? 'volume-x' : 'volume-2'} className="w-4 h-4" />
+                                    </button>
+                                    <input
+                                        type="range"
+                                        min="0"
+                                        max="1"
+                                        step="0.05"
+                                        value={isMuted ? 0 : volume}
+                                        onChange={e => { setIsMuted(false); setVolume(Number(e.target.value)); }}
+                                        aria-label="볼륨 조절"
+                                        className="apple-range w-24"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {isAdding && (
+                <SongAddModal
+                    currentUserName={currentUserName}
+                    onClose={() => setIsAdding(false)}
+                    onSave={(d) => { onAddSong(d); setIsAdding(false); }}
+                />
+            )}
         </section>
     );
 });
@@ -1501,10 +2182,10 @@ const ChatRoomView = React.memo(({ room, messages, onSendMessage, onBack, curren
                         첫 메시지를 남겨 대화를 시작해 보세요.
                     </div>
                 ) : messages.map((m, i) => {
-                    const isMineMsg = Boolean(m.isMine || (currentUserName && m.sender === currentUserName));
+                    const isMineMsg = currentUserName ? m.sender === currentUserName : m.sender === '나';
                     const timeStr = m.time ? new Date(m.time).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
                     return (
-                        <div key={i} className={`flex flex-col ${isMineMsg ? 'items-end' : 'items-start'}`}>
+                        <div key={m.id || i} className={`flex flex-col ${isMineMsg ? 'items-end' : 'items-start'}`}>
                             {!isMineMsg && <div className="text-xs font-medium text-[#A1A1A6] mb-1 ml-2">{m.sender}</div>}
                             <div className={`flex items-end gap-2 max-w-[85%] sm:max-w-[75%] ${isMineMsg ? 'flex-row-reverse' : 'flex-row'}`}>
                                 <div className={`px-4 py-2.5 rounded-[1.25rem] shadow-sm ${isMineMsg ? 'bg-[#F5F5F7] text-black rounded-br-sm' : 'bg-white/[0.1] text-[#F5F5F7] rounded-bl-sm border border-white/[0.08]'}`}>
@@ -1524,7 +2205,7 @@ const ChatRoomView = React.memo(({ room, messages, onSendMessage, onBack, curren
                     placeholder="메시지 입력..."
                     value={text}
                     onChange={e => setText(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && handleSend()}
+                    onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleSend(); } }}
                 />
                 <button onClick={handleSend} title="메시지 전송" aria-label="메시지 전송" className="touch-target bg-[#F5F5F7] text-black px-4 sm:px-5 py-2.5 rounded-full shadow-lg hover:bg-white transition-all active:scale-95 flex items-center justify-center space-x-1.5 font-medium text-sm shrink-0">
                     <Icon name="send" className="w-4 h-4" />
@@ -1535,7 +2216,7 @@ const ChatRoomView = React.memo(({ room, messages, onSendMessage, onBack, curren
     );
 });
 
-const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember, onSetSlot, onGoToReservation }) => {
+const CoordinationSection = React.memo(({ coordinations, newestGroupId, onAddGroup, onAddMember, onSetSlot, onGoToReservation }) => {
     const todayKey = helpers.getDateOffsetStr(0);
     const [activeGroupId, setActiveGroupId] = useState(() => coordinations[0]?.id || null);
     const [activeMemberName, setActiveMemberName] = useState(null);
@@ -1547,6 +2228,14 @@ const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember
     const activeGroup = coordinations.find(g => g.id === activeGroupId) || null;
     const currentMember = activeGroup?.members?.find(m => m.name === activeMemberName);
     const cells = useMemo(() => helpers.getMonthCells(viewDate.year, viewDate.month), [viewDate.year, viewDate.month]);
+
+    useEffect(() => {
+        if (newestGroupId && coordinations.some(g => g.id === newestGroupId)) {
+            setActiveGroupId(newestGroupId);
+            setActiveMemberName(null);
+            setInspectedDate(null);
+        }
+    }, [newestGroupId]);
 
     useEffect(() => {
         if (!activeGroupId && coordinations.length > 0) {
@@ -1594,7 +2283,7 @@ const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember
                             onClick={() => { setActiveGroupId(g.id); setActiveMemberName(null); setInspectedDate(null); }}
                             tabIndex="0"
                             role="button"
-                            onKeyDown={e => e.key === 'Enter' && (setActiveGroupId(g.id), setActiveMemberName(null))}
+                            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveGroupId(g.id); setActiveMemberName(null); setInspectedDate(null); } }}
                             className={`p-5 sm:p-6 rounded-[2rem] cursor-pointer border-2 transition-all ${activeGroupId === g.id ? 'border-zinc-200 bg-zinc-900 shadow-xl scale-[1.02]' : 'border-zinc-800/80 bg-zinc-900/60 hover:border-zinc-700'}`}
                         >
                             <div className="font-medium text-zinc-100 truncate text-lg">{g.name}</div>
@@ -1690,10 +2379,9 @@ const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember
                                                     : `${helpers.formatKoreanDate(cell.dateKey)}, ${count}명 가능${count > 0 ? `: ${membersAtDate.join(', ')}` : ''}`
                                             }
                                             onClick={() => {
+                                                setInspectedDate(cell.dateKey);
                                                 if (activeMemberName) {
                                                     onSetSlot(activeGroupId, cell.dateKey, activeMemberName, isSelectedByCurrent ? 'remove' : 'add');
-                                                } else {
-                                                    setInspectedDate(cell.dateKey);
                                                 }
                                             }}
                                             style={
@@ -1701,22 +2389,23 @@ const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember
                                                     ? (isSelectedByCurrent ? { backgroundColor: currentMember?.color } : undefined)
                                                     : (heatBg ? { backgroundColor: heatBg } : undefined)
                                             }
-                                            className={`min-h-[68px] sm:min-h-[84px] p-2 rounded-2xl border-2 text-left flex flex-col justify-between transition-all touch-manipulation ${
+                                            className={`min-h-[68px] sm:min-h-[84px] p-1.5 sm:p-2 rounded-2xl border-2 text-left flex flex-col justify-between transition-all touch-manipulation overflow-hidden ${
                                                 activeMemberName
                                                     ? (isSelectedByCurrent ? 'border-white/90 text-white shadow-lg scale-[1.02]' : 'bg-zinc-950/50 border-zinc-800/80 hover:border-zinc-600 text-zinc-200')
                                                     : (isTopVoted ? 'border-emerald-300 shadow-lg shadow-emerald-500/20 text-white' : count > 0 ? 'border-emerald-500/40 text-zinc-100 hover:border-emerald-400' : 'bg-zinc-950/45 border-zinc-800/80 text-zinc-300 hover:border-zinc-700')
                                             }`}
                                             title={count > 0 ? `${count}명 가능: ${membersAtDate.join(', ')}` : '가능 인원 없음'}
                                         >
-                                            <div className="flex items-center justify-between gap-1 w-full">
-                                                <span className={`text-xs font-medium tabular-nums w-6 h-6 rounded-full flex items-center justify-center ${
+                                            <div className="flex items-center justify-between gap-0.5 sm:gap-1 w-full min-w-0">
+                                                <span className={`text-[11px] sm:text-xs font-medium tabular-nums w-4 h-4 sm:w-6 sm:h-6 rounded-full flex items-center justify-center shrink-0 ${
                                                     isToday && !isSelectedByCurrent ? 'bg-[#F5F5F7] text-black font-medium' : ''
                                                 }`}>
                                                     {cell.day}
                                                 </span>
                                                 {isTopVoted && (
-                                                    <span className="text-[11px] font-medium bg-[#30D158] text-black px-1.5 py-0.5 rounded-full leading-none">
-                                                        최다
+                                                    <span className="text-[9px] sm:text-[11px] font-medium bg-[#30D158] text-black px-1 sm:px-1.5 py-0.5 rounded-full leading-none shrink-0" aria-label="최다 가능 날짜">
+                                                        <span className="sm:hidden">★</span>
+                                                        <span className="hidden sm:inline">최다</span>
                                                     </span>
                                                 )}
                                                 {activeMemberName && isSelectedByCurrent && (
@@ -1790,58 +2479,65 @@ const NoticeSection = React.memo(({ notices, onAddNotice, onAddComment, onDelete
                 <SectionHeader title="아지트 소식통" icon="megaphone" subtitle="합주실 공지사항 및 커뮤니티 게시판입니다." />
                 <button onClick={onAddNotice} className={`${STYLES.buttonSecondary} px-8 py-3 mb-2`}>+ 글쓰기</button>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {notices.map(n => {
-                    const commentCount = n.comments?.length || 0;
-                    const isOpen = Boolean(openCommentIds[n.id]);
-                    return (
-                        <div key={n.id} className={`${STYLES.card} p-6 md:p-10 flex flex-col justify-between`}>
-                            <div>
-                                <div className="flex flex-wrap justify-between items-start gap-3 mb-4">
-                                    <h4 className="text-lg sm:text-xl md:text-2xl font-medium text-zinc-100">{n.title}</h4>
-                                    <div className="flex items-center space-x-1 shrink-0">
-                                        <button onClick={() => setEditingNotice(n)} className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 rounded-lg transition-all" aria-label="소식 수정" title="글 수정">
-                                            <Icon name="edit-3" className="w-3.5 h-3.5" />
-                                            <span>수정</span>
+            {notices.length === 0 ? (
+                <div className={`${STYLES.card} p-14 text-center`}>
+                    <p className="text-[#A1A1A6] font-normal mb-5">아직 등록된 소식이 없습니다. 첫 공지나 게시글을 남겨보세요!</p>
+                    <button onClick={onAddNotice} className={`${STYLES.buttonPrimary} px-6 py-3`}>첫 소식 작성하기</button>
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    {notices.map(n => {
+                        const commentCount = n.comments?.length || 0;
+                        const isOpen = Boolean(openCommentIds[n.id]);
+                        return (
+                            <div key={n.id} className={`${STYLES.card} p-6 md:p-10 flex flex-col justify-between`}>
+                                <div>
+                                    <div className="flex flex-wrap justify-between items-start gap-3 mb-4">
+                                        <h4 className="text-lg sm:text-xl md:text-2xl font-medium text-zinc-100">{n.title}</h4>
+                                        <div className="flex items-center space-x-1 shrink-0">
+                                            <button onClick={() => setEditingNotice(n)} className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 rounded-lg transition-all" aria-label="소식 수정" title="글 수정">
+                                                <Icon name="edit-3" className="w-3.5 h-3.5" />
+                                                <span>수정</span>
+                                            </button>
+                                            <button onClick={() => onDeleteNotice(n.id)} className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all" aria-label="소식 삭제" title="글 삭제">
+                                                <Icon name="trash-2" className="w-3.5 h-3.5" />
+                                                <span>삭제</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <p className="text-zinc-400 font-normal leading-relaxed mb-8 whitespace-pre-line">{n.content}</p>
+                                </div>
+                                <div>
+                                    <div className="flex items-center justify-between pt-5 border-t border-zinc-800">
+                                        <button
+                                            onClick={() => toggleComments(n.id)}
+                                            className="flex items-center space-x-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-100 transition-colors"
+                                        >
+                                            <span>댓글 {commentCount}개</span>
+                                            <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} className="w-3.5 h-3.5" />
                                         </button>
-                                        <button onClick={() => onDeleteNotice(n.id)} className="flex items-center space-x-1 px-2.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-all" aria-label="소식 삭제" title="글 삭제">
-                                            <Icon name="trash-2" className="w-3.5 h-3.5" />
-                                            <span>삭제</span>
+                                        <button className="text-xs font-medium text-zinc-200 hover:text-white hover:underline" onClick={() => { setOpenCommentIds(prev => ({ ...prev, [n.id]: true })); onAddComment(n.id); }}>
+                                            + 댓글 작성
                                         </button>
                                     </div>
+                                    {isOpen && (
+                                        <div className="mt-4 pt-4 border-t border-zinc-800/70 space-y-2.5 animate-fade-in">
+                                            {commentCount === 0 ? (
+                                                <p className="text-xs text-zinc-500 font-medium">아직 댓글이 없습니다. 첫 댓글을 남겨보세요.</p>
+                                            ) : n.comments.map((c, idx) => (
+                                                <div key={c.time ? `${c.time}-${idx}` : idx} className="bg-zinc-950/70 border border-zinc-800 rounded-xl px-4 py-3 text-xs">
+                                                    <span className="font-medium text-zinc-200 mr-2">{c.name}</span>
+                                                    <span className="font-normal text-zinc-400">{c.text}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
-                                <p className="text-zinc-400 font-normal leading-relaxed mb-8 whitespace-pre-line">{n.content}</p>
                             </div>
-                            <div>
-                                <div className="flex items-center justify-between pt-5 border-t border-zinc-800">
-                                    <button
-                                        onClick={() => toggleComments(n.id)}
-                                        className="flex items-center space-x-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-100 transition-colors"
-                                    >
-                                        <span>댓글 {commentCount}개</span>
-                                        <Icon name={isOpen ? 'chevron-up' : 'chevron-down'} className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button className="text-xs font-medium text-zinc-200 hover:text-white hover:underline" onClick={() => { setOpenCommentIds(prev => ({ ...prev, [n.id]: true })); onAddComment(n.id); }}>
-                                        + 댓글 작성
-                                    </button>
-                                </div>
-                                {isOpen && (
-                                    <div className="mt-4 pt-4 border-t border-zinc-800/70 space-y-2.5 animate-fade-in">
-                                        {commentCount === 0 ? (
-                                            <p className="text-xs text-zinc-500 font-medium">아직 댓글이 없습니다. 첫 댓글을 남겨보세요.</p>
-                                        ) : n.comments.map((c, idx) => (
-                                            <div key={idx} className="bg-zinc-950/70 border border-zinc-800 rounded-xl px-4 py-3 text-xs">
-                                                <span className="font-medium text-zinc-200 mr-2">{c.name}</span>
-                                                <span className="font-medium text-zinc-400">{c.text}</span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    );
-                })}
-            </div>
+                        );
+                    })}
+                </div>
+            )}
             {editingNotice && (
                 <EditNoticeModal
                     notice={editingNotice}
@@ -1866,6 +2562,8 @@ const App = () => {
     const [toasts, setToasts] = useState([]);
     const [isHelpOpen, setIsHelpOpen] = useState(false);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+    const [newestCoordGroupId, setNewestCoordGroupId] = useState(null);
+    const [isSongPlayerOpen, setIsSongPlayerOpen] = useState(false);
 
     const addToast = useCallback((msg, onUndo = null) => {
         const id = helpers.generateId();
@@ -1877,13 +2575,13 @@ const App = () => {
     const [guestUsers, setGuestUsers] = useStorage('band_guest_users', {});
     const [currentUser, setCurrentUser] = useStorage('band_current_user', null);
     const [reservations, setReservations] = useStorage('band_reservations', SAMPLE_RESERVATIONS);
-    const [posts, setPosts] = useStorage('band_posts', [{ id: 1, title: '합주실 정기 대관 팀원 구합니다', genre: 'Classic Rock', appeal: '주 1회 합주 가능하신 분 연락주세요!', instruments: [{type: '베이스', member: ''}, {type: '건반', member: '이민호'}] }]);
-    const [notices, setNotices] = useStorage('band_notices', [{id: 1, title: '앰프 사용 시 주의사항', content: '사용 후 반드시 전원을 꺼주시고 볼륨을 0으로 낮춰주세요.', comments: []}]);
+    const [songs, setSongs] = useStorage('band_songs', SAMPLE_SONGS);
+    const [likedSongIds, setLikedSongIds] = useStorage('band_liked_songs', []);
+    const [notices, setNotices] = useStorage('band_notices', [{id: 'sample-notice-1', title: '앰프 사용 시 주의사항', content: '사용 후 반드시 전원을 꺼주시고 볼륨을 0으로 낮춰주세요.', comments: []}]);
     const [coordinations, setCoordinations] = useStorage('band_coordinations', SAMPLE_COORDINATIONS);
     const [joinedRoomIds, setJoinedRoomIds] = useStorage('band_joined_rooms', [1]);
     const [messages, setMessages] = useStorage('band_messages', {});
 
-    const [selection, setSelection] = useState(null);
     const [isResModalOpen, setIsResModalOpen] = useState(false);
     const [tempRes, setTempRes] = useState(null);
     const [isGroupModalOpen, setIsGroupModalOpen] = useState(false);
@@ -1893,11 +2591,40 @@ const App = () => {
     const [isCommentModalOpen, setIsCommentModalOpen] = useState(false);
     const [activeNoticeId, setActiveNoticeId] = useState(null);
 
+    const disabledTablesRef = useRef(new Set());
+    const songsRef = useRef(songs);
+    songsRef.current = songs;
+    const coordinationsRef = useRef(coordinations);
+    coordinationsRef.current = coordinations;
+    const noticesRef = useRef(notices);
+    noticesRef.current = notices;
+
+    // 이전 버전 localStorage 데이터(시간표 형식) → 캘린더 날짜 형식 자동 마이그레이션
+    useEffect(() => {
+        if (reservations.some(r => !helpers.isDateKey(r.date))) {
+            setReservations(prev => prev.map((r, idx) => {
+                if (helpers.isDateKey(r.date)) return r;
+                return {
+                    ...r,
+                    date: helpers.getDateOffsetStr((typeof r.day === 'number' ? r.day : idx) % 7 + 1),
+                    time: r.time || '19:00 ~ 21:00'
+                };
+            }));
+        }
+        const needsCoordMigration = coordinations.some(g => {
+            const keys = Object.keys(g.slots || {});
+            return keys.length > 0 && keys.every(k => !helpers.isDateKey(k));
+        });
+        if (needsCoordMigration) {
+            setCoordinations(prev => prev.map(g => ({ ...g, slots: normalizeCoordSlots(g.slots) })));
+        }
+    }, []);
+
     const joinedRooms = chatRooms.filter(r => joinedRoomIds.includes(r.id));
     const recommendation = useMemo(() => helpers.getRecommendedDates(coordinations), [coordinations]);
 
     const handleGuestLogin = useCallback((name, password) => {
-        const existing = guestUsers[name];
+        const existing = Object.prototype.hasOwnProperty.call(guestUsers, name) ? guestUsers[name] : null;
         if (existing) {
             if (existing.password !== password) {
                 return { error: '이미 등록된 이름이며 비밀번호가 일치하지 않습니다. 비밀번호를 확인하거나 다른 이름을 사용해 주세요.' };
@@ -1917,39 +2644,61 @@ const App = () => {
         addToast('로그아웃되었습니다.');
     }, [setCurrentUser, addToast]);
 
-    const syncDb = useCallback((runQuery) => {
-        if (!supabaseClient) return;
+    const isDbSetupError = (err) => Boolean(err && (err.code === '42501' || err.code === 'PGRST205' || err.code === '42P01'));
+
+    const syncDb = useCallback((tableName, runQuery) => {
+        if (!supabaseClient || disabledTablesRef.current.has(tableName)) return;
         Promise.resolve(runQuery(supabaseClient))
             .then((res) => {
                 if (res && res.error) {
+                    if (isDbSetupError(res.error)) {
+                        disabledTablesRef.current.add(tableName);
+                        console.warn(`Supabase '${tableName}' 테이블 권한/스키마 미설정으로 로컬 저장 모드로 동작합니다. supabase_schema.sql을 실행해 주세요.`, res.error);
+                        return;
+                    }
                     console.error('Supabase 동기화 오류:', res.error);
                     addToast('DB 저장 중 오류가 발생했습니다. 콘솔을 확인해 주세요.');
                 }
             })
             .catch((err) => {
                 console.error('Supabase 네트워크 오류:', err);
-                addToast('DB 연결에 실패했습니다.');
             });
     }, [addToast]);
 
     useEffect(() => {
         if (!supabaseClient) return;
         let cancelled = false;
+        const tableNames = ['reservations', 'songs', 'notices', 'coordinations', 'messages'];
         Promise.all([
             supabaseClient.from('reservations').select('*').order('created_at', { ascending: true }),
-            supabaseClient.from('posts').select('*').order('created_at', { ascending: false }),
+            supabaseClient.from('songs').select('*').order('likes', { ascending: false }),
             supabaseClient.from('notices').select('*').order('created_at', { ascending: false }),
             supabaseClient.from('coordinations').select('*').order('created_at', { ascending: false }),
             supabaseClient.from('messages').select('*').order('time', { ascending: true })
-        ]).then(([resQ, postQ, noticeQ, coordQ, msgQ]) => {
+        ]).then((results) => {
             if (cancelled) return;
+            const [resQ, songQ, noticeQ, coordQ, msgQ] = results;
+            const failedSetupTables = [];
+            results.forEach((q, idx) => {
+                if (q.error) {
+                    if (isDbSetupError(q.error)) {
+                        disabledTablesRef.current.add(tableNames[idx]);
+                        failedSetupTables.push(tableNames[idx]);
+                    } else {
+                        console.error(`Supabase ${tableNames[idx]} 로드 오류:`, q.error);
+                    }
+                }
+            });
+            if (failedSetupTables.length > 0) {
+                console.warn(`Supabase 테이블(${failedSetupTables.join(', ')})이 아직 초기화되지 않았거나 권한이 없어 로컬 모드로 동작합니다. Supabase SQL Editor에서 supabase_schema.sql을 실행해 주세요.`);
+            }
             if (!resQ.error && resQ.data) setReservations(resQ.data.map(dbMappers.toReservation));
-            if (!postQ.error && postQ.data) setPosts(postQ.data.map(dbMappers.toPost));
+            if (!songQ.error && songQ.data) setSongs(songQ.data.map(dbMappers.toSong));
             if (!noticeQ.error && noticeQ.data) setNotices(noticeQ.data.map(dbMappers.toNotice));
             if (!coordQ.error && coordQ.data) setCoordinations(coordQ.data.map(dbMappers.toCoordination));
             if (!msgQ.error && msgQ.data) setMessages(dbMappers.toMessagesMap(msgQ.data));
         }).catch((err) => {
-            console.error('Supabase 초기 데이터 로드 실패:', err);
+            console.warn('Supabase 연결 실패 (로컬 모드로 동작합니다):', err);
         });
         return () => { cancelled = true; };
     }, []);
@@ -1959,15 +2708,21 @@ const App = () => {
         setView(nextView);
         setActiveChatId(nextChatId);
         setIsMobileMenuOpen(false);
+        if (nextView === 'chat_room' && nextChatId != null) {
+            setJoinedRoomIds(prev => prev.includes(nextChatId) ? prev : [...prev, nextChatId]);
+        }
         if (window.location.pathname !== targetPath) {
             window.history.pushState({ view: nextView, activeChatId: nextChatId }, '', targetPath);
         }
         window.scrollTo({ top: 0, behavior: 'auto' });
-    }, []);
+    }, [setJoinedRoomIds]);
 
     useEffect(() => {
         const canonical = helpers.buildPathFromRoute(initialRoute.view, initialRoute.activeChatId);
         window.history.replaceState({ view: initialRoute.view, activeChatId: initialRoute.activeChatId }, '', canonical);
+        if (initialRoute.view === 'chat_room' && initialRoute.activeChatId != null) {
+            setJoinedRoomIds(prev => prev.includes(initialRoute.activeChatId) ? prev : [...prev, initialRoute.activeChatId]);
+        }
     }, [initialRoute]);
 
     useEffect(() => {
@@ -1977,7 +2732,6 @@ const App = () => {
                 : helpers.parseRouteFromPath(window.location.pathname, chatRooms);
             setView(next.view);
             setActiveChatId(next.activeChatId);
-            setSelection(null);
             setIsMobileMenuOpen(false);
             setIsResModalOpen(false);
             setIsGroupModalOpen(false);
@@ -1994,7 +2748,7 @@ const App = () => {
         if (view === 'timeline') document.title = '합주실 예약 - 들불';
         else if (view === 'coordinate') document.title = '합주 일정 조율 - 들불';
         else if (view === 'notices') document.title = '아지트 소식통 - 들불';
-        else if (view === 'marketplace') document.title = '시장통 - 들불';
+        else if (view === 'songs') document.title = '곡 선정 도우미 - 들불';
         else if (view === 'chat_list') document.title = '메시지 - 들불';
         else if (view === 'chat_room') {
             const room = chatRooms.find(r => r.id === activeChatId);
@@ -2004,62 +2758,78 @@ const App = () => {
         }
     }, [view, activeChatId, chatRooms]);
 
-    const handleJoinSession = useCallback((postId, instIdx, name) => {
-        setPosts(prev => prev.map(p => {
-            if (p.id !== postId) return p;
-            const updatedInstruments = p.instruments.map((inst, idx) => idx === instIdx ? { ...inst, member: name } : inst);
-            syncDb(db => db.from('posts').update({ instruments: updatedInstruments }).eq('id', String(postId)));
-            return { ...p, instruments: updatedInstruments };
-        }));
-        addToast(`${name}님이 합류하셨습니다!`);
-    }, [setPosts, addToast, syncDb]);
+    const handleAddSong = useCallback((songData) => {
+        const newSong = {
+            ...songData,
+            id: helpers.generateId(),
+            likes: 0,
+            createdAt: Date.now()
+        };
+        setSongs(prev => [newSong, ...prev]);
+        syncDb('songs', db => db.from('songs').upsert([dbMappers.fromSong(newSong)]));
+        addToast(`'${newSong.title}' 곡이 추천 목록에 등록되었습니다.`);
+    }, [setSongs, syncDb, addToast]);
 
-    const handleLeaveSession = useCallback((postId, instIdx) => {
-        setPosts(prev => prev.map(p => {
-            if (p.id !== postId) return p;
-            const updatedInstruments = p.instruments.map((inst, idx) => idx === instIdx ? { ...inst, member: '' } : inst);
-            syncDb(db => db.from('posts').update({ instruments: updatedInstruments }).eq('id', String(postId)));
-            return { ...p, instruments: updatedInstruments };
-        }));
-        addToast('세션 지원이 취소되었습니다.');
-    }, [setPosts, addToast, syncDb]);
+    const handleToggleSongLike = useCallback((songId) => {
+        const alreadyLiked = likedSongIds.includes(songId);
+        const delta = alreadyLiked ? -1 : 1;
+        const target = songsRef.current.find(s => s.id === songId);
+        if (!target) return;
+        const nextLikes = Math.max(0, (Number(target.likes) || 0) + delta);
+        setLikedSongIds(prev => alreadyLiked ? prev.filter(id => id !== songId) : [...prev, songId]);
+        setSongs(prev => prev.map(s => s.id === songId ? { ...s, likes: nextLikes } : s));
+        syncDb('songs', db => db.from('songs').update({ likes: nextLikes }).eq('id', String(songId)));
+    }, [likedSongIds, setLikedSongIds, setSongs, syncDb]);
+
+    const handleUpdateSongMeta = useCallback((songId, patch) => {
+        const target = songsRef.current.find(s => s.id === songId);
+        if (!target) return;
+        const updated = { ...target, ...patch };
+        setSongs(prev => prev.map(s => s.id === songId ? updated : s));
+        syncDb('songs', db => db.from('songs').update({
+            preview_url: updated.previewUrl || '',
+            artwork_url: updated.artworkUrl || '',
+            album: updated.album || '',
+            track_view_url: updated.trackViewUrl || ''
+        }).eq('id', String(songId)));
+    }, [setSongs, syncDb]);
 
     const handleDeleteReservation = useCallback((id) => {
         const target = reservations.find(r => r.id === id);
         if (!target) return;
         setReservations(prev => prev.filter(r => r.id !== id));
-        syncDb(db => db.from('reservations').delete().eq('id', String(id)));
+        syncDb('reservations', db => db.from('reservations').delete().eq('id', String(id)));
         addToast(`'${target.title}' 예약이 취소되었습니다.`, () => {
             setReservations(prev => prev.some(r => r.id === target.id) ? prev : [...prev, target]);
-            syncDb(db => db.from('reservations').upsert([dbMappers.fromReservation(target)]));
+            syncDb('reservations', db => db.from('reservations').upsert([dbMappers.fromReservation(target)]));
             addToast('예약이 복구되었습니다.');
         });
     }, [reservations, setReservations, addToast, syncDb]);
 
-    const handleDeletePost = useCallback((id) => {
-        const idx = posts.findIndex(p => p.id === id);
+    const handleDeleteSong = useCallback((id) => {
+        const idx = songs.findIndex(s => s.id === id);
         if (idx === -1) return;
-        const target = posts[idx];
-        setPosts(prev => prev.filter(p => p.id !== id));
-        syncDb(db => db.from('posts').delete().eq('id', String(id)));
-        addToast('모집 공고가 삭제되었습니다.', () => {
-            setPosts(prev => {
-                if (prev.some(p => p.id === target.id)) return prev;
+        const target = songs[idx];
+        setSongs(prev => prev.filter(s => s.id !== id));
+        syncDb('songs', db => db.from('songs').delete().eq('id', String(id)));
+        addToast(`'${target.title}' 추천곡이 삭제되었습니다.`, () => {
+            setSongs(prev => {
+                if (prev.some(s => s.id === target.id)) return prev;
                 const copy = [...prev];
                 copy.splice(Math.min(idx, copy.length), 0, target);
                 return copy;
             });
-            syncDb(db => db.from('posts').upsert([dbMappers.fromPost(target)]));
-            addToast('공고가 복구되었습니다.');
+            syncDb('songs', db => db.from('songs').upsert([dbMappers.fromSong(target)]));
+            addToast('추천곡이 복구되었습니다.');
         });
-    }, [posts, setPosts, addToast, syncDb]);
+    }, [songs, setSongs, addToast, syncDb]);
 
     const handleDeleteNotice = useCallback((id) => {
         const idx = notices.findIndex(n => n.id === id);
         if (idx === -1) return;
         const target = notices[idx];
         setNotices(prev => prev.filter(n => n.id !== id));
-        syncDb(db => db.from('notices').delete().eq('id', String(id)));
+        syncDb('notices', db => db.from('notices').delete().eq('id', String(id)));
         addToast('소식이 삭제되었습니다.', () => {
             setNotices(prev => {
                 if (prev.some(n => n.id === target.id)) return prev;
@@ -2067,24 +2837,23 @@ const App = () => {
                 copy.splice(Math.min(idx, copy.length), 0, target);
                 return copy;
             });
-            syncDb(db => db.from('notices').upsert([dbMappers.fromNotice(target)]));
+            syncDb('notices', db => db.from('notices').upsert([dbMappers.fromNotice(target)]));
             addToast('소식이 복구되었습니다.');
         });
     }, [notices, setNotices, addToast, syncDb]);
 
     const handleSetCoordSlot = useCallback((groupId, key, memberName, mode) => {
-        setCoordinations(prev => prev.map(g => {
-            if (g.id !== groupId) return g;
-            const slots = g.slots || {};
-            const current = slots[key] || [];
-            const exists = current.includes(memberName);
-            if (mode === 'add' && exists) return g;
-            if (mode === 'remove' && !exists) return g;
-            const updated = mode === 'add' ? [...current, memberName] : current.filter(u => u !== memberName);
-            const nextSlots = { ...slots, [key]: updated };
-            syncDb(db => db.from('coordinations').update({ slots: nextSlots }).eq('id', String(groupId)));
-            return { ...g, slots: nextSlots };
-        }));
+        const targetGroup = coordinationsRef.current.find(g => g.id === groupId);
+        if (!targetGroup) return;
+        const slots = targetGroup.slots || {};
+        const current = slots[key] || [];
+        const exists = current.includes(memberName);
+        if (mode === 'add' && exists) return;
+        if (mode === 'remove' && !exists) return;
+        const updated = mode === 'add' ? [...current, memberName] : current.filter(u => u !== memberName);
+        const nextSlots = { ...slots, [key]: updated };
+        setCoordinations(prev => prev.map(g => g.id === groupId ? { ...g, slots: nextSlots } : g));
+        syncDb('coordinations', db => db.from('coordinations').update({ slots: nextSlots }).eq('id', String(groupId)));
     }, [setCoordinations, syncDb]);
 
     const renderSubView = () => {
@@ -2131,6 +2900,7 @@ const App = () => {
                     <div className="max-w-7xl mx-auto px-4 md:px-8 py-8 md:py-12 pb-20">
                         <CoordinationSection
                             coordinations={coordinations}
+                            newestGroupId={newestCoordGroupId}
                             onAddGroup={() => setIsGroupModalOpen(true)}
                             onAddMember={(id) => { setActiveCoordGroupId(id); setIsMemberModalOpen(true); }}
                             onSetSlot={handleSetCoordSlot}
@@ -2148,18 +2918,29 @@ const App = () => {
                             onDeleteNotice={handleDeleteNotice}
                             onEditNotice={(id, data) => {
                                 setNotices(prev => prev.map(n => n.id === id ? {...n, ...data} : n));
-                                syncDb(db => db.from('notices').update({ title: data.title, content: data.content }).eq('id', String(id)));
+                                syncDb('notices', db => db.from('notices').update({ title: data.title, content: data.content }).eq('id', String(id)));
                                 addToast('글이 수정되었습니다.');
                             }}
                         />
                     </div>
                 );
-            case 'marketplace':
-                return <MarketplaceDetail posts={posts} currentUserName={currentUser?.name || ''} onAddPost={d => { const newPost = {...d, id: helpers.generateId()}; setPosts(prev => [newPost, ...prev]); syncDb(db => db.from('posts').upsert([dbMappers.fromPost(newPost)])); addToast('공고가 등록되었습니다.'); }} onDeletePost={handleDeletePost} onJoinSession={handleJoinSession} onLeaveSession={handleLeaveSession} />;
+            case 'songs':
+                return (
+                    <SongSelectorView
+                        songs={songs}
+                        likedSongIds={likedSongIds}
+                        currentUserName={currentUser?.name || ''}
+                        onAddSong={handleAddSong}
+                        onDeleteSong={handleDeleteSong}
+                        onToggleLike={handleToggleSongLike}
+                        onUpdateSongMeta={handleUpdateSongMeta}
+                        onPlayerOpenChange={setIsSongPlayerOpen}
+                    />
+                );
             case 'chat_list':
                 return <ChatMainView rooms={chatRooms} joinedIds={joinedRoomIds} onJoin={id => { setJoinedRoomIds(prev => prev.includes(id) ? prev : [...prev, id]); addToast('채널에 참여했습니다.'); }} onEnter={id => navigate('chat_room', id)} />;
             case 'chat_room':
-                return activeChatId && <ChatRoomView room={chatRooms.find(r => r.id === activeChatId)} currentUserName={currentUser?.name || ''} messages={messages[activeChatId] || []} onSendMessage={(id, t) => { const senderName = currentUser?.name || '나'; const msg = { id: helpers.generateId(), sender: senderName, text: t, time: Date.now(), isMine: true }; setMessages(prev => ({...prev, [id]: [...(prev[id]||[]), msg]})); syncDb(db => db.from('messages').insert([{ id: msg.id, room_id: id, sender: msg.sender, text: msg.text, time: msg.time }])); }} onBack={() => navigate('chat_list')} />;
+                return activeChatId && <ChatRoomView room={chatRooms.find(r => r.id === activeChatId)} currentUserName={currentUser?.name || ''} messages={messages[activeChatId] || []} onSendMessage={(id, t) => { const senderName = currentUser?.name || '나'; const msg = { id: helpers.generateId(), sender: senderName, text: t, time: Date.now() }; setMessages(prev => ({...prev, [id]: [...(prev[id]||[]), msg]})); syncDb('messages', db => db.from('messages').insert([{ id: msg.id, room_id: id, sender: msg.sender, text: msg.text, time: msg.time }])); }} onBack={() => navigate('chat_list')} />;
             default:
                 return null;
         }
@@ -2181,7 +2962,7 @@ const App = () => {
                             counts={{
                                 reservations: reservations.length,
                                 coordinations: coordinations.length,
-                                posts: posts.length,
+                                songs: songs.length,
                                 notices: notices.length,
                                 joinedRooms: joinedRooms.length
                             }}
@@ -2212,7 +2993,10 @@ const App = () => {
                         <main id="main-content" tabIndex="-1" className="flex-grow outline-none">
                             {renderSubView()}
                         </main>
-                        <footer className="border-t border-white/[0.07] py-10 safe-bottom text-center text-[#7A7A80]">
+                        <footer
+                            className="border-t border-white/[0.07] py-10 safe-bottom text-center text-[#7A7A80]"
+                            style={view === 'songs' && isSongPlayerOpen ? { paddingBottom: 'calc(13rem + env(safe-area-inset-bottom, 0px))' } : undefined}
+                        >
                             <div className="mb-2 flex items-center justify-center space-x-2">
                                 <div className="w-7 h-7 bg-white/[0.08] border border-white/[0.1] rounded-lg flex items-center justify-center"><Icon name="mic-2" className="w-3.5 h-3.5 text-[#F5F5F7]" /></div>
                                 <span className="text-sm font-medium text-[#F5F5F7]">들불</span>
@@ -2222,31 +3006,34 @@ const App = () => {
                     </div>
                 </div>
             )}
-            {isResModalOpen && <ReservationModal tempData={tempRes} onSave={d => { setReservations(prev => [...prev, d]); syncDb(db => db.from('reservations').upsert([dbMappers.fromReservation(d)])); setIsResModalOpen(false); addToast('예약이 완료되었습니다.'); }} onClose={() => setIsResModalOpen(false)} />}
-            {isGroupModalOpen && <GroupModal onSave={n => { const newGroup = {id: helpers.generateId(), name: n, members: [], slots: {}}; setCoordinations(prev => [newGroup, ...prev]); syncDb(db => db.from('coordinations').upsert([dbMappers.fromCoordination(newGroup)])); setIsGroupModalOpen(false); addToast('팀이 추가되었습니다.'); }} onClose={() => setIsGroupModalOpen(false)} />}
+            {isResModalOpen && tempRes && <ReservationModal tempData={tempRes} onSave={d => { setReservations(prev => [...prev, d]); syncDb('reservations', db => db.from('reservations').upsert([dbMappers.fromReservation(d)])); setIsResModalOpen(false); addToast('예약이 완료되었습니다.'); }} onClose={() => setIsResModalOpen(false)} />}
+            {isGroupModalOpen && <GroupModal onSave={n => { const newGroup = {id: helpers.generateId(), name: n, members: [], slots: {}}; setCoordinations(prev => [newGroup, ...prev]); setNewestCoordGroupId(newGroup.id); syncDb('coordinations', db => db.from('coordinations').upsert([dbMappers.fromCoordination(newGroup)])); setIsGroupModalOpen(false); addToast('팀이 추가되었습니다.'); }} onClose={() => setIsGroupModalOpen(false)} />}
             {isMemberModalOpen && <MemberModal onSave={n => {
-                const targetGroup = coordinations.find(g => g.id === activeCoordGroupId);
-                if (targetGroup && (targetGroup.members || []).some(m => m.name === n)) {
+                const targetGroup = coordinationsRef.current.find(g => g.id === activeCoordGroupId);
+                if (!targetGroup) {
+                    setIsMemberModalOpen(false);
+                    return;
+                }
+                if ((targetGroup.members || []).some(m => m.name === n)) {
                     addToast('이미 같은 이름의 멤버가 있습니다.');
                     return;
                 }
-                setCoordinations(prev => prev.map(g => {
-                    if (g.id !== activeCoordGroupId) return g;
-                    const nextMembers = [...(g.members || []), { name: n, color: helpers.getRandomColor() }];
-                    syncDb(db => db.from('coordinations').update({ members: nextMembers }).eq('id', String(g.id)));
-                    return { ...g, members: nextMembers };
-                }));
+                const nextMembers = [...(targetGroup.members || []), { name: n, color: helpers.getRandomColor() }];
+                setCoordinations(prev => prev.map(g => g.id === activeCoordGroupId ? { ...g, members: nextMembers } : g));
+                syncDb('coordinations', db => db.from('coordinations').update({ members: nextMembers }).eq('id', String(targetGroup.id)));
                 setIsMemberModalOpen(false);
                 addToast('멤버가 초대되었습니다.');
             }} onClose={() => setIsMemberModalOpen(false)} />}
-            {isNoticeModalOpen && <NoticeModal onSave={d => { const newNotice = {...d, id: helpers.generateId(), comments:[]}; setNotices(prev => [newNotice, ...prev]); syncDb(db => db.from('notices').upsert([dbMappers.fromNotice(newNotice)])); setIsNoticeModalOpen(false); addToast('글이 등록되었습니다.'); }} onClose={() => setIsNoticeModalOpen(false)} />}
+            {isNoticeModalOpen && <NoticeModal onSave={d => { const newNotice = {...d, id: helpers.generateId(), comments:[]}; setNotices(prev => [newNotice, ...prev]); syncDb('notices', db => db.from('notices').upsert([dbMappers.fromNotice(newNotice)])); setIsNoticeModalOpen(false); addToast('글이 등록되었습니다.'); }} onClose={() => setIsNoticeModalOpen(false)} />}
             {isCommentModalOpen && <CommentModal onSave={t => {
-                setNotices(prev => prev.map(nt => {
-                    if (nt.id !== activeNoticeId) return nt;
-                    const nextComments = [...(nt.comments || []), { name: currentUser?.name || '익명 뮤지션', text: t, time: Date.now() }];
-                    syncDb(db => db.from('notices').update({ comments: nextComments }).eq('id', String(nt.id)));
-                    return { ...nt, comments: nextComments };
-                }));
+                const targetNotice = noticesRef.current.find(nt => nt.id === activeNoticeId);
+                if (!targetNotice) {
+                    setIsCommentModalOpen(false);
+                    return;
+                }
+                const nextComments = [...(targetNotice.comments || []), { name: currentUser?.name || '익명 뮤지션', text: t, time: Date.now() }];
+                setNotices(prev => prev.map(nt => nt.id === activeNoticeId ? { ...nt, comments: nextComments } : nt));
+                syncDb('notices', db => db.from('notices').update({ comments: nextComments }).eq('id', String(targetNotice.id)));
                 setIsCommentModalOpen(false);
                 addToast('댓글이 등록되었습니다.');
             }} onClose={() => setIsCommentModalOpen(false)} />}
