@@ -3,17 +3,23 @@
 -- 사용 방법: Supabase 대시보드 > SQL Editor > New query 에 붙여넣고 Run 클릭
 -- ============================================================
 
--- 1. 합주실 예약 테이블
+-- 1. 합주실 예약 테이블 (캘린더 날짜 기반)
 create table if not exists public.reservations (
     id text primary key,
-    day integer not null,
-    start_idx integer not null,
-    end_idx integer not null,
+    date text not null default '',
+    time text not null default '',
+    day integer not null default 0,
+    start_idx integer not null default 0,
+    end_idx integer not null default 0,
     title text not null,
     name text not null,
     color text not null,
     created_at timestamptz default now()
 );
+
+-- 기존 테이블이 이미 생성되어 있을 경우 날짜/시간 컬럼 안전 추가
+alter table public.reservations add column if not exists date text not null default '';
+alter table public.reservations add column if not exists time text not null default '';
 
 -- 2. 시장통 (멤버 모집 공고) 테이블
 create table if not exists public.posts (
@@ -81,8 +87,8 @@ create policy "public_all_messages" on public.messages for all using (true) with
 -- ============================================================
 -- 초기 예시 데이터 (중복 실행해도 안전합니다)
 -- ============================================================
-insert into public.reservations (id, day, start_idx, end_idx, title, name, color)
-values ('sample-res-1', 2, 20, 23, '[예시] 들불 정기 합주', '김뮤직 (클릭해 취소 가능)', '#6366f1')
+insert into public.reservations (id, date, time, day, start_idx, end_idx, title, name, color)
+values ('sample-res-1', to_char(current_date + 1, 'YYYY-MM-DD'), '19:00 ~ 21:00', 0, 0, 0, '[예시] 들불 정기 합주', '김뮤직', '#6366f1')
 on conflict (id) do nothing;
 
 insert into public.posts (id, title, genre, appeal, instruments)

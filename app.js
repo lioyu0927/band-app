@@ -14,8 +14,25 @@ const supabaseClient = (() => {
 })();
 
 const dbMappers = {
-    toReservation: (row) => ({ id: row.id, day: row.day, startIdx: row.start_idx, endIdx: row.end_idx, title: row.title, name: row.name, color: row.color }),
-    fromReservation: (r) => ({ id: String(r.id), day: r.day, start_idx: r.startIdx, end_idx: r.endIdx, title: r.title, name: r.name, color: r.color }),
+    toReservation: (row) => ({
+        id: row.id,
+        date: row.date && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : getDateOffsetStr(0),
+        time: row.time || '',
+        title: row.title,
+        name: row.name,
+        color: row.color || '#6366f1'
+    }),
+    fromReservation: (r) => ({
+        id: String(r.id),
+        date: r.date,
+        time: r.time || '',
+        day: 0,
+        start_idx: 0,
+        end_idx: 0,
+        title: r.title,
+        name: r.name,
+        color: r.color || '#6366f1'
+    }),
     toPost: (row) => ({ id: row.id, title: row.title, genre: row.genre, appeal: row.appeal, instruments: Array.isArray(row.instruments) ? row.instruments : [] }),
     fromPost: (p) => ({ id: String(p.id), title: p.title, genre: p.genre, appeal: p.appeal, instruments: p.instruments || [] }),
     toNotice: (row) => ({ id: row.id, title: row.title, content: row.content, comments: Array.isArray(row.comments) ? row.comments : [] }),
@@ -35,6 +52,20 @@ const dbMappers = {
 // --- 1. Constants & Styles ---
 const THEME_COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ef4444', '#06b6d4', '#f97316', '#84cc16'];
 const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
+const CALENDAR_DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+const formatDateKey = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+};
+
+const getDateOffsetStr = (offsetDays = 0) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    return formatDateKey(d);
+};
 
 const STYLES = {
     card: "bg-zinc-900/75 backdrop-blur-md rounded-3xl border border-zinc-800/90 shadow-xl shadow-black/40 overflow-hidden transition-all hover:border-zinc-700",
@@ -46,7 +77,7 @@ const STYLES = {
 };
 
 const SAMPLE_RESERVATIONS = [
-    { id: 'sample-res-1', day: 2, startIdx: 20, endIdx: 23, title: '[예시] 들불 정기 합주', name: '김뮤직 (클릭해 취소 가능)', color: '#6366f1' }
+    { id: 'sample-res-1', date: getDateOffsetStr(1), time: '19:00 ~ 21:00', title: '[예시] 들불 정기 합주', name: '김뮤직', color: '#6366f1' }
 ];
 
 const SAMPLE_COORDINATIONS = [
@@ -55,14 +86,13 @@ const SAMPLE_COORDINATIONS = [
         name: '예시: 들불 밴드 1기',
         members: [
             { name: '김기타', color: '#6366f1' },
-            { name: '박드럼', color: '#10b981' }
+            { name: '박드럼', color: '#10b981' },
+            { name: '이베이스', color: '#f59e0b' }
         ],
         slots: {
-            '2-10': ['김기타', '박드럼'],
-            '2-11': ['김기타', '박드럼'],
-            '4-11': ['김기타'],
-            '5-5': ['김기타', '박드럼'],
-            '5-6': ['박드럼']
+            [getDateOffsetStr(2)]: ['김기타', '박드럼'],
+            [getDateOffsetStr(3)]: ['김기타', '박드럼', '이베이스'],
+            [getDateOffsetStr(5)]: ['김기타', '이베이스']
         }
     }
 ];
@@ -77,6 +107,44 @@ const helpers = {
         return THEME_COLORS[Math.abs(hash) % THEME_COLORS.length];
     },
     generateId: () => `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+    formatDateKey,
+    getDateOffsetStr,
+    isDateKey: (str) => /^\d{4}-\d{2}-\d{2}$/.test(String(str || '')),
+    formatKoreanDate: (dateKey) => {
+        if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return dateKey || '';
+        const [y, m, d] = dateKey.split('-').map(Number);
+        const dt = new Date(y, m - 1, d);
+        return `${y}년 ${m}월 ${d}일 (${CALENDAR_DAYS[dt.getDay()]})`;
+    },
+    getMonthCells: (year, month) => {
+        const firstDay = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const cells = [];
+        for (let i = 0; i < firstDay; i++) cells.push(null);
+        for (let day = 1; day <= daysInMonth; day++) {
+            const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            cells.push({ day, dateKey });
+        }
+        return cells;
+    },
+    getRecommendedDates: (coordinations) => {
+        const dateStats = {};
+        (coordinations || []).forEach(group => {
+            const slots = group.slots || {};
+            Object.entries(slots).forEach(([key, members]) => {
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !Array.isArray(members) || members.length === 0) return;
+                if (!dateStats[key]) dateStats[key] = { count: 0, teams: [] };
+                dateStats[key].count += members.length;
+                dateStats[key].teams.push({ teamName: group.name, members });
+            });
+        });
+        let maxCount = 0;
+        Object.values(dateStats).forEach(s => { if (s.count > maxCount) maxCount = s.count; });
+        const topDates = maxCount > 0
+            ? Object.keys(dateStats).filter(k => dateStats[k].count === maxCount).sort()
+            : [];
+        return { maxCount, dateStats, topDates };
+    },
     formatSlotTime: (idx) => {
         const totalMinutes = 9 * 60 + idx * 30;
         const h = Math.floor(totalMinutes / 60) % 24;
@@ -86,6 +154,9 @@ const helpers = {
     formatSlotEndTime: (idx) => helpers.formatSlotTime(idx + 1),
     parseRouteFromPath: (pathname, chatRooms) => {
         const clean = (pathname || '/').replace(/\/+$/, '') || '/';
+        if (clean === '/timeline') return { view: 'timeline', activeChatId: null };
+        if (clean === '/coordinate') return { view: 'coordinate', activeChatId: null };
+        if (clean === '/notices') return { view: 'notices', activeChatId: null };
         if (clean === '/marketplace') return { view: 'marketplace', activeChatId: null };
         if (clean === '/chat') return { view: 'chat_list', activeChatId: null };
         if (clean.startsWith('/chat/')) {
@@ -94,9 +165,12 @@ const helpers = {
             if (matched) return { view: 'chat_room', activeChatId: matched.id };
             return { view: 'chat_list', activeChatId: null };
         }
-        return { view: 'main', activeChatId: null };
+        return { view: 'home', activeChatId: null };
     },
     buildPathFromRoute: (view, activeChatId) => {
+        if (view === 'timeline') return '/timeline';
+        if (view === 'coordinate') return '/coordinate';
+        if (view === 'notices') return '/notices';
         if (view === 'marketplace') return '/marketplace';
         if (view === 'chat_list') return '/chat';
         if (view === 'chat_room' && activeChatId != null) return `/chat/${activeChatId}`;
@@ -419,37 +493,42 @@ const CommentModal = ({ onSave, onClose }) => {
 const ReservationModal = ({ tempData, onSave, onClose }) => {
     const [data, setData] = useState(tempData);
     const [error, setError] = useState('');
-    const timeSummary = `${DAYS[data.day]}요일 ${helpers.formatSlotTime(data.startIdx)} ~ ${helpers.formatSlotEndTime(data.endIdx)}`;
 
     const handleSubmit = () => {
-        if (!data.title.trim() || !data.name.trim()) {
-            setError('합주 제목과 예약자 정보를 모두 입력해 주세요.');
+        if (!data.date || !data.title.trim() || !data.name.trim()) {
+            setError('날짜, 합주 제목, 예약자 이름을 모두 입력해 주세요.');
             return;
         }
-        onSave({ ...data, title: data.title.trim(), name: data.name.trim() });
+        onSave({ ...data, time: (data.time || '').trim(), title: data.title.trim(), name: data.name.trim() });
     };
 
     return (
-        <ModalLayout title="합주 예약하기" description="선택한 시간의 예약 정보를 입력해 주세요." onClose={onClose} footer={
+        <ModalLayout title="합주 일정 등록" description="캘린더에 기록할 합주 일정을 입력해 주세요." onClose={onClose} footer={
             <>
                 <button onClick={onClose} className="flex-1 py-4 text-sm font-black text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonPrimary}`}>예약 확정하기</button>
+                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonPrimary}`}>일정 저장하기</button>
             </>
         }>
             <div className="space-y-4">
-                <div className="flex items-center space-x-2 bg-zinc-800/80 border border-zinc-700 text-zinc-200 px-4 py-3 rounded-2xl text-sm font-black">
-                    <Icon name="clock" className="w-4 h-4 shrink-0 text-emerald-400" />
-                    <span>선택 시간: {timeSummary}</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label className={STYLES.label} htmlFor="res-date-input">날짜</label>
+                        <input id="res-date-input" type="date" className={STYLES.input} value={data.date || ''} onChange={e => { setData({...data, date: e.target.value}); if (error) setError(''); }} />
+                    </div>
+                    <div>
+                        <label className={STYLES.label} htmlFor="res-time-input">시간 (선택)</label>
+                        <input id="res-time-input" type="text" className={STYLES.input} placeholder="예: 19:00 ~ 21:00" value={data.time || ''} onChange={e => setData({...data, time: e.target.value})} />
+                    </div>
                 </div>
                 <div>
                     <label className={STYLES.label} htmlFor="res-title-input">합주 제목 / 팀 이름</label>
-                    <input id="res-title-input" type="text" className={STYLES.input} placeholder="예: [정기] 들불 밴드" value={data.title} onChange={e => { setData({...data, title: e.target.value}); if (error) setError(''); }} autoFocus />
+                    <input id="res-title-input" type="text" className={STYLES.input} placeholder="예: [정기] 들불 밴드 합주" value={data.title} onChange={e => { setData({...data, title: e.target.value}); if (error) setError(''); }} autoFocus />
                 </div>
                 <div>
-                    <label className={STYLES.label} htmlFor="res-name-input">예약자 연락처 / 이름</label>
-                    <input id="res-name-input" type="text" className={STYLES.input} placeholder="예: 김뮤직 (010-1234-5678)" value={data.name} onChange={e => { setData({...data, name: e.target.value}); if (error) setError(''); }} onKeyDown={e => e.key === 'Enter' && handleSubmit()} />
+                    <label className={STYLES.label} htmlFor="res-name-input">예약자 이름</label>
+                    <input id="res-name-input" type="text" className={STYLES.input} placeholder="예: 김뮤직" value={data.name} onChange={e => { setData({...data, name: e.target.value}); if (error) setError(''); }} onKeyDown={e => e.key === 'Enter' && handleSubmit()} />
                 </div>
-                {error && <p className="text-xs font-bold text-red-500 ml-1">{error}</p>}
+                {error && <p role="alert" className="text-xs font-bold text-red-400 ml-1">{error}</p>}
             </div>
         </ModalLayout>
     );
@@ -513,13 +592,13 @@ const HelpModal = ({ onClose }) => {
     const guides = [
         {
             icon: 'calendar-days',
-            title: '1. 합주실 예약하기',
-            desc: '예약표에서 시작 시간과 종료 시간을 순서대로 두 번 클릭하세요. 이미 예약된 칸을 누르면 취소할 수 있고, 실수해도 하단 알림의 [되돌리기]로 바로 복구됩니다.'
+            title: '1. 합주실 예약 캘린더',
+            desc: '월간 캘린더에서 원하는 날짜를 눌러 합주 일정을 적어둘 수 있습니다. 일정 조율에서 가장 많은 체크를 받은 날짜는 초록색 [★ 추천]으로 강조 표시됩니다.'
         },
         {
             icon: 'layout-grid',
-            title: '2. 합주 일정 조율하기',
-            desc: '팀을 만들고 멤버를 초대한 뒤, 내 이름을 눌러 가능한 시간 칸을 클릭하거나 드래그하세요. "전체 현황 보기"에서 가장 많은 팀원이 겹치는 진한 초록색 시간을 한눈에 찾습니다.'
+            title: '2. 캘린더 날짜별 일정 조율',
+            desc: '팀을 만들고 멤버를 초대한 뒤, 내 이름을 눌러 캘린더에서 가능한 날짜를 체크하세요. 가장 많이 겹치는 날짜가 자동으로 추천 날짜로 연동됩니다.'
         },
         {
             icon: 'users',
@@ -554,59 +633,397 @@ const HelpModal = ({ onClose }) => {
 };
 
 // --- 6. UI Components ---
-const Header = React.memo(({ setView, currentView, onOpenHelp }) => (
-    <header className="sticky top-0 z-50 bg-zinc-950/80 backdrop-blur-md border-b border-zinc-800/80 px-4 md:px-8 py-3 md:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" role="banner">
-        <div className="flex items-center justify-between w-full sm:w-auto">
-            <div className="flex items-center space-x-3 cursor-pointer group" onClick={() => setView('main')} tabIndex="0" role="button" aria-label="메인 페이지로 이동" title="메인 대시보드로 이동" onKeyDown={e => e.key === 'Enter' && setView('main')}>
-                <div className="w-9 h-9 sm:w-10 sm:h-10 bg-zinc-100 rounded-2xl flex items-center justify-center shadow-lg shadow-black/40 group-hover:rotate-12 transition-transform shrink-0">
-                    <Icon name="mic-2" className="text-zinc-950 w-5 h-5 sm:w-6 sm:h-6" />
+const NAV_ITEMS = [
+    { id: 'home', label: '시작 홈', icon: 'home', desc: '전체 메뉴 한눈에 보기' },
+    { id: 'timeline', label: '합주실 예약', icon: 'calendar-days', desc: '실시간 예약표 확인·등록' },
+    { id: 'coordinate', label: '합주 일정 조율', icon: 'layout-grid', desc: '팀원 가능 시간 히트맵' },
+    { id: 'marketplace', label: '시장통', icon: 'users', desc: '밴드 멤버 모집 및 지원' },
+    { id: 'notices', label: '아지트 소식통', icon: 'megaphone', desc: '합주실 공지 및 댓글' },
+    { id: 'chat_list', label: '메시지', icon: 'message-circle', desc: '커뮤니티 채널 채팅' }
+];
+
+const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout }) => {
+    const [name, setName] = useState('');
+    const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
+    const [error, setError] = useState('');
+
+    if (currentUser) {
+        return (
+            <div className="mb-8 bg-zinc-900/80 backdrop-blur-md border border-emerald-500/30 rounded-3xl p-5 sm:px-7 sm:py-5 shadow-xl shadow-black/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in">
+                <div className="flex items-center space-x-3.5 min-w-0">
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center font-black text-lg shrink-0" aria-hidden="true">
+                        {currentUser.name.slice(0, 1)}
+                    </div>
+                    <div className="min-w-0">
+                        <div className="flex items-center space-x-2">
+                            <span className="text-sm sm:text-base font-black text-zinc-100 truncate">{currentUser.name}님으로 접속 중</span>
+                            <span className="text-[10px] font-black text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded-md shrink-0">게스트</span>
+                        </div>
+                        <p className="text-xs text-zinc-400 font-medium mt-0.5">
+                            예약자 이름, 댓글, 채팅, 세션 지원에 내 이름이 자동으로 입력됩니다.
+                        </p>
+                    </div>
                 </div>
-                <div>
-                    <h1 className="text-base sm:text-lg font-black text-zinc-100 leading-none">들불</h1>
-                    <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">합주실 대시보드</span>
-                </div>
+                <button
+                    type="button"
+                    onClick={onLogout}
+                    className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-xs font-black transition-all shrink-0 self-end sm:self-center"
+                >
+                    로그아웃 / 사용자 변경
+                </button>
             </div>
-            <button
-                onClick={onOpenHelp}
-                title="기능 사용법 보기"
-                aria-label="사용법 도움말 열기"
-                className="sm:hidden px-3 py-2 rounded-xl bg-zinc-800/90 text-zinc-200 border border-zinc-700/80 hover:bg-zinc-700 text-xs font-black flex items-center space-x-1.5 transition-all"
-            >
-                <Icon name="help-circle" className="w-4 h-4" />
-                <span>사용법</span>
-            </button>
-        </div>
-        <div className="flex items-center space-x-2 md:space-x-3 w-full sm:w-auto">
-            <nav className="flex flex-1 sm:flex-none space-x-1 bg-zinc-900 border border-zinc-800 p-1 rounded-2xl" aria-label="메인 메뉴">
-                {[
-                    {id: 'main', label: '타임라인', icon: 'calendar', desc: '예약표 · 일정조율 · 소식통'},
-                    {id: 'marketplace', label: '시장통', icon: 'users', desc: '밴드 멤버 모집'},
-                    {id: 'chat_list', label: '메시지', icon: 'message-circle', desc: '커뮤니티 채널 채팅'}
-                ].map(item => (
-                    <button 
-                        key={item.id}
-                        onClick={() => setView(item.id)} 
-                        title={item.desc}
-                        className={`flex-1 sm:flex-none justify-center px-3 md:px-5 py-2 sm:py-2.5 rounded-xl text-xs md:text-sm font-black transition-all flex items-center space-x-1.5 md:space-x-2 ${currentView === item.id || (item.id === 'chat_list' && currentView === 'chat_room') ? 'bg-zinc-100 text-zinc-950 shadow-sm' : 'text-zinc-400 hover:text-zinc-200'}`}
-                        aria-current={currentView === item.id ? 'page' : undefined}
+        );
+    }
+
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        const trimmedName = name.trim();
+        if (!trimmedName) {
+            setError('사용할 이름(닉네임)을 입력해 주세요.');
+            return;
+        }
+        if (password.length < 4) {
+            setError('비밀번호는 4자리 이상 입력해 주세요.');
+            return;
+        }
+        const result = onLogin(trimmedName, password);
+        if (result && result.error) {
+            setError(result.error);
+            return;
+        }
+        setError('');
+        setName('');
+        setPassword('');
+    };
+
+    return (
+        <section aria-labelledby="guest-login-heading" className="mb-8 bg-zinc-900/80 backdrop-blur-md border border-zinc-800 rounded-3xl p-5 sm:p-7 shadow-xl shadow-black/40 animate-fade-in">
+            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+                <div className="lg:max-w-sm space-y-2.5">
+                    <div className="inline-flex items-center space-x-2 text-xs font-black text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full">
+                        <Icon name="user-check" className="w-3.5 h-3.5" />
+                        <span>간편 게스트 로그인</span>
+                    </div>
+                    <h2 id="guest-login-heading" className="text-lg sm:text-xl font-black text-zinc-100 tracking-tight">
+                        이름과 비밀번호만 적고 바로 시작하세요
+                    </h2>
+                    <p id="guest-login-help" className="text-xs sm:text-sm text-zinc-400 font-medium leading-relaxed">
+                        복잡한 회원가입 없이 <strong className="text-zinc-200">친구들과 구분할 이름</strong>과 <strong className="text-zinc-200">간단한 비밀번호(4자 이상)</strong>를 입력하면 바로 등록·로그인됩니다.
+                    </p>
+                    <p className="text-[11px] text-zinc-500 font-medium leading-relaxed">
+                        • 처음 쓰는 이름은 자동으로 생성되며, 다음부터 같은 이름·비밀번호로 로그인할 수 있습니다.<br />
+                        • 로그인하지 않아도 아래 메뉴 블록을 눌러 먼저 둘러볼 수 있습니다.
+                    </p>
+                </div>
+
+                <form onSubmit={handleSubmit} noValidate className="flex-1 lg:max-w-md space-y-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label htmlFor="guest-name-input" className={STYLES.label}>이름 (닉네임)</label>
+                            <input
+                                id="guest-name-input"
+                                type="text"
+                                autoComplete="username"
+                                aria-required="true"
+                                aria-invalid={Boolean(error)}
+                                aria-describedby={error ? 'guest-login-help guest-login-error' : 'guest-login-help'}
+                                className={STYLES.input}
+                                placeholder="예: 김기타"
+                                value={name}
+                                onChange={e => { setName(e.target.value); if (error) setError(''); }}
+                            />
+                        </div>
+                        <div>
+                            <label htmlFor="guest-password-input" className={STYLES.label}>비밀번호 (4자 이상)</label>
+                            <div className="relative">
+                                <input
+                                    id="guest-password-input"
+                                    type={showPassword ? 'text' : 'password'}
+                                    autoComplete="current-password"
+                                    aria-required="true"
+                                    aria-invalid={Boolean(error)}
+                                    aria-describedby={error ? 'guest-login-help guest-login-error' : 'guest-login-help'}
+                                    className={`${STYLES.input} pr-11`}
+                                    placeholder="••••"
+                                    value={password}
+                                    onChange={e => { setPassword(e.target.value); if (error) setError(''); }}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword(prev => !prev)}
+                                    aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
+                                    aria-pressed={showPassword}
+                                    title={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-zinc-400 hover:text-zinc-100 rounded-lg transition-colors"
+                                >
+                                    <Icon name={showPassword ? 'eye-off' : 'eye'} className="w-4 h-4" />
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {error && (
+                        <p id="guest-login-error" role="alert" aria-live="assertive" className="text-xs font-bold text-red-400 ml-1">
+                            {error}
+                        </p>
+                    )}
+
+                    <button type="submit" className={`w-full py-3.5 ${STYLES.buttonPrimary}`}>
+                        게스트로 로그인 / 시작하기
+                    </button>
+                </form>
+            </div>
+        </section>
+    );
+});
+
+const HomeView = React.memo(({ onNavigate, onOpenHelp, counts, currentUser, onLogin, onLogout }) => {
+    const blocks = [
+        {
+            id: 'timeline',
+            title: '합주실 예약',
+            desc: '캘린더에서 합주 일정을 적고, 일정 조율 추천 날짜를 한눈에 확인합니다.',
+            icon: 'calendar-days',
+            badge: `예약 ${counts.reservations}건`
+        },
+        {
+            id: 'coordinate',
+            title: '합주 일정 조율',
+            desc: '캘린더에서 가능한 날짜를 체크해 가장 많은 인원이 모이는 날을 찾습니다.',
+            icon: 'layout-grid',
+            badge: `팀 ${counts.coordinations}개`
+        },
+        {
+            id: 'marketplace',
+            title: '시장통 · 멤버 모집',
+            desc: '함께 합주할 밴드원을 구하거나 원하는 악기 세션에 바로 지원하세요.',
+            icon: 'users',
+            badge: `공고 ${counts.posts}건`
+        },
+        {
+            id: 'notices',
+            title: '아지트 소식통',
+            desc: '합주실 공지사항과 장비 주의사항을 확인하고 댓글로 소통합니다.',
+            icon: 'megaphone',
+            badge: `소식 ${counts.notices}개`
+        },
+        {
+            id: 'chat_list',
+            title: '메시지 · 채널',
+            desc: '자유수다방, 중고장터 등 커뮤니티 채널에서 실시간으로 대화하세요.',
+            icon: 'message-circle',
+            badge: `참여 ${counts.joinedRooms}개`
+        },
+        {
+            id: 'help',
+            title: '10초 사용 가이드',
+            desc: '들불 합주실 대시보드가 처음이라면 핵심 사용법을 먼저 확인해 보세요.',
+            icon: 'help-circle',
+            badge: '도움말'
+        }
+    ];
+
+    return (
+        <section className="min-h-screen flex flex-col justify-center max-w-5xl mx-auto px-5 sm:px-8 py-12 sm:py-16 animate-fade-in">
+            <div className="mb-8 sm:mb-10 flex flex-col items-start">
+                <div className="flex items-center space-x-3.5 mb-4">
+                    <div className="w-12 h-12 sm:w-14 sm:h-14 bg-zinc-100 rounded-2xl flex items-center justify-center shadow-xl shadow-black/40">
+                        <Icon name="mic-2" className="text-zinc-950 w-7 h-7" />
+                    </div>
+                    <div>
+                        <h1 className="text-3xl sm:text-4xl font-black text-zinc-100 tracking-tight leading-none">들불</h1>
+                        <span className="text-[11px] font-black text-zinc-400 uppercase tracking-widest">합주실 대시보드</span>
+                    </div>
+                </div>
+                <p className="text-sm sm:text-base text-zinc-400 font-medium max-w-xl leading-relaxed">
+                    게스트 로그인 후 원하는 메뉴 블록을 선택해 바로 시작하세요.
+                </p>
+            </div>
+
+            <GuestLoginCard currentUser={currentUser} onLogin={onLogin} onLogout={onLogout} />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                {blocks.map(block => (
+                    <button
+                        key={block.id}
+                        type="button"
+                        onClick={() => block.id === 'help' ? onOpenHelp() : onNavigate(block.id)}
+                        className="group text-left bg-zinc-900/75 hover:bg-zinc-900/95 backdrop-blur-md rounded-3xl border border-zinc-800/90 hover:border-emerald-400/50 p-6 sm:p-7 shadow-xl shadow-black/40 transition-all duration-200 hover:-translate-y-1 flex flex-col justify-between min-h-[175px] sm:min-h-[195px]"
                     >
-                        <Icon name={item.icon} className="w-4 h-4" />
-                        <span>{item.label}</span>
+                        <div className="flex items-start justify-between gap-3 mb-5">
+                            <div className="p-3 bg-zinc-800/90 group-hover:bg-zinc-100 text-zinc-200 group-hover:text-zinc-950 rounded-2xl border border-zinc-700/70 transition-colors">
+                                <Icon name={block.icon} className="w-6 h-6" />
+                            </div>
+                            <span className="text-[11px] font-black text-zinc-300 bg-zinc-800/90 border border-zinc-700/60 px-2.5 py-1 rounded-lg">
+                                {block.badge}
+                            </span>
+                        </div>
+                        <div>
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                                <h2 className="text-lg sm:text-xl font-black text-zinc-100 group-hover:text-white tracking-tight">
+                                    {block.title}
+                                </h2>
+                                <Icon name="arrow-right" className="w-4 h-4 text-zinc-500 group-hover:text-emerald-400 group-hover:translate-x-1 transition-all shrink-0" />
+                            </div>
+                            <p className="text-xs sm:text-sm text-zinc-400 font-medium leading-relaxed">
+                                {block.desc}
+                            </p>
+                        </div>
                     </button>
                 ))}
-            </nav>
+            </div>
+        </section>
+    );
+});
+
+const Sidebar = React.memo(({ currentView, onNavigate, onOpenHelp, isMobileOpen, onCloseMobile, currentUser, onLogout }) => {
+    useEffect(() => {
+        if (!isMobileOpen) return;
+        const handleEsc = (e) => { if (e.key === 'Escape') onCloseMobile(); };
+        window.addEventListener('keydown', handleEsc);
+        return () => window.removeEventListener('keydown', handleEsc);
+    }, [isMobileOpen, onCloseMobile]);
+
+    const handleSelect = (id) => {
+        onNavigate(id);
+        onCloseMobile();
+    };
+
+    const isActive = (id) => currentView === id || (id === 'chat_list' && currentView === 'chat_room');
+
+    return (
+        <>
+            {isMobileOpen && (
+                <div
+                    onClick={onCloseMobile}
+                    className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden animate-fade-in"
+                    aria-hidden="true"
+                />
+            )}
+            <aside
+                aria-label="세로 메뉴바"
+                className={`fixed inset-y-0 left-0 z-50 w-64 bg-zinc-950/92 backdrop-blur-xl border-r border-zinc-800/80 flex flex-col justify-between p-5 transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:shrink-0 ${isMobileOpen ? 'translate-x-0 shadow-2xl shadow-black/70' : '-translate-x-full'}`}
+            >
+                <div className="space-y-6 overflow-y-auto custom-scrollbar">
+                    <div className="flex items-center justify-between px-1">
+                        <div
+                            onClick={() => handleSelect('home')}
+                            tabIndex="0"
+                            role="button"
+                            aria-label="시작 페이지로 이동"
+                            title="시작 페이지로 이동"
+                            onKeyDown={e => e.key === 'Enter' && handleSelect('home')}
+                            className="flex items-center space-x-3 cursor-pointer group"
+                        >
+                            <div className="w-10 h-10 bg-zinc-100 rounded-2xl flex items-center justify-center shadow-lg shadow-black/40 group-hover:rotate-12 transition-transform shrink-0">
+                                <Icon name="mic-2" className="text-zinc-950 w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="text-base font-black text-zinc-100 leading-none">들불</div>
+                                <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest">합주실 대시보드</span>
+                            </div>
+                        </div>
+                        <button
+                            onClick={onCloseMobile}
+                            className="lg:hidden p-2 rounded-xl text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors"
+                            aria-label="메뉴 닫기"
+                        >
+                            <Icon name="x" className="w-5 h-5" />
+                        </button>
+                    </div>
+
+                    <nav className="space-y-1.5" aria-label="메인 메뉴">
+                        {NAV_ITEMS.map(item => {
+                            const active = isActive(item.id);
+                            return (
+                                <button
+                                    key={item.id}
+                                    onClick={() => handleSelect(item.id)}
+                                    title={item.desc}
+                                    aria-current={active ? 'page' : undefined}
+                                    className={`w-full flex items-center space-x-3 px-4 py-3 rounded-2xl text-sm font-black transition-all text-left ${active ? 'bg-zinc-100 text-zinc-950 shadow-lg shadow-black/30' : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900'}`}
+                                >
+                                    <Icon name={item.icon} className="w-4 h-4 shrink-0" />
+                                    <span className="truncate">{item.label}</span>
+                                </button>
+                            );
+                        })}
+                    </nav>
+                </div>
+
+                <div className="pt-4 border-t border-zinc-800/80 space-y-2.5">
+                    {currentUser ? (
+                        <div className="p-3 rounded-2xl bg-zinc-900/90 border border-zinc-800 flex items-center justify-between gap-2">
+                            <div className="flex items-center space-x-2.5 min-w-0">
+                                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 flex items-center justify-center text-xs font-black shrink-0" aria-hidden="true">
+                                    {currentUser.name.slice(0, 1)}
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="text-xs font-black text-zinc-100 truncate">{currentUser.name}</div>
+                                    <div className="text-[10px] font-bold text-zinc-500">게스트 접속 중</div>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => { onLogout(); onCloseMobile(); }}
+                                className="px-2.5 py-1.5 rounded-lg text-[11px] font-black text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors shrink-0"
+                                title="로그아웃"
+                            >
+                                로그아웃
+                            </button>
+                        </div>
+                    ) : (
+                        <button
+                            onClick={() => handleSelect('home')}
+                            className="w-full flex items-center justify-center space-x-2 px-4 py-2.5 rounded-2xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-black transition-all"
+                        >
+                            <Icon name="user-check" className="w-4 h-4" />
+                            <span>게스트 로그인</span>
+                        </button>
+                    )}
+                    <button
+                        onClick={() => { onOpenHelp(); onCloseMobile(); }}
+                        className="w-full flex items-center justify-center space-x-2 px-4 py-3 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 text-xs font-black transition-all"
+                    >
+                        <Icon name="help-circle" className="w-4 h-4" />
+                        <span>10초 사용 가이드</span>
+                    </button>
+                </div>
+            </aside>
+        </>
+    );
+});
+
+const MobileTopBar = React.memo(({ currentView, onOpenMenu, onNavigate, onOpenHelp }) => {
+    const currentItem = NAV_ITEMS.find(i => i.id === currentView || (i.id === 'chat_list' && currentView === 'chat_room'));
+    return (
+        <header className="lg:hidden sticky top-0 z-30 bg-zinc-950/80 backdrop-blur-md border-b border-zinc-800/80 px-4 py-3 flex items-center justify-between gap-2" role="banner">
+            <button
+                onClick={onOpenMenu}
+                aria-label="메뉴 열기"
+                className="flex items-center space-x-2 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800 text-xs font-black transition-all"
+            >
+                <Icon name="menu" className="w-4 h-4" />
+                <span>메뉴</span>
+            </button>
+            <button
+                onClick={() => onNavigate('home')}
+                className="flex items-center space-x-2 text-sm font-black text-zinc-100 truncate"
+                title="시작 페이지로 이동"
+            >
+                <span>{currentItem ? currentItem.label : '들불'}</span>
+            </button>
             <button
                 onClick={onOpenHelp}
-                title="기능 사용법 보기"
                 aria-label="사용법 도움말 열기"
-                className="hidden sm:flex px-3.5 py-2.5 rounded-2xl bg-zinc-800/90 text-zinc-200 border border-zinc-700/80 hover:bg-zinc-700 text-xs font-black items-center space-x-1.5 transition-all shrink-0"
+                className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:bg-zinc-800 transition-all"
+                title="사용법"
             >
                 <Icon name="help-circle" className="w-4 h-4" />
-                <span>사용법</span>
             </button>
-        </div>
-    </header>
-));
+        </header>
+    );
+});
 
 const OnboardingBanner = React.memo(({ onOpenHelp, onDismiss }) => (
     <div className="max-w-7xl mx-auto px-4 md:px-8 pt-6">
@@ -618,7 +1035,7 @@ const OnboardingBanner = React.memo(({ onOpenHelp, onDismiss }) => (
                 <div>
                     <div className="text-sm font-black text-zinc-100">들불 합주실이 처음이신가요?</div>
                     <p className="text-xs text-zinc-400 font-medium mt-0.5">
-                        예약표에서 <strong className="text-zinc-200">시작·종료 시간을 두 번 클릭</strong>해 예약하고, 아래에서 팀 일정을 드래그로 조율해 보세요. (삭제 시 하단 버튼으로 되돌릴 수 있어요)
+                        캘린더에서 <strong className="text-zinc-200">날짜를 눌러 합주 일정을 기록</strong>하고, 일정 조율에서 최다 체크를 받은 <strong className="text-emerald-400">★ 추천 날짜</strong>를 확인해 보세요.
                     </p>
                 </div>
             </div>
@@ -634,129 +1051,220 @@ const OnboardingBanner = React.memo(({ onOpenHelp, onDismiss }) => (
     </div>
 ));
 
-const TimetableSection = React.memo(({ reservations, onSlotClick, onCancelSelection, selection, onDeleteReservation }) => {
-    const [hoverCell, setHoverCell] = useState(null); // { day, idx }
-    const timeSlots = useMemo(() => {
-        const slots = [];
-        for (let h = 9; h <= 23; h++) { slots.push({ h, m: 0, label: `${h}:00` }); slots.push({ h, m: 30, label: "" }); }
-        slots.push({ h: 0, m: 0, label: "00:00" });
-        return slots;
-    }, []);
+const TimetableSection = React.memo(({ reservations, recommendation, onAddReservationForDate, onDeleteReservation }) => {
+    const todayKey = helpers.getDateOffsetStr(0);
+    const [viewDate, setViewDate] = useState(() => {
+        const now = new Date();
+        return { year: now.getFullYear(), month: now.getMonth() };
+    });
+    const [selectedDate, setSelectedDate] = useState(todayKey);
 
-    const reservationMap = useMemo(() => {
+    const cells = useMemo(() => helpers.getMonthCells(viewDate.year, viewDate.month), [viewDate.year, viewDate.month]);
+
+    const reservationsByDate = useMemo(() => {
         const map = {};
-        reservations.forEach(res => { for (let i = res.startIdx; i <= res.endIdx; i++) map[`${res.day}-${i}`] = res; });
+        (reservations || []).forEach(res => {
+            if (!res.date) return;
+            if (!map[res.date]) map[res.date] = [];
+            map[res.date].push(res);
+        });
         return map;
     }, [reservations]);
 
+    const moveMonth = (delta) => {
+        setViewDate(prev => {
+            const d = new Date(prev.year, prev.month + delta, 1);
+            return { year: d.getFullYear(), month: d.getMonth() };
+        });
+    };
+
+    const jumpToDate = (dateKey) => {
+        if (!helpers.isDateKey(dateKey)) return;
+        const [y, m] = dateKey.split('-').map(Number);
+        setViewDate({ year: y, month: m - 1 });
+        setSelectedDate(dateKey);
+    };
+
+    const selectedList = reservationsByDate[selectedDate] || [];
+    const selectedRecInfo = recommendation?.dateStats?.[selectedDate];
+    const isSelectedTopRec = Boolean(recommendation?.topDates?.includes(selectedDate));
+
     return (
-        <div className="space-y-3">
-            {selection ? (
-                <div key="selecting" className="flex flex-wrap items-center justify-between gap-2 bg-zinc-900/90 border border-emerald-500/40 text-zinc-100 px-5 py-3 rounded-2xl animate-fade-in">
-                    <div className="flex items-center space-x-2 text-xs md:text-sm font-black">
-                        <Icon name="clock" className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <span>
-                            선택 중: <strong>{DAYS[selection.day]}요일 {helpers.formatSlotTime(selection.startIdx)}</strong> 시작 → 같은 요일의 종료 시간을 클릭하세요
-                        </span>
+        <div className="space-y-4">
+            {recommendation && recommendation.topDates.length > 0 && (
+                <div className="bg-emerald-500/10 border border-emerald-400/35 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
+                    <div className="flex items-start sm:items-center space-x-2.5">
+                        <Icon name="sparkles" className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
+                        <div className="text-xs sm:text-sm font-bold text-zinc-200">
+                            <span className="text-emerald-400 font-black">일정 조율 추천 날짜</span> (최다 {recommendation.maxCount}명 체크):
+                        </div>
                     </div>
-                    <button onClick={onCancelSelection} className="px-3 py-1.5 bg-zinc-800 text-zinc-100 border border-zinc-700 rounded-xl text-xs font-black hover:bg-zinc-700 transition-all">
-                        선택 취소
-                    </button>
-                </div>
-            ) : (
-                <div key="idle" className="flex items-center space-x-2 text-xs text-zinc-400 font-bold bg-zinc-900/70 backdrop-blur-sm border border-zinc-800 px-4 py-2.5 rounded-2xl">
-                    <Icon name="info" className="w-4 h-4 text-zinc-300 shrink-0" />
-                    <span>빈 칸을 <strong className="text-zinc-200">시작 시간 → 종료 시간</strong> 순으로 2번 클릭해 예약하세요. 예약된 블록을 누르면 취소할 수 있습니다.</span>
+                    <div className="flex flex-wrap gap-2">
+                        {recommendation.topDates.map(dk => (
+                            <button
+                                key={dk}
+                                type="button"
+                                onClick={() => jumpToDate(dk)}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-black transition-all"
+                            >
+                                ★ {helpers.formatKoreanDate(dk)}
+                            </button>
+                        ))}
+                    </div>
                 </div>
             )}
 
             <div className={STYLES.card}>
-                <div className="sm:hidden px-4 py-2 bg-zinc-950/80 border-b border-zinc-800/80 text-[11px] font-bold text-zinc-400 text-center">
-                    ← 표를 좌우로 밀어 월~일 전체를 확인하세요 →
+                <div className="p-4 sm:p-6 border-b border-zinc-800 bg-zinc-950/50 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center space-x-2">
+                        <button onClick={() => moveMonth(-1)} className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-800 transition-colors" aria-label="이전 달">
+                            <Icon name="chevron-left" className="w-4 h-4" />
+                        </button>
+                        <h3 className="text-base sm:text-lg font-black text-zinc-100 min-w-[115px] text-center">
+                            {viewDate.year}년 {viewDate.month + 1}월
+                        </h3>
+                        <button onClick={() => moveMonth(1)} className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-800 transition-colors" aria-label="다음 달">
+                            <Icon name="chevron-right" className="w-4 h-4" />
+                        </button>
+                        <button onClick={() => jumpToDate(todayKey)} className="px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-800 text-xs font-black transition-colors">
+                            오늘
+                        </button>
+                    </div>
+                    <button
+                        onClick={() => onAddReservationForDate(selectedDate)}
+                        className={`${STYLES.buttonPrimary} px-4 py-2.5 text-xs flex items-center space-x-1.5`}
+                    >
+                        <Icon name="plus-circle" className="w-4 h-4" />
+                        <span>합주 일정 추가</span>
+                    </button>
                 </div>
-                <div className="overflow-x-auto custom-scrollbar">
-                    <div className="min-w-[580px]">
-                        <div className="grid grid-cols-8 divide-x divide-zinc-800/70 border-b border-zinc-800 bg-zinc-950/60 text-center font-black text-zinc-400 text-[10px] sticky top-0 z-20 tracking-widest">
-                            <div className="py-3.5 sm:py-4 px-2">시간</div>
-                            {DAYS.map((d, i) => <div key={i} className={`py-3.5 sm:py-4 px-2 flex-1 ${i >= 5 ? 'text-zinc-500' : 'text-zinc-300'}`}>{d}</div>)}
-                        </div>
-                        <div className="overflow-y-auto custom-scrollbar h-[480px] sm:h-[580px] lg:h-[650px] relative bg-zinc-900/40" onMouseLeave={() => setHoverCell(null)}>
-                            {timeSlots.map((slot, idx) => (
-                                <div key={idx} className={`grid grid-cols-8 divide-x divide-zinc-800/50 h-12 items-stretch ${slot.m === 0 ? 'border-t border-zinc-800/80' : 'border-t border-zinc-800/30'}`}>
-                                    <div className="flex items-start justify-center pt-3 bg-zinc-950/40 text-[10px] text-zinc-500 font-black">{slot.label}</div>
-                            {DAYS.map((dayName, dayIdx) => {
-                                const res = reservationMap[`${dayIdx}-${idx}`];
-                                const isSelecting = selection && selection.day === dayIdx;
-                                const isInRange = isSelecting && hoverCell && (idx >= Math.min(selection.startIdx, hoverCell.idx) && idx <= Math.max(selection.startIdx, hoverCell.idx));
-                                const isHoveredRes = res && hoverCell && reservationMap[`${hoverCell.day}-${hoverCell.idx}`]?.id === res.id;
-                                const slotTime = helpers.formatSlotTime(idx);
-                                const slotAria = res
-                                    ? `${dayName}요일 ${slotTime}, ${res.title} (${res.name}) 예약됨. 클릭하여 예약 취소`
-                                    : `${dayName}요일 ${slotTime} 빈 시간. ${isSelecting ? '클릭하여 종료 시간 선택' : '클릭하여 예약 시작'}`;
 
-                                return (
-                                    <div
-                                        key={dayIdx}
-                                        onClick={() => res ? onDeleteReservation(res.id) : onSlotClick(dayIdx, idx)}
-                                        onMouseEnter={() => setHoverCell({ day: dayIdx, idx })}
-                                        className="flex-1 relative cursor-pointer group"
-                                        tabIndex="0"
-                                        role="button"
-                                        aria-label={slotAria}
-                                        title={res ? `${res.title} (${res.name}) — 클릭해 예약 취소` : `${dayName}요일 ${slotTime} 선택`}
-                                        onKeyDown={e => {
-                                            if (e.key === 'Enter' || e.key === ' ') {
-                                                e.preventDefault();
-                                                res ? onDeleteReservation(res.id) : onSlotClick(dayIdx, idx);
-                                            }
-                                        }}
-                                    >
-                                        {res && (
-                                            <div style={{ backgroundColor: res.color }} className={`absolute inset-x-0 inset-y-0.5 z-10 flex flex-col justify-center px-2 shadow-sm transition-all ${idx === res.startIdx ? 'rounded-t-xl mt-1' : ''} ${idx === res.endIdx ? 'rounded-b-xl mb-1' : ''} ${isHoveredRes ? 'brightness-90' : ''}`}>
-                                                {idx === res.startIdx && (
-                                                    <div className="animate-fade-in text-white pointer-events-none">
-                                                        <div className="text-[11px] font-black truncate drop-shadow-sm">{res.title}</div>
-                                                        <div className="text-[9px] opacity-85 truncate font-black">{res.name}</div>
-                                                    </div>
-                                                )}
-                                                {idx === res.startIdx && (
-                                                    <div className={`absolute inset-0 bg-black/45 transition-opacity flex items-center justify-center space-x-1 rounded-t-xl pointer-events-none ${isHoveredRes ? 'opacity-100' : 'opacity-0'}`}>
-                                                        <Icon name="trash-2" className="text-white w-3.5 h-3.5" />
-                                                        <span className="text-[10px] font-black text-white">클릭해 취소</span>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        )}
-                                        {isInRange && !res && (
-                                            <div className={`absolute inset-0 z-[5] bg-white/15 border-x-2 border-zinc-300/50 pointer-events-none ${idx === Math.min(selection.startIdx, hoverCell.idx) ? 'rounded-t-xl' : ''} ${idx === Math.max(selection.startIdx, hoverCell.idx) ? 'rounded-b-xl' : ''}`}></div>
-                                        )}
-                                        {!res && (
-                                            <div className="w-full h-full group-hover:bg-white/5 transition-all flex items-center justify-center">
-                                                <span className="text-[10px] font-black text-zinc-300 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                                                    {slotTime}
-                                                </span>
-                                            </div>
+                <div className="p-3 sm:p-5">
+                    <div className="grid grid-cols-7 gap-1.5 sm:gap-2 mb-2">
+                        {CALENDAR_DAYS.map((d, i) => (
+                            <div key={d} className={`text-center text-[11px] font-black py-1 ${i === 0 ? 'text-red-400/80' : i === 6 ? 'text-zinc-400' : 'text-zinc-400'}`}>
+                                {d}
+                            </div>
+                        ))}
+                    </div>
+                    <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+                        {cells.map((cell, idx) => {
+                            if (!cell) return <div key={`empty-${idx}`} className="min-h-[72px] sm:min-h-[96px] rounded-2xl bg-zinc-950/20"></div>;
+                            const dayRes = reservationsByDate[cell.dateKey] || [];
+                            const isToday = cell.dateKey === todayKey;
+                            const isSelected = cell.dateKey === selectedDate;
+                            const isTopRec = Boolean(recommendation?.topDates?.includes(cell.dateKey));
+                            const recCount = recommendation?.dateStats?.[cell.dateKey]?.count || 0;
+
+                            return (
+                                <button
+                                    key={cell.dateKey}
+                                    type="button"
+                                    onClick={() => setSelectedDate(cell.dateKey)}
+                                    onDoubleClick={() => onAddReservationForDate(cell.dateKey)}
+                                    aria-label={`${helpers.formatKoreanDate(cell.dateKey)}, 일정 ${dayRes.length}건${isTopRec ? `, 추천 날짜 ${recCount}명 가능` : ''}`}
+                                    aria-pressed={isSelected}
+                                    className={`min-h-[72px] sm:min-h-[96px] p-1.5 sm:p-2 rounded-2xl border text-left flex flex-col justify-between transition-all touch-manipulation relative ${
+                                        isTopRec
+                                            ? (isSelected ? 'bg-emerald-500/20 border-emerald-300 ring-2 ring-emerald-400/50 shadow-lg shadow-emerald-500/15' : 'bg-emerald-500/12 border-emerald-400/60 hover:bg-emerald-500/20 shadow-md shadow-emerald-500/10')
+                                            : (isSelected ? 'bg-zinc-800/90 border-zinc-200 shadow-md' : 'bg-zinc-950/45 border-zinc-800/80 hover:border-zinc-700 hover:bg-zinc-900/70')
+                                    }`}
+                                >
+                                    <div className="flex items-center justify-between gap-1 w-full">
+                                        <span className={`text-xs font-black w-6 h-6 rounded-lg flex items-center justify-center ${
+                                            isToday ? 'bg-zinc-100 text-zinc-950' : isTopRec ? 'text-emerald-300' : 'text-zinc-200'
+                                        }`}>
+                                            {cell.day}
+                                        </span>
+                                        {isTopRec && (
+                                            <span className="text-[9px] sm:text-[10px] font-black bg-emerald-400 text-zinc-950 px-1.5 py-0.5 rounded-md leading-none shrink-0">
+                                                ★ 추천
+                                            </span>
                                         )}
                                     </div>
-                                );
-                            })}
-                        </div>
-                    ))}
-                        </div>
+                                    <div className="space-y-1 mt-1 w-full overflow-hidden">
+                                        {dayRes.slice(0, 2).map(r => (
+                                            <div key={r.id} style={{ backgroundColor: r.color }} className="text-[9px] sm:text-[10px] font-black text-white px-1.5 py-0.5 rounded-md truncate">
+                                                {r.time ? `${r.time.split('~')[0].trim()} ` : ''}{r.title}
+                                            </div>
+                                        ))}
+                                        {dayRes.length > 2 && (
+                                            <div className="text-[9px] font-black text-zinc-400 pl-1">+{dayRes.length - 2}건</div>
+                                        )}
+                                    </div>
+                                </button>
+                            );
+                        })}
                     </div>
                 </div>
+            </div>
+
+            <div className={`${STYLES.card} p-5 sm:p-6`}>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="text-base sm:text-lg font-black text-zinc-100">{helpers.formatKoreanDate(selectedDate)}</h4>
+                            {isSelectedTopRec && (
+                                <span className="text-[11px] font-black bg-emerald-400 text-zinc-950 px-2.5 py-0.5 rounded-full">
+                                    ★ 추천 날짜 ({selectedRecInfo.count}명 가능)
+                                </span>
+                            )}
+                        </div>
+                        {selectedRecInfo && (
+                            <p className="text-xs text-emerald-300/90 font-bold mt-1">
+                                일정 조율 가능 멤버: {selectedRecInfo.teams.map(t => `${t.teamName}(${t.members.join(', ')})`).join(' · ')}
+                            </p>
+                        )}
+                    </div>
+                    <button
+                        onClick={() => onAddReservationForDate(selectedDate)}
+                        className={`${STYLES.buttonSecondary} px-4 py-2 text-xs`}
+                    >
+                        + 이 날짜에 일정 적기
+                    </button>
+                </div>
+
+                {selectedList.length === 0 ? (
+                    <div className="py-8 text-center rounded-2xl bg-zinc-950/40 border border-dashed border-zinc-800">
+                        <p className="text-xs sm:text-sm font-bold text-zinc-400">이 날짜에 등록된 합주 일정이 없습니다.</p>
+                    </div>
+                ) : (
+                    <div className="space-y-2.5">
+                        {selectedList.map(res => (
+                            <div key={res.id} className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 p-4 rounded-2xl bg-zinc-950/60 border border-zinc-800">
+                                <div className="flex items-center space-x-3 min-w-0">
+                                    <div className="w-3 h-10 rounded-full shrink-0" style={{ backgroundColor: res.color }}></div>
+                                    <div className="min-w-0">
+                                        <div className="text-sm font-black text-zinc-100 truncate">{res.title}</div>
+                                        <div className="text-xs font-bold text-zinc-400 mt-0.5">
+                                            {res.time ? `${res.time} · ` : ''}예약자: {res.name}
+                                        </div>
+                                    </div>
+                                </div>
+                                <button
+                                    onClick={() => onDeleteReservation(res.id)}
+                                    className="flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-bold text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
+                                >
+                                    <Icon name="trash-2" className="w-3.5 h-3.5" />
+                                    <span>삭제</span>
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+                )}
             </div>
         </div>
     );
 });
 
-const MarketplaceDetail = React.memo(({ posts, onAddPost, onDeletePost, onJoinSession, onLeaveSession }) => {
+const MarketplaceDetail = React.memo(({ posts, onAddPost, onDeletePost, onJoinSession, onLeaveSession, currentUserName }) => {
     const [isWriting, setIsWriting] = useState(false);
     const [applicantNames, setApplicantNames] = useState({});
 
     const handleApply = (postId, idx) => {
         const key = `${postId}-${idx}`;
-        const name = (applicantNames[key] || '').trim();
+        const raw = applicantNames[key] !== undefined ? applicantNames[key] : (currentUserName || '');
+        const name = raw.trim();
         if (!name) return;
         onJoinSession(postId, idx, name);
         setApplicantNames(prev => ({ ...prev, [key]: '' }));
@@ -815,7 +1323,7 @@ const MarketplaceDetail = React.memo(({ posts, onAddPost, onDeletePost, onJoinSe
                                                         aria-label={`${inst.type} 지원자 이름`}
                                                         className="text-xs bg-zinc-950 border border-zinc-700 text-zinc-100 placeholder:text-zinc-600 rounded-lg px-2.5 py-1.5 outline-none focus:border-zinc-400 min-w-0 flex-1 sm:flex-none sm:w-28 font-bold"
                                                         placeholder="내 이름"
-                                                        value={applicantNames[key] || ''}
+                                                        value={applicantNames[key] !== undefined ? applicantNames[key] : (currentUserName || '')}
                                                         onChange={e => setApplicantNames(prev => ({ ...prev, [key]: e.target.value }))}
                                                         onKeyDown={e => { if (e.key === 'Enter') handleApply(post.id, idx); }}
                                                     />
@@ -904,7 +1412,7 @@ const ChatMainView = React.memo(({ rooms, joinedIds, onJoin, onEnter }) => (
     </section>
 ));
 
-const ChatRoomView = React.memo(({ room, messages, onSendMessage, onBack }) => {
+const ChatRoomView = React.memo(({ room, messages, onSendMessage, onBack, currentUserName }) => {
     const [text, setText] = useState('');
     const scrollRef = useRef();
     useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight; }, [messages]);
@@ -934,14 +1442,17 @@ const ChatRoomView = React.memo(({ room, messages, onSendMessage, onBack }) => {
                     <div className="h-full flex items-center justify-center text-sm font-bold text-zinc-500">
                         첫 메시지를 남겨 대화를 시작해 보세요!
                     </div>
-                ) : messages.map((m, i) => (
-                    <div key={i} className={`flex ${m.isMine ? 'justify-end' : 'justify-start'}`}>
-                        <div className={`max-w-[85%] sm:max-w-[75%] p-3.5 sm:p-4 rounded-2xl shadow-sm ${m.isMine ? 'bg-zinc-100 text-zinc-950 rounded-tr-none' : 'bg-zinc-800 text-zinc-100 rounded-tl-none border border-zinc-700'}`}>
-                            {!m.isMine && <div className="text-[10px] font-black text-zinc-400 mb-1">{m.sender}</div>}
-                            <div className="text-sm font-bold leading-relaxed break-words">{m.text}</div>
+                ) : messages.map((m, i) => {
+                    const isMineMsg = Boolean(m.isMine || (currentUserName && m.sender === currentUserName));
+                    return (
+                        <div key={i} className={`flex ${isMineMsg ? 'justify-end' : 'justify-start'}`}>
+                            <div className={`max-w-[85%] sm:max-w-[75%] p-3.5 sm:p-4 rounded-2xl shadow-sm ${isMineMsg ? 'bg-zinc-100 text-zinc-950 rounded-tr-none' : 'bg-zinc-800 text-zinc-100 rounded-tl-none border border-zinc-700'}`}>
+                                {!isMineMsg && <div className="text-[10px] font-black text-zinc-400 mb-1">{m.sender}</div>}
+                                <div className="text-sm font-bold leading-relaxed break-words">{m.text}</div>
+                            </div>
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
             <div className="p-4 sm:p-6 md:p-8 bg-zinc-900 border-t border-zinc-800 flex space-x-2.5 sm:space-x-3">
                 <input
@@ -962,13 +1473,18 @@ const ChatRoomView = React.memo(({ room, messages, onSendMessage, onBack }) => {
     );
 });
 
-const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember, onSetSlot }) => {
+const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember, onSetSlot, onGoToReservation }) => {
+    const todayKey = helpers.getDateOffsetStr(0);
     const [activeGroupId, setActiveGroupId] = useState(() => coordinations[0]?.id || null);
     const [activeMemberName, setActiveMemberName] = useState(null);
-    const [dragState, setDragState] = useState(null); // { mode: 'add' | 'remove' }
+    const [viewDate, setViewDate] = useState(() => {
+        const now = new Date();
+        return { year: now.getFullYear(), month: now.getMonth() };
+    });
+    const [inspectedDate, setInspectedDate] = useState(null);
     const activeGroup = coordinations.find(g => g.id === activeGroupId) || null;
     const currentMember = activeGroup?.members?.find(m => m.name === activeMemberName);
-    const timeLabels = Array.from({ length: 15 }, (_, i) => `${i + 9}:00`);
+    const cells = useMemo(() => helpers.getMonthCells(viewDate.year, viewDate.month), [viewDate.year, viewDate.month]);
 
     useEffect(() => {
         if (!activeGroupId && coordinations.length > 0) {
@@ -979,19 +1495,31 @@ const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember
         }
     }, [coordinations, activeGroupId]);
 
-    useEffect(() => {
-        const stopDrag = () => setDragState(null);
-        window.addEventListener('mouseup', stopDrag);
-        return () => window.removeEventListener('mouseup', stopDrag);
-    }, []);
+    const groupMaxCount = useMemo(() => {
+        if (!activeGroup) return 0;
+        let max = 0;
+        Object.entries(activeGroup.slots || {}).forEach(([k, members]) => {
+            if (helpers.isDateKey(k) && Array.isArray(members) && members.length > max) {
+                max = members.length;
+            }
+        });
+        return max;
+    }, [activeGroup]);
+
+    const moveMonth = (delta) => {
+        setViewDate(prev => {
+            const d = new Date(prev.year, prev.month + delta, 1);
+            return { year: d.getFullYear(), month: d.getMonth() };
+        });
+    };
 
     return (
         <section className="animate-fade-in">
             <div className="flex flex-wrap gap-4 justify-between items-end mb-8">
-                <SectionHeader title="합주 일정 조율" icon="layout-grid" subtitle="팀원들의 가능한 시간을 모아 최적의 합주 타임을 찾아보세요 (초록색이 진할수록 많이 겹칩니다)." />
+                <SectionHeader title="합주 일정 조율" icon="layout-grid" subtitle="캘린더에서 가능한 날짜를 체크하세요. 가장 많은 체크를 받은 날짜는 합주실 예약 캘린더에 추천으로 강조됩니다." />
                 <button onClick={onAddGroup} className={`${STYLES.buttonSecondary} px-6 py-3 mb-2`}>+ 새로운 팀 추가</button>
             </div>
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-10">
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 lg:gap-10">
                 <div className="lg:col-span-1 space-y-4">
                     {coordinations.length === 0 ? (
                         <div className="p-6 rounded-[2rem] bg-zinc-900/70 border border-dashed border-zinc-800 text-center">
@@ -1001,18 +1529,18 @@ const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember
                     ) : coordinations.map(g => (
                         <div
                             key={g.id}
-                            onClick={() => { setActiveGroupId(g.id); setActiveMemberName(null); }}
+                            onClick={() => { setActiveGroupId(g.id); setActiveMemberName(null); setInspectedDate(null); }}
                             tabIndex="0"
                             role="button"
                             onKeyDown={e => e.key === 'Enter' && (setActiveGroupId(g.id), setActiveMemberName(null))}
-                            className={`p-6 rounded-[2rem] cursor-pointer border-2 transition-all ${activeGroupId === g.id ? 'border-zinc-200 bg-zinc-900 shadow-xl scale-[1.02]' : 'border-zinc-800/80 bg-zinc-900/60 hover:border-zinc-700'}`}
+                            className={`p-5 sm:p-6 rounded-[2rem] cursor-pointer border-2 transition-all ${activeGroupId === g.id ? 'border-zinc-200 bg-zinc-900 shadow-xl scale-[1.02]' : 'border-zinc-800/80 bg-zinc-900/60 hover:border-zinc-700'}`}
                         >
                             <div className="font-black text-zinc-100 truncate text-lg">{g.name}</div>
                             <div className="text-xs text-zinc-400 font-bold mt-1">{g.members?.length || 0}명 참여</div>
                         </div>
                     ))}
                     {activeGroup && (
-                        <div className="animate-fade-in bg-zinc-900/80 backdrop-blur-md p-6 md:p-8 rounded-[2rem] border border-zinc-800 shadow-sm mt-6">
+                        <div className="animate-fade-in bg-zinc-900/80 backdrop-blur-md p-5 sm:p-7 rounded-[2rem] border border-zinc-800 shadow-sm mt-4">
                             <div className="flex justify-between items-center mb-4">
                                 <h4 className={STYLES.label}>모드 선택 및 멤버</h4>
                                 <button onClick={() => onAddMember(activeGroupId)} className="text-xs font-black text-zinc-200 hover:underline">+ 멤버 초대</button>
@@ -1037,7 +1565,7 @@ const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember
                                         className={`w-full flex items-center p-3.5 rounded-xl cursor-pointer transition-all text-left ${activeMemberName === m.name ? 'bg-zinc-200 text-zinc-950 shadow-lg' : 'bg-zinc-800/70 hover:bg-zinc-800 text-zinc-300'}`}
                                     >
                                         <div className="w-3 h-3 rounded-full mr-3 border-2 border-zinc-900 shrink-0" style={{ backgroundColor: m.color }}></div>
-                                        <span className="text-sm font-black truncate">{m.name} 시간 편집</span>
+                                        <span className="text-sm font-black truncate">{m.name} 날짜 체크</span>
                                     </button>
                                 ))}
                             </div>
@@ -1046,105 +1574,124 @@ const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember
                 </div>
                 <div className="lg:col-span-3">
                     {activeGroup ? (
-                        <div className={`${STYLES.card} p-6 md:p-10 relative select-none`}>
+                        <div className={`${STYLES.card} p-5 sm:p-8 relative select-none`}>
                             <div className="flex flex-wrap gap-3 justify-between items-center mb-6">
-                                <div className="flex items-center space-x-3">
-                                    <span className="text-xs font-black text-zinc-400">겹치는 인원:</span>
-                                    <span className="text-[11px] font-bold text-zinc-500">적음</span>
-                                    <div className="flex items-center space-x-1">
-                                        {[0.2, 0.4, 0.7, 1].map((op, i) => (
-                                            <div key={i} className="w-4 h-4 rounded-sm bg-emerald-400" style={{ opacity: op }}></div>
-                                        ))}
-                                    </div>
-                                    <span className="text-[11px] font-bold text-zinc-500">많음</span>
+                                <div className="flex items-center space-x-2">
+                                    <button onClick={() => moveMonth(-1)} className="p-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-800 transition-colors" aria-label="이전 달">
+                                        <Icon name="chevron-left" className="w-4 h-4" />
+                                    </button>
+                                    <h3 className="text-base sm:text-lg font-black text-zinc-100 min-w-[115px] text-center">
+                                        {viewDate.year}년 {viewDate.month + 1}월
+                                    </h3>
+                                    <button onClick={() => moveMonth(1)} className="p-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-800 transition-colors" aria-label="다음 달">
+                                        <Icon name="chevron-right" className="w-4 h-4" />
+                                    </button>
+                                    <button onClick={() => { const n = new Date(); setViewDate({ year: n.getFullYear(), month: n.getMonth() }); }} className="px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-300 hover:text-white hover:bg-zinc-800 text-xs font-black transition-colors">
+                                        오늘
+                                    </button>
                                 </div>
                                 {activeMemberName ? (
                                     <span className="text-xs font-black text-zinc-100 bg-zinc-800 border border-zinc-700 px-3.5 py-1.5 rounded-full">
-                                        {activeMemberName}님 가용 시간 편집 중 (클릭 또는 드래그)
+                                        {activeMemberName}님 가능한 날짜를 클릭해 체크하세요
                                     </span>
                                 ) : (
                                     <span className="text-xs font-bold text-zinc-400 bg-zinc-800/80 px-3.5 py-1.5 rounded-full">
-                                        왼쪽에서 멤버 이름을 누르면 내 시간을 입력할 수 있습니다
+                                        왼쪽에서 내 이름을 눌러 가능한 날짜를 체크하세요
                                     </span>
                                 )}
                             </div>
-                            
-                            <div className="sm:hidden text-[11px] font-bold text-zinc-400 text-center mb-3">
-                                ← 표를 좌우로 밀어 요일을 확인하고 눌러 선택하세요 →
-                            </div>
-                            <div className="overflow-x-auto custom-scrollbar pb-1">
-                                <div className="min-w-[460px]">
-                                    <div className="grid grid-cols-8 gap-2 md:gap-3 mb-4">
-                                        <div></div>
-                                        {DAYS.map(d => <div key={d} className="text-center text-xs font-black text-zinc-400">{d}</div>)}
-                                    </div>
-                                    <div className="space-y-2.5">
-                                        {timeLabels.map((time, rowIdx) => (
-                                            <div key={rowIdx} className="grid grid-cols-8 gap-2 md:gap-3 h-11">
-                                                <div className="flex items-center justify-center text-[11px] font-black text-zinc-500">{time}</div>
-                                        {DAYS.map((dayName, colIdx) => {
-                                            const key = `${colIdx}-${rowIdx}`;
-                                            const membersAtSlot = activeGroup.slots?.[key] || [];
-                                            const count = membersAtSlot.length;
-                                            const total = activeGroup.members?.length || 1;
-                                            const isSelectedByCurrent = Boolean(activeMemberName && membersAtSlot.includes(activeMemberName));
-                                            const heatmapOpacity = count > 0 ? Math.max(0.25, count / total) : 0;
 
-                                            return (
-                                                <div
-                                                    key={colIdx}
-                                                    role="button"
-                                                    tabIndex="0"
-                                                    aria-pressed={activeMemberName ? isSelectedByCurrent : undefined}
-                                                    aria-label={
-                                                        activeMemberName
-                                                            ? `${dayName}요일 ${time}, ${activeMemberName} ${isSelectedByCurrent ? '가능함' : '미선택'}. 클릭하여 전환`
-                                                            : `${dayName}요일 ${time}, ${count}명 가능${count > 0 ? `: ${membersAtSlot.join(', ')}` : ''}`
-                                                    }
-                                                    onMouseDown={(e) => {
-                                                        if (!activeMemberName) return;
-                                                        e.preventDefault();
-                                                        const mode = isSelectedByCurrent ? 'remove' : 'add';
-                                                        setDragState({ mode });
-                                                        onSetSlot(activeGroupId, key, activeMemberName, mode);
-                                                    }}
-                                                    onMouseEnter={() => {
-                                                        if (activeMemberName && dragState) {
-                                                            onSetSlot(activeGroupId, key, activeMemberName, dragState.mode);
-                                                        }
-                                                    }}
-                                                    onKeyDown={e => {
-                                                        if ((e.key === 'Enter' || e.key === ' ') && activeMemberName) {
-                                                            e.preventDefault();
-                                                            onSetSlot(activeGroupId, key, activeMemberName, isSelectedByCurrent ? 'remove' : 'add');
-                                                        }
-                                                    }}
-                                                    style={{
-                                                        backgroundColor: activeMemberName
-                                                            ? (isSelectedByCurrent ? currentMember?.color : '#27272a')
-                                                            : (count > 0 ? '#10b981' : '#27272a'),
-                                                        opacity: activeMemberName ? (isSelectedByCurrent ? 1 : 0.65) : (count > 0 ? heatmapOpacity : 0.8)
-                                                    }}
-                                                    className={`rounded-xl transition-all border-2 flex items-center justify-center relative touch-manipulation ${activeMemberName ? 'cursor-pointer' : 'cursor-default'} ${isSelectedByCurrent || (!activeMemberName && count > 0) ? 'border-zinc-200/80 shadow-md scale-[1.03]' : 'border-transparent hover:bg-zinc-700'}`}
-                                                    title={
-                                                        activeMemberName
-                                                            ? `${dayName}요일 ${time} — 클릭 또는 드래그해 선택`
-                                                            : (count > 0 ? `${count}명 가능: ${membersAtSlot.join(', ')}` : '가능한 인원 없음')
-                                                    }
-                                                >
-                                                    {!activeMemberName && count > 0 && (
-                                                        <span className="text-[11px] font-black text-white drop-shadow-sm">{count}</span>
-                                                    )}
-                                                    {activeMemberName && isSelectedByCurrent && (
-                                                        <Icon name="check" className="w-3.5 h-3.5 text-white" />
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
+                            <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 mb-2">
+                                {CALENDAR_DAYS.map((d, i) => (
+                                    <div key={d} className={`text-center text-xs font-black py-1 ${i === 0 ? 'text-red-400/80' : 'text-zinc-400'}`}>{d}</div>
                                 ))}
-                                    </div>
+                            </div>
+                            <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+                                {cells.map((cell, idx) => {
+                                    if (!cell) return <div key={`c-empty-${idx}`} className="min-h-[68px] sm:min-h-[84px] rounded-2xl bg-zinc-950/20"></div>;
+                                    const membersAtDate = activeGroup.slots?.[cell.dateKey] || [];
+                                    const count = membersAtDate.length;
+                                    const total = activeGroup.members?.length || 1;
+                                    const isSelectedByCurrent = Boolean(activeMemberName && membersAtDate.includes(activeMemberName));
+                                    const isTopVoted = !activeMemberName && groupMaxCount > 0 && count === groupMaxCount;
+                                    const isToday = cell.dateKey === todayKey;
+                                    const heatBg = count > 0 ? `rgba(16, 185, 129, ${Math.min(0.65, 0.16 + (count / total) * 0.45)})` : undefined;
+
+                                    return (
+                                        <button
+                                            key={cell.dateKey}
+                                            type="button"
+                                            aria-pressed={activeMemberName ? isSelectedByCurrent : undefined}
+                                            aria-label={
+                                                activeMemberName
+                                                    ? `${helpers.formatKoreanDate(cell.dateKey)}, ${activeMemberName} ${isSelectedByCurrent ? '체크됨' : '미체크'}. 클릭해 전환`
+                                                    : `${helpers.formatKoreanDate(cell.dateKey)}, ${count}명 가능${count > 0 ? `: ${membersAtDate.join(', ')}` : ''}`
+                                            }
+                                            onClick={() => {
+                                                if (activeMemberName) {
+                                                    onSetSlot(activeGroupId, cell.dateKey, activeMemberName, isSelectedByCurrent ? 'remove' : 'add');
+                                                } else {
+                                                    setInspectedDate(cell.dateKey);
+                                                }
+                                            }}
+                                            style={
+                                                activeMemberName
+                                                    ? (isSelectedByCurrent ? { backgroundColor: currentMember?.color } : undefined)
+                                                    : (heatBg ? { backgroundColor: heatBg } : undefined)
+                                            }
+                                            className={`min-h-[68px] sm:min-h-[84px] p-2 rounded-2xl border-2 text-left flex flex-col justify-between transition-all touch-manipulation ${
+                                                activeMemberName
+                                                    ? (isSelectedByCurrent ? 'border-white/90 text-white shadow-lg scale-[1.02]' : 'bg-zinc-950/50 border-zinc-800/80 hover:border-zinc-600 text-zinc-200')
+                                                    : (isTopVoted ? 'border-emerald-300 shadow-lg shadow-emerald-500/20 text-white' : count > 0 ? 'border-emerald-500/40 text-zinc-100 hover:border-emerald-400' : 'bg-zinc-950/45 border-zinc-800/80 text-zinc-300 hover:border-zinc-700')
+                                            }`}
+                                            title={count > 0 ? `${count}명 가능: ${membersAtDate.join(', ')}` : '가능 인원 없음'}
+                                        >
+                                            <div className="flex items-center justify-between gap-1 w-full">
+                                                <span className={`text-xs font-black w-6 h-6 rounded-lg flex items-center justify-center ${
+                                                    isToday && !isSelectedByCurrent ? 'bg-zinc-100 text-zinc-950' : ''
+                                                }`}>
+                                                    {cell.day}
+                                                </span>
+                                                {isTopVoted && (
+                                                    <span className="text-[9px] font-black bg-emerald-300 text-zinc-950 px-1.5 py-0.5 rounded-md leading-none">
+                                                        ★ 최다
+                                                    </span>
+                                                )}
+                                                {activeMemberName && isSelectedByCurrent && (
+                                                    <Icon name="check" className="w-4 h-4 text-white shrink-0" />
+                                                )}
+                                            </div>
+                                            <div className="w-full">
+                                                {!activeMemberName && count > 0 && (
+                                                    <div className="text-[11px] font-black text-emerald-200">{count}명 가능</div>
+                                                )}
+                                                {activeMemberName && !isSelectedByCurrent && count > 0 && (
+                                                    <div className="text-[10px] font-bold text-zinc-500">{count}명 체크</div>
+                                                )}
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <div className="mt-6 pt-5 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+                                <div className="text-xs font-bold text-zinc-400">
+                                    {inspectedDate ? (
+                                        <span>
+                                            <strong className="text-zinc-100">{helpers.formatKoreanDate(inspectedDate)}</strong>:{' '}
+                                            {(activeGroup.slots?.[inspectedDate] || []).length > 0
+                                                ? `${(activeGroup.slots[inspectedDate]).join(', ')} (${activeGroup.slots[inspectedDate].length}명 가능)`
+                                                : '아직 체크한 멤버가 없습니다.'}
+                                        </span>
+                                    ) : (
+                                        <span>날짜를 클릭하면 가능한 멤버 목록을 확인할 수 있습니다.</span>
+                                    )}
                                 </div>
+                                {onGoToReservation && (
+                                    <button onClick={onGoToReservation} className="text-xs font-black text-emerald-400 hover:text-emerald-300 hover:underline">
+                                        추천 날짜 예약하러 가기 →
+                                    </button>
+                                )}
                             </div>
                         </div>
                     ) : (
@@ -1154,7 +1701,7 @@ const CoordinationSection = React.memo(({ coordinations, onAddGroup, onAddMember
                             </div>
                             <h3 className="text-lg font-black text-zinc-100 mb-2">합주 일정을 맞출 팀을 선택하거나 새로 만드세요</h3>
                             <p className="text-sm text-zinc-400 font-medium mb-6 max-w-md leading-relaxed">
-                                ① 팀 만들기 → ② 멤버 초대 → ③ 내 이름을 선택한 뒤 가능한 시간을 클릭하거나 드래그하면 팀원들과 겹치는 시간이 자동 계산됩니다.
+                                ① 팀 만들기 → ② 멤버 초대 → ③ 내 이름을 선택한 뒤 캘린더에서 가능한 날짜를 체크하면 가장 많이 겹치는 날짜가 자동으로 추천됩니다.
                             </p>
                             <button onClick={onAddGroup} className={`${STYLES.buttonPrimary} px-6 py-3.5`}>
                                 + 첫 팀 만들기
@@ -1256,6 +1803,7 @@ const App = () => {
     const [activeChatId, setActiveChatId] = useState(initialRoute.activeChatId);
     const [toasts, setToasts] = useState([]);
     const [isHelpOpen, setIsHelpOpen] = useState(false);
+    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
     const addToast = useCallback((msg, onUndo = null) => {
         const id = helpers.generateId();
@@ -1264,6 +1812,8 @@ const App = () => {
     }, []);
 
     const [onboardingDismissed, setOnboardingDismissed] = useStorage('band_onboarding_dismissed', false);
+    const [guestUsers, setGuestUsers] = useStorage('band_guest_users', {});
+    const [currentUser, setCurrentUser] = useStorage('band_current_user', null);
     const [reservations, setReservations] = useStorage('band_reservations', SAMPLE_RESERVATIONS);
     const [posts, setPosts] = useStorage('band_posts', [{ id: 1, title: '합주실 정기 대관 팀원 구합니다', genre: 'Classic Rock', appeal: '주 1회 합주 가능하신 분 연락주세요!', instruments: [{type: '베이스', member: ''}, {type: '건반', member: '이민호'}] }]);
     const [notices, setNotices] = useStorage('band_notices', [{id: 1, title: '앰프 사용 시 주의사항', content: '사용 후 반드시 전원을 꺼주시고 볼륨을 0으로 낮춰주세요.', comments: []}]);
@@ -1282,6 +1832,28 @@ const App = () => {
     const [activeNoticeId, setActiveNoticeId] = useState(null);
 
     const joinedRooms = chatRooms.filter(r => joinedRoomIds.includes(r.id));
+    const recommendation = useMemo(() => helpers.getRecommendedDates(coordinations), [coordinations]);
+
+    const handleGuestLogin = useCallback((name, password) => {
+        const existing = guestUsers[name];
+        if (existing) {
+            if (existing.password !== password) {
+                return { error: '이미 등록된 이름이며 비밀번호가 일치하지 않습니다. 비밀번호를 확인하거나 다른 이름을 사용해 주세요.' };
+            }
+            setCurrentUser({ name });
+            addToast(`${name}님, 다시 오신 걸 환영합니다!`);
+            return { ok: true };
+        }
+        setGuestUsers(prev => ({ ...prev, [name]: { password, createdAt: Date.now() } }));
+        setCurrentUser({ name });
+        addToast(`${name}님으로 게스트 로그인되었습니다!`);
+        return { ok: true };
+    }, [guestUsers, setGuestUsers, setCurrentUser, addToast]);
+
+    const handleGuestLogout = useCallback(() => {
+        setCurrentUser(null);
+        addToast('로그아웃되었습니다.');
+    }, [setCurrentUser, addToast]);
 
     const syncDb = useCallback((runQuery) => {
         if (!supabaseClient) return;
@@ -1324,6 +1896,7 @@ const App = () => {
         const targetPath = helpers.buildPathFromRoute(nextView, nextChatId);
         setView(nextView);
         setActiveChatId(nextChatId);
+        setIsMobileMenuOpen(false);
         if (window.location.pathname !== targetPath) {
             window.history.pushState({ view: nextView, activeChatId: nextChatId }, '', targetPath);
         }
@@ -1343,6 +1916,7 @@ const App = () => {
             setView(next.view);
             setActiveChatId(next.activeChatId);
             setSelection(null);
+            setIsMobileMenuOpen(false);
             setIsResModalOpen(false);
             setIsGroupModalOpen(false);
             setIsMemberModalOpen(false);
@@ -1355,7 +1929,10 @@ const App = () => {
     }, [chatRooms]);
 
     useEffect(() => {
-        if (view === 'marketplace') document.title = '시장통 - 들불';
+        if (view === 'timeline') document.title = '합주실 예약 - 들불';
+        else if (view === 'coordinate') document.title = '합주 일정 조율 - 들불';
+        else if (view === 'notices') document.title = '아지트 소식통 - 들불';
+        else if (view === 'marketplace') document.title = '시장통 - 들불';
         else if (view === 'chat_list') document.title = '메시지 - 들불';
         else if (view === 'chat_room') {
             const room = chatRooms.find(r => r.id === activeChatId);
@@ -1448,103 +2025,139 @@ const App = () => {
         }));
     }, [setCoordinations, syncDb]);
 
-    const renderView = () => {
+    const renderSubView = () => {
         switch (view) {
+            case 'timeline':
+                return (
+                    <div className="animate-fade-in space-y-10 pb-20">
+                        {!onboardingDismissed && (
+                            <OnboardingBanner onOpenHelp={() => setIsHelpOpen(true)} onDismiss={() => setOnboardingDismissed(true)} />
+                        )}
+                        <section className={`max-w-7xl mx-auto px-4 md:px-8 ${onboardingDismissed ? 'pt-8 md:pt-12' : 'pt-4'}`}>
+                            <div className="grid grid-cols-1 xl:grid-cols-4 gap-8 md:gap-10">
+                                <div className="xl:col-span-3">
+                                    <SectionHeader title="합주실 예약 캘린더" icon="calendar-days" subtitle="날짜를 선택해 합주 일정을 적어두고, 일정 조율 추천 날짜를 확인하세요." />
+                                    <TimetableSection
+                                        reservations={reservations}
+                                        recommendation={recommendation}
+                                        onDeleteReservation={handleDeleteReservation}
+                                        onAddReservationForDate={(dateKey) => {
+                                            setTempRes({
+                                                id: helpers.generateId(),
+                                                date: dateKey || helpers.getDateOffsetStr(0),
+                                                time: '19:00 ~ 21:00',
+                                                title: '',
+                                                name: currentUser?.name || '',
+                                                color: helpers.getRandomColor()
+                                            });
+                                            setIsResModalOpen(true);
+                                        }}
+                                    />
+                                </div>
+                                <div className="xl:col-span-1">
+                                    <SectionHeader title="나의 메시지" icon="message-square" subtitle="채널에 바로 입장하세요." />
+                                    <div className="h-[300px] xl:h-[650px]">
+                                        <ChatPreview joinedRooms={joinedRooms} messages={messages} onEnterRoom={id => navigate('chat_room', id)} onSeeAll={() => navigate('chat_list')} />
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                );
+            case 'coordinate':
+                return (
+                    <div className="max-w-7xl mx-auto px-4 md:px-8 py-8 md:py-12 pb-20">
+                        <CoordinationSection
+                            coordinations={coordinations}
+                            onAddGroup={() => setIsGroupModalOpen(true)}
+                            onAddMember={(id) => { setActiveCoordGroupId(id); setIsMemberModalOpen(true); }}
+                            onSetSlot={handleSetCoordSlot}
+                            onGoToReservation={() => navigate('timeline')}
+                        />
+                    </div>
+                );
+            case 'notices':
+                return (
+                    <div className="max-w-7xl mx-auto px-4 md:px-8 py-8 md:py-12">
+                        <NoticeSection
+                            notices={notices}
+                            onAddNotice={() => setIsNoticeModalOpen(true)}
+                            onAddComment={(id) => { setActiveNoticeId(id); setIsCommentModalOpen(true); }}
+                            onDeleteNotice={handleDeleteNotice}
+                            onEditNotice={(id, data) => {
+                                setNotices(prev => prev.map(n => n.id === id ? {...n, ...data} : n));
+                                syncDb(db => db.from('notices').update({ title: data.title, content: data.content }).eq('id', String(id)));
+                                addToast('글이 수정되었습니다.');
+                            }}
+                        />
+                    </div>
+                );
             case 'marketplace':
-                return <MarketplaceDetail posts={posts} onAddPost={d => { const newPost = {...d, id: helpers.generateId()}; setPosts(prev => [newPost, ...prev]); syncDb(db => db.from('posts').upsert([dbMappers.fromPost(newPost)])); addToast('공고가 등록되었습니다.'); }} onDeletePost={handleDeletePost} onJoinSession={handleJoinSession} onLeaveSession={handleLeaveSession} />;
+                return <MarketplaceDetail posts={posts} currentUserName={currentUser?.name || ''} onAddPost={d => { const newPost = {...d, id: helpers.generateId()}; setPosts(prev => [newPost, ...prev]); syncDb(db => db.from('posts').upsert([dbMappers.fromPost(newPost)])); addToast('공고가 등록되었습니다.'); }} onDeletePost={handleDeletePost} onJoinSession={handleJoinSession} onLeaveSession={handleLeaveSession} />;
             case 'chat_list':
                 return <ChatMainView rooms={chatRooms} joinedIds={joinedRoomIds} onJoin={id => { setJoinedRoomIds(prev => prev.includes(id) ? prev : [...prev, id]); addToast('채널에 참여했습니다.'); }} onEnter={id => navigate('chat_room', id)} />;
             case 'chat_room':
-                return activeChatId && <ChatRoomView room={chatRooms.find(r => r.id === activeChatId)} messages={messages[activeChatId] || []} onSendMessage={(id, t) => { const msg = { id: helpers.generateId(), sender: '나', text: t, time: Date.now(), isMine: true }; setMessages(prev => ({...prev, [id]: [...(prev[id]||[]), msg]})); syncDb(db => db.from('messages').insert([{ id: msg.id, room_id: id, sender: msg.sender, text: msg.text, time: msg.time }])); }} onBack={() => navigate('chat_list')} />;
+                return activeChatId && <ChatRoomView room={chatRooms.find(r => r.id === activeChatId)} currentUserName={currentUser?.name || ''} messages={messages[activeChatId] || []} onSendMessage={(id, t) => { const senderName = currentUser?.name || '나'; const msg = { id: helpers.generateId(), sender: senderName, text: t, time: Date.now(), isMine: true }; setMessages(prev => ({...prev, [id]: [...(prev[id]||[]), msg]})); syncDb(db => db.from('messages').insert([{ id: msg.id, room_id: id, sender: msg.sender, text: msg.text, time: msg.time }])); }} onBack={() => navigate('chat_list')} />;
             default:
                 return null;
         }
     };
 
     return (
-        <div className="min-h-screen flex flex-col bg-transparent text-zinc-100 font-medium">
-            <Header setView={navigate} currentView={view} onOpenHelp={() => setIsHelpOpen(true)} />
-            <main className="flex-grow">
-                {view === 'main' ? (
-                    <div className="animate-fade-in space-y-12 pb-24">
-                        {!onboardingDismissed && (
-                            <OnboardingBanner onOpenHelp={() => setIsHelpOpen(true)} onDismiss={() => setOnboardingDismissed(true)} />
-                        )}
-                        <section className={`max-w-7xl mx-auto px-4 md:px-8 ${onboardingDismissed ? 'pt-12' : 'pt-4'}`}>
-                            <div className="grid grid-cols-1 lg:grid-cols-4 gap-10">
-                                <div className="lg:col-span-3">
-                                    <SectionHeader title="합주실 예약 현황" icon="calendar-days" subtitle="실시간 합주실 예약표입니다." />
-                                    <TimetableSection
-                                        reservations={reservations}
-                                        selection={selection}
-                                        onCancelSelection={() => setSelection(null)}
-                                        onDeleteReservation={handleDeleteReservation}
-                                        onSlotClick={(d, i) => {
-                                            if (!selection || selection.day !== d) {
-                                                setSelection({ day: d, startIdx: i });
-                                                return;
-                                            }
-                                            const startIdx = Math.min(selection.startIdx, i);
-                                            const endIdx = Math.max(selection.startIdx, i);
-                                            const overlaps = reservations.some(r => r.day === d && !(endIdx < r.startIdx || startIdx > r.endIdx));
-                                            if (overlaps) {
-                                                addToast('이미 예약된 시간과 겹칩니다. 다른 시간을 선택해 주세요.');
-                                                setSelection(null);
-                                                return;
-                                            }
-                                            setTempRes({ id: helpers.generateId(), day: d, startIdx, endIdx, title: '', name: '', color: helpers.getRandomColor() });
-                                            setIsResModalOpen(true);
-                                            setSelection(null);
-                                        }}
-                                    />
-                                </div>
-                                <div className="lg:col-span-1">
-                                    <SectionHeader title="나의 메시지" icon="message-square" subtitle="채널에 바로 입장하세요." />
-                                    <div className="h-[300px] lg:h-[650px]">
-                                        <ChatPreview joinedRooms={joinedRooms} messages={messages} onEnterRoom={id => navigate('chat_room', id)} onSeeAll={() => navigate('chat_list')} />
-                                    </div>
-                                </div>
+        <div className="min-h-screen bg-transparent text-zinc-100 font-medium">
+            {view === 'home' ? (
+                <div className="min-h-screen flex flex-col">
+                    <main className="flex-grow">
+                        <HomeView
+                            onNavigate={navigate}
+                            onOpenHelp={() => setIsHelpOpen(true)}
+                            currentUser={currentUser}
+                            onLogin={handleGuestLogin}
+                            onLogout={handleGuestLogout}
+                            counts={{
+                                reservations: reservations.length,
+                                coordinations: coordinations.length,
+                                posts: posts.length,
+                                notices: notices.length,
+                                joinedRooms: joinedRooms.length
+                            }}
+                        />
+                    </main>
+                    <footer className="bg-zinc-950/80 border-t border-zinc-900 py-10 text-center text-zinc-500">
+                        <p className="text-[10px] font-black uppercase tracking-widest">&copy; 2026 들불. 모든 뮤지션을 위하여.</p>
+                    </footer>
+                </div>
+            ) : (
+                <div className="min-h-screen flex">
+                    <Sidebar
+                        currentView={view}
+                        onNavigate={navigate}
+                        onOpenHelp={() => setIsHelpOpen(true)}
+                        isMobileOpen={isMobileMenuOpen}
+                        onCloseMobile={() => setIsMobileMenuOpen(false)}
+                        currentUser={currentUser}
+                        onLogout={handleGuestLogout}
+                    />
+                    <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+                        <MobileTopBar
+                            currentView={view}
+                            onOpenMenu={() => setIsMobileMenuOpen(true)}
+                            onNavigate={navigate}
+                            onOpenHelp={() => setIsHelpOpen(true)}
+                        />
+                        <main className="flex-grow">
+                            {renderSubView()}
+                        </main>
+                        <footer className="bg-zinc-950/90 border-t border-zinc-900 py-12 text-center text-zinc-500">
+                            <div className="mb-3 flex items-center justify-center space-x-2">
+                                <div className="w-8 h-8 bg-zinc-900 border border-zinc-800 rounded-lg flex items-center justify-center"><Icon name="mic-2" className="w-4 h-4 text-zinc-300" /></div>
+                                <span className="text-lg font-black text-zinc-200">들불</span>
                             </div>
-                        </section>
-                        <section className="bg-zinc-950/55 backdrop-blur-md py-12 md:py-20 border-y border-zinc-800/80 shadow-sm">
-                            <div className="max-w-7xl mx-auto px-4 md:px-8">
-                                <div className="flex flex-wrap gap-3 justify-between items-end mb-8 md:mb-10">
-                                    <SectionHeader title="새로운 시장통" icon="users-2" subtitle="현재 팀원을 구하고 있는 공고들입니다. 카드를 누르면 시장통으로 이동합니다." />
-                                    <button onClick={() => navigate('marketplace')} className="text-xs sm:text-sm font-black text-zinc-200 hover:text-white hover:underline mb-2 shrink-0">공고 전체보기 →</button>
-                                </div>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
-                                    {posts.slice(0, 3).map(p => (
-                                        <div key={p.id} onClick={() => navigate('marketplace')} tabIndex="0" role="button" onKeyDown={e => e.key === 'Enter' && navigate('marketplace')} className={`${STYLES.card} p-6 md:p-8 cursor-pointer group`}>
-                                            <span className="text-[10px] font-black text-zinc-300 bg-zinc-800 px-2.5 py-1 rounded-lg mb-3 inline-block">모집중 · {p.genre}</span>
-                                            <h3 className="text-lg md:text-xl font-black text-zinc-100 group-hover:text-white transition-colors">{p.title}</h3>
-                                            <p className="text-sm text-zinc-400 mt-2 line-clamp-2 font-bold">{p.appeal}</p>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </section>
-                        <div className="max-w-7xl mx-auto px-4 md:px-8 space-y-12 md:space-y-16">
-                            <CoordinationSection
-                                coordinations={coordinations}
-                                onAddGroup={() => setIsGroupModalOpen(true)}
-                                onAddMember={(id) => { setActiveCoordGroupId(id); setIsMemberModalOpen(true); }}
-                                onSetSlot={handleSetCoordSlot}
-                            />
-                            <NoticeSection
-                                notices={notices}
-                                onAddNotice={() => setIsNoticeModalOpen(true)}
-                                onAddComment={(id) => { setActiveNoticeId(id); setIsCommentModalOpen(true); }}
-                                onDeleteNotice={handleDeleteNotice}
-                                onEditNotice={(id, data) => {
-                                    setNotices(prev => prev.map(n => n.id === id ? {...n, ...data} : n));
-                                    syncDb(db => db.from('notices').update({ title: data.title, content: data.content }).eq('id', String(id)));
-                                    addToast('글이 수정되었습니다.');
-                                }}
-                            />
-                        </div>
+                            <p className="text-[10px] font-black uppercase tracking-widest">&copy; 2026 들불. 모든 뮤지션을 위하여.</p>
+                        </footer>
                     </div>
-                ) : renderView()}
-            </main>
+                </div>
+            )}
             {isResModalOpen && <ReservationModal tempData={tempRes} onSave={d => { setReservations(prev => [...prev, d]); syncDb(db => db.from('reservations').upsert([dbMappers.fromReservation(d)])); setIsResModalOpen(false); addToast('예약이 완료되었습니다.'); }} onClose={() => setIsResModalOpen(false)} />}
             {isGroupModalOpen && <GroupModal onSave={n => { const newGroup = {id: helpers.generateId(), name: n, members: [], slots: {}}; setCoordinations(prev => [newGroup, ...prev]); syncDb(db => db.from('coordinations').upsert([dbMappers.fromCoordination(newGroup)])); setIsGroupModalOpen(false); addToast('팀이 추가되었습니다.'); }} onClose={() => setIsGroupModalOpen(false)} />}
             {isMemberModalOpen && <MemberModal onSave={n => {
@@ -1566,7 +2179,7 @@ const App = () => {
             {isCommentModalOpen && <CommentModal onSave={t => {
                 setNotices(prev => prev.map(nt => {
                     if (nt.id !== activeNoticeId) return nt;
-                    const nextComments = [...(nt.comments || []), { name: '익명 뮤지션', text: t, time: Date.now() }];
+                    const nextComments = [...(nt.comments || []), { name: currentUser?.name || '익명 뮤지션', text: t, time: Date.now() }];
                     syncDb(db => db.from('notices').update({ comments: nextComments }).eq('id', String(nt.id)));
                     return { ...nt, comments: nextComments };
                 }));
@@ -1593,13 +2206,6 @@ const App = () => {
                     </div>
                 ))}
             </div>
-            <footer className="bg-zinc-950/90 border-t border-zinc-900 py-16 text-center text-zinc-500">
-                <div className="mb-4 flex items-center justify-center space-x-2">
-                    <div className="w-8 h-8 bg-zinc-900 border border-zinc-800 rounded-lg flex items-center justify-center"><Icon name="mic-2" className="w-4 h-4 text-zinc-300" /></div>
-                    <span className="text-lg font-black text-zinc-200">들불</span>
-                </div>
-                <p className="text-[10px] font-black uppercase tracking-widest">&copy; 2026 들불. 모든 뮤지션을 위하여.</p>
-            </footer>
         </div>
     );
 };
