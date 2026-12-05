@@ -97,12 +97,11 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
                         <div className="w-11 h-11 sm:w-12 sm:h-12 bg-[#6EE7B7]/35 group-hover:bg-[#6EE7B7] text-[#052E1E] rounded-2xl flex items-center justify-center transition-colors">
                             <Icon name="calendar-days" className="w-5 h-5 sm:w-6 sm:h-6" />
                         </div>
-                        <span className={`text-xs font-medium px-3 py-1 rounded-full tabular-nums ${
-                            isScheduleHighlighted
-                                ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold'
-                                : 'bg-[#F5F5F7] text-[#6E6E73]'
-                        }`}>
-                            {scheduleBadge}
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full tabular-nums bg-[#F5F5F7] text-[#6E6E73]">
+                            {isScheduleHighlighted && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" aria-hidden="true"></span>
+                            )}
+                            <span>{scheduleBadge}</span>
                         </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
