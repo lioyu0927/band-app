@@ -18,21 +18,14 @@ import { HomeView } from './views/HomeView.jsx';
 import { ScheduleSection } from './views/ScheduleSection.jsx';
 import { SongSelectorView } from './views/SongSelectorView.jsx';
 import { NoticeSection } from './views/NoticeSection.jsx';
-import { ChatMainView, ChatRoomView } from './views/ChatViews.jsx';
-
-const CHAT_ROOMS = [
-    { id: 1, name: '전체 공지 및 잡담', description: '우리 밴드 멤버 누구나 자유롭게 이야기하는 공간' },
-    { id: 2, name: '합주 및 세션 조율', description: '일정 변경이나 파트별 연습 조율 소통 방' },
-    { id: 3, name: '장비 및 음향 공유', description: '이펙터, 앰프, 악기 세팅 팁을 나누는 채널' }
-];
+import { ChatRoomView } from './views/ChatViews.jsx';
 
 const VIEW_LABELS = {
     home: '시작 홈',
     schedule: '합주 일정 · 조율',
     songs: '합주곡 추천 · 투표',
     notices: '공지사항 · 게시판',
-    chat_list: '팀 실시간 채팅',
-    chat_room: '팀 실시간 채팅'
+    chat: '팀 실시간 채팅'
 };
 
 export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, onAdminAccess, onOpenFeedback, addToast }) => {
@@ -46,13 +39,12 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
     const [likedSongIds, setLikedSongIds] = useStorage(`${prefix}liked_songs`, [], { syncTabs: false });
     const [notices, setNotices] = useStorage(`${prefix}notices`, []);
     const [coordinations, setCoordinations] = useStorage(`${prefix}coordinations`, []);
-    const [joinedRooms, setJoinedRooms] = useStorage(`${prefix}joined_rooms`, [1, 2], { syncTabs: false });
     const [messages, setMessages] = useStorage(`${prefix}messages`, {});
     const [remoteMembers, setRemoteMembers] = useStorage(`${prefix}members_list`, []);
     const [onlineMemberNames, setOnlineMemberNames] = useState([]);
 
-    const { view: currentView, activeChatId } = useMemo(
-        () => helpers.parseRouteFromPath(pathname, CHAT_ROOMS),
+    const { view: currentView } = useMemo(
+        () => helpers.parseRouteFromPath(pathname),
         [pathname]
     );
     const [realtimeConnected, setRealtimeConnected] = useState(false);
@@ -89,8 +81,8 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         }).catch(() => {});
     }, [serverId]);
 
-    const navigateTo = useCallback((view, chatId = null, replace = false) => {
-        const nextPath = helpers.buildServerPath(server, view, view === 'chat_room' ? chatId : null);
+    const navigateTo = useCallback((view, replace = false) => {
+        const nextPath = helpers.buildServerPath(server, view);
         onNavigatePath(nextPath, { replace });
     }, [server, onNavigatePath]);
 
@@ -101,12 +93,12 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
             prevViewRef.current = currentView;
             trafficTracker.track('page_view', {
                 serverId,
-                path: helpers.buildServerPath(server, currentView, activeChatId),
+                path: helpers.buildServerPath(server, currentView),
                 actor: latestUserRef.current?.name || 'guest',
                 detail: `${label} 조회`
             });
         }
-    }, [currentView, activeChatId, server, serverId]);
+    }, [currentView, server, serverId]);
 
     // 초기 DB 동기화 (5개 워크스페이스 테이블)
     useEffect(() => {
@@ -998,12 +990,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
     }, [notices, serverId, setNotices, addToast]);
 
     // === 채팅 ===
-    const handleJoinRoom = useCallback((roomId) => {
-        setJoinedRooms(prev => prev.includes(roomId) ? prev : [...prev, roomId]);
-        navigateTo('chat_room', roomId);
-    }, [setJoinedRooms, navigateTo]);
-
-    const handleSendMessage = useCallback((roomId, rawText) => {
+    const handleSendMessage = useCallback((rawText) => {
         const user = latestUserRef.current;
         if (!user) {
             requireAuth('메시지 전송', () => {
@@ -1023,16 +1010,17 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
             text,
             time: Date.now()
         };
+        const defaultRoomId = 1;
         setMessages(prev => ({
             ...prev,
-            [roomId]: [...(prev[roomId] || []), newMsg]
+            [defaultRoomId]: [...(prev[defaultRoomId] || []), newMsg]
         }));
         if (supabaseClient) {
             Promise.resolve(
                 supabaseClient.from('messages').insert([{
                     id: newMsg.id,
                     server_id: String(serverId),
-                    room_id: Number(roomId),
+                    room_id: defaultRoomId,
                     sender: newMsg.sender,
                     text: newMsg.text,
                     time: newMsg.time
@@ -1041,12 +1029,12 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         }
         trafficTracker.track('chat_send', {
             serverId,
-            path: `/chat/${roomId}`,
+            path: helpers.buildServerPath(server, 'chat'),
             actor: user.name,
             detail: text.slice(0, 60)
         });
         return true;
-    }, [serverId, setMessages, requireAuth, addToast]);
+    }, [server, serverId, setMessages, requireAuth, addToast]);
 
     const recommendation = useMemo(() => helpers.getRecommendedDates([primarySchedule]), [primarySchedule]);
     const participantsCount = useMemo(() => {
@@ -1065,7 +1053,23 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
             .sort((a, b) => String(a.date).localeCompare(String(b.date)));
         return upcoming[0] || null;
     }, [reservations]);
-    const activeChatRoom = useMemo(() => CHAT_ROOMS.find(r => r.id === activeChatId) || null, [activeChatId]);
+    const allChatMessages = useMemo(() => {
+        const seen = new Set();
+        const combined = [];
+        Object.values(messages || {}).forEach(arr => {
+            if (!Array.isArray(arr)) return;
+            arr.forEach(m => {
+                if (!m) return;
+                const key = m.id != null ? String(m.id) : null;
+                if (key) {
+                    if (seen.has(key)) return;
+                    seen.add(key);
+                }
+                combined.push(m);
+            });
+        });
+        return combined.sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
+    }, [messages]);
 
     const serverMembers = useMemo(() => {
         const seen = new Set();
@@ -1107,8 +1111,8 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         participants: participantsCount,
         songs: songs.length,
         notices: notices.length,
-        joinedRooms: joinedRooms.length
-    }), [reservations.length, participantsCount, songs.length, notices.length, joinedRooms.length]);
+        messages: allChatMessages.length
+    }), [reservations.length, participantsCount, songs.length, notices.length, allChatMessages.length]);
 
     return (
         <div className="min-h-screen flex flex-col bg-[#F5F5F7]">
@@ -1128,7 +1132,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
             />
 
             <main id="main-content" tabIndex="-1" className="flex-grow outline-none">
-                <div key={`${currentView}-${activeChatId ?? ''}`} className="animate-fade-in">
+                <div key={currentView} className="animate-fade-in">
                 {currentView === 'home' && (
                     <HomeView
                         server={server}
@@ -1196,21 +1200,11 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                     </div>
                 )}
 
-                {currentView === 'chat_list' && (
-                    <ChatMainView
-                        rooms={CHAT_ROOMS}
-                        joinedIds={joinedRooms}
-                        onJoin={handleJoinRoom}
-                        onEnter={(rid) => navigateTo('chat_room', rid)}
-                    />
-                )}
-
-                {currentView === 'chat_room' && (
+                {currentView === 'chat' && (
                     <ChatRoomView
-                        room={activeChatRoom}
-                        messages={messages[activeChatId] || []}
+                        serverName={server.name}
+                        messages={allChatMessages}
                         onSendMessage={handleSendMessage}
-                        onBack={() => navigateTo('chat_list')}
                         currentUserName={currentUser?.name || ''}
                     />
                 )}

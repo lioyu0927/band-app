@@ -28,10 +28,10 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
             badge: `${counts.notices}개`
         },
         {
-            id: 'chat_list',
+            id: 'chat',
             title: '팀 실시간 채팅',
             icon: 'message-circle',
-            badge: `채널 ${counts.joinedRooms}개`
+            badge: counts.messages > 0 ? `대화 ${counts.messages}개` : '바로 대화'
         },
         {
             id: 'feedback',

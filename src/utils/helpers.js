@@ -184,13 +184,7 @@ const mapServerRestToView = (rest, chatRooms = []) => {
         return { view: 'notices', activeChatId: null };
     }
     if (head === 'chat') {
-        if (!rest[1]) return { view: 'chat_list', activeChatId: null };
-        if (Array.isArray(chatRooms) && chatRooms.length > 0) {
-            const matched = chatRooms.find(r => String(r.id) === rest[1]);
-            return matched ? { view: 'chat_room', activeChatId: matched.id } : { view: 'chat_list', activeChatId: null };
-        }
-        const parsedId = Number.isFinite(Number(rest[1])) ? Number(rest[1]) : rest[1];
-        return { view: 'chat_room', activeChatId: parsedId };
+        return { view: 'chat', activeChatId: null };
     }
     return { view: 'home', activeChatId: null };
 };
@@ -218,8 +212,7 @@ export const buildServerPath = (serverOrSlug, view = 'home', activeChatId = null
     if (view === 'schedule' || view === 'timeline' || view === 'coordinate') return `${base}/schedule`;
     if (view === 'notices') return `${base}/notices`;
     if (view === 'songs' || view === 'marketplace') return `${base}/songs`;
-    if (view === 'chat_list') return `${base}/chat`;
-    if (view === 'chat_room' && activeChatId != null) return `${base}/chat/${activeChatId}`;
+    if (view === 'chat' || view === 'chat_list' || view === 'chat_room') return `${base}/chat`;
     return base;
 };
 
@@ -350,13 +343,7 @@ export const helpers = {
         if (clean === '/schedule' || clean === '/timeline' || clean === '/coordinate') return { view: 'schedule', activeChatId: null };
         if (clean === '/notices') return { view: 'notices', activeChatId: null };
         if (clean === '/songs' || clean === '/marketplace') return { view: 'songs', activeChatId: null };
-        if (clean === '/chat') return { view: 'chat_list', activeChatId: null };
-        if (clean.startsWith('/chat/')) {
-            const rawId = clean.slice('/chat/'.length);
-            const matched = chatRooms.find(r => String(r.id) === rawId);
-            if (matched) return { view: 'chat_room', activeChatId: matched.id };
-            return { view: 'chat_list', activeChatId: null };
-        }
+        if (clean === '/chat' || clean.startsWith('/chat/')) return { view: 'chat', activeChatId: null };
         return { view: 'home', activeChatId: null };
     },
     buildPathFromRoute: (view, activeChatId, serverOrSlug = null) => {
@@ -364,8 +351,7 @@ export const helpers = {
         if (view === 'schedule' || view === 'timeline' || view === 'coordinate') return '/schedule';
         if (view === 'notices') return '/notices';
         if (view === 'songs' || view === 'marketplace') return '/songs';
-        if (view === 'chat_list') return '/chat';
-        if (view === 'chat_room' && activeChatId != null) return `/chat/${activeChatId}`;
+        if (view === 'chat' || view === 'chat_list' || view === 'chat_room') return '/chat';
         return '/';
     }
 };

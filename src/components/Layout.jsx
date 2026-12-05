@@ -7,7 +7,7 @@ export const NAV_ITEMS = [
     { id: 'schedule', label: '합주 일정', shortLabel: '합주일정', icon: 'calendar-days', desc: '팀원 가능 날짜 조율 및 합주 확정' },
     { id: 'songs', label: '곡 추천', shortLabel: '곡', icon: 'music', desc: '하고 싶은 곡 검색·재생·좋아요 투표' },
     { id: 'notices', label: '공지', shortLabel: '공지', icon: 'megaphone', desc: '합주실 공지 및 댓글' },
-    { id: 'chat_list', label: '채팅', shortLabel: '채팅', icon: 'message-circle', desc: '커뮤니티 채널 채팅' }
+    { id: 'chat', label: '채팅', shortLabel: '채팅', icon: 'message-circle', desc: '팀 실시간 채팅' }
 ];
 
 export const AppleGlobalNav = React.memo(({
@@ -22,7 +22,7 @@ export const AppleGlobalNav = React.memo(({
     onRequestLogin,
     members = []
 }) => {
-    const isActive = (id) => currentView === id || (id === 'chat_list' && currentView === 'chat_room');
+    const isActive = (id) => currentView === id;
     const [openPopover, setOpenPopover] = useState(null);
     const popoverRef = useRef(null);
 
@@ -228,7 +228,7 @@ export const AppleGlobalNav = React.memo(({
 });
 
 export const MobileBottomNav = React.memo(({ server, currentView, onNavigate }) => {
-    const isActive = (id) => currentView === id || (id === 'chat_list' && currentView === 'chat_room');
+    const isActive = (id) => currentView === id;
     return (
         <nav
             aria-label="하단 빠른 메뉴"
