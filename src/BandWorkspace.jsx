@@ -35,7 +35,7 @@ const VIEW_LABELS = {
     chat_room: '팀 실시간 채팅'
 };
 
-export const BandWorkspace = ({ server, onExitServer, onAdminAccess, onOpenFeedback, addToast }) => {
+export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, onAdminAccess, onOpenFeedback, addToast }) => {
     const serverId = server.id;
     const prefix = `band_s_${serverId}_`;
 
@@ -49,9 +49,10 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, onOpenFeedb
     const [joinedRooms, setJoinedRooms] = useStorage(`${prefix}joined_rooms`, [1, 2], { syncTabs: false });
     const [messages, setMessages] = useStorage(`${prefix}messages`, {});
 
-    const initialRoute = useMemo(() => helpers.parseRouteFromPath(window.location.pathname, CHAT_ROOMS), []);
-    const [currentView, setCurrentView] = useState(initialRoute.view);
-    const [activeChatId, setActiveChatId] = useState(initialRoute.activeChatId);
+    const { view: currentView, activeChatId } = useMemo(
+        () => helpers.parseRouteFromPath(pathname, CHAT_ROOMS),
+        [pathname]
+    );
     const [realtimeConnected, setRealtimeConnected] = useState(false);
     const [selectedResDate, setSelectedResDate] = useState(() => helpers.getDateOffsetStr(0));
     const [songAddTrigger, setSongAddTrigger] = useState(0);
@@ -87,27 +88,9 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, onOpenFeedb
     }, [serverId]);
 
     const navigateTo = useCallback((view, chatId = null, replace = false) => {
-        setCurrentView(view);
-        setActiveChatId(view === 'chat_room' ? chatId : null);
-        const nextPath = helpers.buildPathFromRoute(view, chatId);
-        try {
-            if (window.location.pathname !== nextPath) {
-                if (replace) window.history.replaceState({ view, chatId }, '', nextPath);
-                else window.history.pushState({ view, chatId }, '', nextPath);
-            }
-        } catch {}
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, []);
-
-    useEffect(() => {
-        const onPopState = () => {
-            const parsed = helpers.parseRouteFromPath(window.location.pathname, CHAT_ROOMS);
-            setCurrentView(parsed.view);
-            setActiveChatId(parsed.activeChatId);
-        };
-        window.addEventListener('popstate', onPopState);
-        return () => window.removeEventListener('popstate', onPopState);
-    }, []);
+        const nextPath = helpers.buildServerPath(server, view, view === 'chat_room' ? chatId : null);
+        onNavigatePath(nextPath, { replace });
+    }, [server, onNavigatePath]);
 
     useEffect(() => {
         const label = VIEW_LABELS[currentView] || 'SYNC ON';
@@ -116,12 +99,12 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, onOpenFeedb
             prevViewRef.current = currentView;
             trafficTracker.track('page_view', {
                 serverId,
-                path: helpers.buildPathFromRoute(currentView, activeChatId),
+                path: helpers.buildServerPath(server, currentView, activeChatId),
                 actor: latestUserRef.current?.name || 'guest',
                 detail: `${label} 조회`
             });
         }
-    }, [currentView, activeChatId, server.name, serverId]);
+    }, [currentView, activeChatId, server, serverId]);
 
     // 초기 DB 동기화 (5개 워크스페이스 테이블)
     useEffect(() => {
@@ -1029,6 +1012,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, onOpenFeedb
             />
 
             <main id="main-content" tabIndex="-1" className="flex-grow outline-none">
+                <div key={`${currentView}-${activeChatId ?? ''}`} className="animate-fade-in">
                 {currentView === 'home' && (
                     <HomeView
                         server={server}
@@ -1113,6 +1097,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, onOpenFeedb
                         currentUserName={currentUser?.name || ''}
                     />
                 )}
+                </div>
             </main>
 
             <footer className={`border-t border-[#D2D2D7] bg-[#F5F5F7] py-7 text-center text-[#86868B] ${
@@ -1140,7 +1125,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, onOpenFeedb
                 </>
             )}
 
-            <MobileBottomNav currentView={currentView} onNavigate={(v) => navigateTo(v)} />
+            <MobileBottomNav server={server} currentView={currentView} onNavigate={(v) => navigateTo(v)} />
 
             {authPrompt && (
                 <AuthRequiredModal

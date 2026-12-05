@@ -1,5 +1,6 @@
 import React from 'react';
 import { Icon } from './Icon.jsx';
+import { helpers } from '../utils/helpers.js';
 
 export const NAV_ITEMS = [
     { id: 'home', label: '홈', shortLabel: '홈', icon: 'home', desc: '전체 메뉴 한눈에 보기' },
@@ -24,13 +25,17 @@ export const AppleGlobalNav = React.memo(({
     return (
         <header className="sticky top-0 z-40 apple-globalnav" role="banner">
             <div className="max-w-[1024px] mx-auto px-4 sm:px-6 h-12 flex items-center justify-between gap-3">
-                {/* 좌측: 서버 타이틀 & 서버 변경 */}
+                {/* 좌측: 서버 타이틀 & 서버 목록 */}
                 <div className="flex items-center space-x-2 min-w-0">
-                    <button
-                        type="button"
-                        onClick={() => onNavigate('home')}
-                        className="flex items-center space-x-2 min-w-0 group"
-                        title="홈으로 이동"
+                    <a
+                        href={helpers.buildServerPath(server, 'home')}
+                        onClick={e => {
+                            if (!helpers.isPlainLeftClick(e)) return;
+                            e.preventDefault();
+                            onNavigate('home');
+                        }}
+                        className="flex items-center space-x-2 min-w-0 group no-underline"
+                        title="서버 홈으로 이동"
                     >
                         <span className="w-6 h-6 rounded-lg bg-[#6EE7B7] text-[#052E1E] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
                             <Icon name="mic-2" className="w-3.5 h-3.5" />
@@ -41,17 +46,22 @@ export const AppleGlobalNav = React.memo(({
                         {realtimeConnected && (
                             <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" title="실시간 동기화 중" aria-hidden="true"></span>
                         )}
-                    </button>
+                    </a>
 
                     {server && (
-                        <button
-                            type="button"
-                            onClick={onExitServer}
-                            className="px-2 py-1 rounded-full text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.05] transition-colors shrink-0"
-                            title="서버 목록으로 나가기"
+                        <a
+                            href="/"
+                            onClick={e => {
+                                if (!helpers.isPlainLeftClick(e)) return;
+                                e.preventDefault();
+                                onExitServer();
+                            }}
+                            className="inline-flex items-center space-x-0.5 px-2.5 py-1 rounded-full text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.05] transition-colors shrink-0 no-underline"
+                            title="서버 선택 페이지로 이동"
                         >
-                            변경
-                        </button>
+                            <Icon name="chevron-left" className="w-3 h-3" />
+                            <span>서버 목록</span>
+                        </a>
                     )}
                 </div>
 
@@ -60,12 +70,16 @@ export const AppleGlobalNav = React.memo(({
                     {NAV_ITEMS.map(item => {
                         const active = isActive(item.id);
                         return (
-                            <button
+                            <a
                                 key={item.id}
-                                type="button"
-                                onClick={() => onNavigate(item.id)}
+                                href={helpers.buildServerPath(server, item.id)}
+                                onClick={e => {
+                                    if (!helpers.isPlainLeftClick(e)) return;
+                                    e.preventDefault();
+                                    onNavigate(item.id);
+                                }}
                                 aria-current={active ? 'page' : undefined}
-                                className={`relative h-full inline-flex items-center text-[13px] tracking-tight transition-colors ${
+                                className={`relative h-full inline-flex items-center text-[13px] tracking-tight transition-colors no-underline ${
                                     active
                                         ? 'text-[#1D1D1F] font-semibold'
                                         : 'text-[#6E6E73] hover:text-[#1D1D1F] font-normal'
@@ -75,7 +89,7 @@ export const AppleGlobalNav = React.memo(({
                                 {active && (
                                     <span className="absolute bottom-0 inset-x-0 h-[2px] rounded-full bg-[#10B981]" aria-hidden="true"></span>
                                 )}
-                            </button>
+                            </a>
                         );
                     })}
                 </nav>
@@ -119,7 +133,7 @@ export const AppleGlobalNav = React.memo(({
     );
 });
 
-export const MobileBottomNav = React.memo(({ currentView, onNavigate }) => {
+export const MobileBottomNav = React.memo(({ server, currentView, onNavigate }) => {
     const isActive = (id) => currentView === id || (id === 'chat_list' && currentView === 'chat_room');
     return (
         <nav
@@ -130,13 +144,17 @@ export const MobileBottomNav = React.memo(({ currentView, onNavigate }) => {
                 {NAV_ITEMS.map(item => {
                     const active = isActive(item.id);
                     return (
-                        <button
+                        <a
                             key={item.id}
-                            type="button"
-                            onClick={() => onNavigate(item.id)}
+                            href={helpers.buildServerPath(server, item.id)}
+                            onClick={e => {
+                                if (!helpers.isPlainLeftClick(e)) return;
+                                e.preventDefault();
+                                onNavigate(item.id);
+                            }}
                             aria-current={active ? 'page' : undefined}
                             aria-label={item.label}
-                            className={`flex flex-col items-center justify-center py-1.5 rounded-2xl transition-all min-h-[50px] ${
+                            className={`flex flex-col items-center justify-center py-1.5 rounded-2xl transition-all min-h-[50px] no-underline ${
                                 active
                                     ? 'text-[#047857] bg-[#6EE7B7]/28'
                                     : 'text-[#86868B] hover:text-[#1D1D1F]'
@@ -146,7 +164,7 @@ export const MobileBottomNav = React.memo(({ currentView, onNavigate }) => {
                             <span className={`text-[10px] mt-0.5 leading-none tracking-tight ${active ? 'font-semibold' : 'font-medium'}`}>
                                 {item.shortLabel}
                             </span>
-                        </button>
+                        </a>
                     );
                 })}
             </div>

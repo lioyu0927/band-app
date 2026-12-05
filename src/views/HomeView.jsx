@@ -52,10 +52,14 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
 
             {/* Apple Bento 그리드 */}
             <div aria-label="주요 메뉴" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
-                <button
-                    type="button"
-                    onClick={() => onNavigate('schedule')}
-                    className="group text-left apple-bento-card rounded-[26px] p-6 sm:p-8 flex flex-col justify-between min-h-[150px] sm:min-h-[176px] sm:col-span-2 lg:col-span-12"
+                <a
+                    href={helpers.buildServerPath(server, 'schedule')}
+                    onClick={e => {
+                        if (!helpers.isPlainLeftClick(e)) return;
+                        e.preventDefault();
+                        onNavigate('schedule');
+                    }}
+                    className="group text-left apple-bento-card rounded-[26px] p-6 sm:p-8 flex flex-col justify-between min-h-[150px] sm:min-h-[176px] sm:col-span-2 lg:col-span-12 no-underline"
                 >
                     <div className="flex items-start justify-between gap-3 mb-8">
                         <div className="w-12 h-12 bg-[#6EE7B7]/35 group-hover:bg-[#6EE7B7] text-[#052E1E] rounded-2xl flex items-center justify-center transition-colors">
@@ -75,29 +79,54 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
                             <Icon name="arrow-right" className="w-4 h-4" />
                         </span>
                     </div>
-                </button>
+                </a>
 
-                {secondaryBlocks.map(block => (
-                    <button
-                        key={block.id}
-                        type="button"
-                        onClick={() => block.id === 'feedback' ? onOpenFeedback() : onNavigate(block.id)}
-                        className="group text-left apple-bento-card rounded-[24px] p-5 sm:p-6 flex flex-col justify-between min-h-[132px] sm:min-h-[148px] lg:col-span-3"
-                    >
-                        <div className="flex items-start justify-between gap-2 mb-6">
-                            <div className="w-10 h-10 bg-[#F5F5F7] group-hover:bg-[#6EE7B7] text-[#1D1D1F] group-hover:text-[#052E1E] rounded-xl flex items-center justify-center transition-colors">
-                                <Icon name={block.icon} className="w-5 h-5" />
+                {secondaryBlocks.map(block => {
+                    const cardInner = (
+                        <>
+                            <div className="flex items-start justify-between gap-2 mb-6">
+                                <div className="w-10 h-10 bg-[#F5F5F7] group-hover:bg-[#6EE7B7] text-[#1D1D1F] group-hover:text-[#052E1E] rounded-xl flex items-center justify-center transition-colors">
+                                    <Icon name={block.icon} className="w-5 h-5" />
+                                </div>
+                                <span className="text-xs font-medium text-[#6E6E73] bg-[#F5F5F7] px-2.5 py-1 rounded-full tabular-nums">
+                                    {block.badge}
+                                </span>
                             </div>
-                            <span className="text-xs font-medium text-[#6E6E73] bg-[#F5F5F7] px-2.5 py-1 rounded-full tabular-nums">
-                                {block.badge}
-                            </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                            <h2 className="text-base sm:text-lg font-semibold text-[#1D1D1F] tracking-tight">{block.title}</h2>
-                            <Icon name="chevron-right" className="w-4 h-4 text-[#86868B] group-hover:text-[#047857] group-hover:translate-x-0.5 transition-all shrink-0" />
-                        </div>
-                    </button>
-                ))}
+                            <div className="flex items-center justify-between gap-2">
+                                <h2 className="text-base sm:text-lg font-semibold text-[#1D1D1F] tracking-tight">{block.title}</h2>
+                                <Icon name="chevron-right" className="w-4 h-4 text-[#86868B] group-hover:text-[#047857] group-hover:translate-x-0.5 transition-all shrink-0" />
+                            </div>
+                        </>
+                    );
+
+                    if (block.id === 'feedback') {
+                        return (
+                            <button
+                                key={block.id}
+                                type="button"
+                                onClick={onOpenFeedback}
+                                className="group text-left apple-bento-card rounded-[24px] p-5 sm:p-6 flex flex-col justify-between min-h-[132px] sm:min-h-[148px] lg:col-span-3"
+                            >
+                                {cardInner}
+                            </button>
+                        );
+                    }
+
+                    return (
+                        <a
+                            key={block.id}
+                            href={helpers.buildServerPath(server, block.id)}
+                            onClick={e => {
+                                if (!helpers.isPlainLeftClick(e)) return;
+                                e.preventDefault();
+                                onNavigate(block.id);
+                            }}
+                            className="group text-left apple-bento-card rounded-[24px] p-5 sm:p-6 flex flex-col justify-between min-h-[132px] sm:min-h-[148px] lg:col-span-3 no-underline"
+                        >
+                            {cardInner}
+                        </a>
+                    );
+                })}
             </div>
         </section>
     );

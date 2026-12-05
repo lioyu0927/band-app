@@ -33,13 +33,19 @@ const markServerUnlocked = (serverId) => {
     } catch {}
 };
 
-const isServerUnlocked = (serverId) => readUnlockedServerIds().includes(String(serverId));
-
-const clearServerUnlocked = (serverId) => {
+const writeUnlockedServerIds = (ids) => {
     try {
-        const next = readUnlockedServerIds().filter(id => id !== String(serverId));
-        sessionStorage.setItem(UNLOCKED_SERVERS_KEY, JSON.stringify(next));
+        sessionStorage.setItem(UNLOCKED_SERVERS_KEY, JSON.stringify(ids));
     } catch {}
+};
+
+const generateUniqueServerCode = (existingServers) => {
+    const existing = new Set((existingServers || []).map(s => String(s?.code || '').toUpperCase()));
+    for (let i = 0; i < 10; i++) {
+        const candidate = Math.random().toString(36).slice(2, 8).toUpperCase();
+        if (candidate.length >= 4 && !existing.has(candidate)) return candidate;
+    }
+    return `S${Date.now().toString(36).slice(-5).toUpperCase()}`;
 };
 
 const mergeServerLists = (remoteList, localList) => {
@@ -53,18 +59,72 @@ const mergeServerLists = (remoteList, localList) => {
 
 export const App = () => {
     const [servers, setServers] = useStorage('band_servers', []);
-    const [activeServerId, setActiveServerId] = useStorage('band_active_server_id', null, { syncTabs: false });
+    const [pathname, setPathname] = useState(() => window.location.pathname || '/');
+    const [unlockedIds, setUnlockedIds] = useState(readUnlockedServerIds);
     const [isAdminOpen, setIsAdminOpen] = useState(false);
     const [onlineCount, setOnlineCount] = useState(1);
     const [serverDbStatus, setServerDbStatus] = useState(supabaseClient ? 'loading' : 'local');
     const [isRefreshingServers, setIsRefreshingServers] = useState(false);
-    const [pendingPasscodeServer, setPendingPasscodeServer] = useState(null);
+    const [pendingPasscodeTarget, setPendingPasscodeTarget] = useState(null);
     const [feedbackModalUser, setFeedbackModalUser] = useState(null); // null = closed, string = default author name
     const [toasts, setToasts] = useState([]);
 
     const toastTimersRef = useRef({});
     const serversRef = useRef(servers);
     serversRef.current = servers;
+
+    const markServerUnlocked = useCallback((serverId) => {
+        const idStr = String(serverId);
+        setUnlockedIds(prev => {
+            if (prev.includes(idStr)) return prev;
+            const next = [...prev, idStr];
+            writeUnlockedServerIds(next);
+            return next;
+        });
+    }, []);
+
+    const clearServerUnlocked = useCallback((serverId) => {
+        const idStr = String(serverId);
+        setUnlockedIds(prev => {
+            const next = prev.filter(id => id !== idStr);
+            writeUnlockedServerIds(next);
+            return next;
+        });
+    }, []);
+
+    const isServerUnlocked = useCallback(
+        (serverId) => unlockedIds.includes(String(serverId)),
+        [unlockedIds]
+    );
+
+    const navigatePath = useCallback((nextPath, { replace = false } = {}) => {
+        const normalized = nextPath || '/';
+        try {
+            if (window.location.pathname !== normalized) {
+                if (replace) window.history.replaceState({}, '', normalized);
+                else window.history.pushState({}, '', normalized);
+            }
+        } catch {}
+        setPathname(normalized);
+        try {
+            window.scrollTo({ top: 0, behavior: 'instant' });
+        } catch {
+            window.scrollTo(0, 0);
+        }
+    }, []);
+
+    useEffect(() => {
+        try { localStorage.removeItem('band_active_server_id'); } catch {}
+        const onPopState = () => {
+            const next = window.location.pathname || '/';
+            setPathname(next);
+            if (next !== '/admin') {
+                setIsAdminOpen(false);
+            }
+        };
+        window.addEventListener('popstate', onPopState);
+        return () => window.removeEventListener('popstate', onPopState);
+    }, []);
 
     const addToast = useCallback((message, undoAction = null) => {
         const id = helpers.generateId();
@@ -163,10 +223,30 @@ export const App = () => {
         };
     }, [setServers]);
 
-    const activeServer = useMemo(
-        () => servers.find(s => String(s.id) === String(activeServerId)) || null,
-        [servers, activeServerId]
+    const route = useMemo(() => helpers.parseAppLocation(pathname), [pathname]);
+    const matchedServer = useMemo(
+        () => (route.page === 'server' ? helpers.findServerBySlug(servers, route.serverSlug) : null),
+        [route, servers]
     );
+    const activeServer = useMemo(() => {
+        if (route.page !== 'server' || !matchedServer) return null;
+        const locked = Boolean(matchedServer.isLocked || matchedServer.passcodeHash);
+        if (locked && !isServerUnlocked(matchedServer.id)) return null;
+        return matchedServer;
+    }, [route.page, matchedServer, isServerUnlocked]);
+
+    useEffect(() => {
+        if (route.page === 'admin' && !isAdminOpen) {
+            navigatePath('/', { replace: true });
+        }
+    }, [route.page, isAdminOpen, navigatePath]);
+
+    useEffect(() => {
+        if (route.page === 'server' && !matchedServer && serverDbStatus !== 'loading') {
+            navigatePath('/', { replace: true });
+            addToast('존재하지 않거나 삭제된 서버입니다.');
+        }
+    }, [route.page, matchedServer, serverDbStatus, navigatePath, addToast]);
 
     useEffect(() => {
         if (!isAdminOpen && !activeServer) {
@@ -196,7 +276,7 @@ export const App = () => {
 
         const newServer = {
             id: helpers.generateId(),
-            code: Math.random().toString(36).slice(2, 8).toUpperCase(),
+            code: generateUniqueServerCode(serversRef.current),
             name,
             passcodeSalt,
             passcodeHash,
@@ -215,40 +295,43 @@ export const App = () => {
             } catch {}
         }
 
+        const targetPath = helpers.buildServerPath(newServer, 'home');
         trafficTracker.track('server_create', {
             serverId: newServer.id,
-            path: '/',
+            path: targetPath,
             actor: stayInAdmin ? 'admin' : 'user',
             detail: `${newServer.name} 서버 생성${newServer.isLocked ? ' (잠금)' : ''}`
         });
 
         if (!stayInAdmin) {
-            setActiveServerId(newServer.id);
+            navigatePath(targetPath);
             addToast(`'${newServer.name}' 서버가 생성되었습니다.`);
         } else {
             addToast(`어드민에서 '${newServer.name}' 서버를 생성했습니다.`);
         }
         return { ok: true, server: newServer };
-    }, [setServers, setActiveServerId, addToast]);
+    }, [setServers, markServerUnlocked, navigatePath, addToast]);
 
     const handleEnterServer = useCallback((srv, { bypassPasscode = false } = {}) => {
         if (!srv) return;
+        const targetPath = helpers.buildServerPath(srv, 'home');
         const locked = Boolean(srv.isLocked || srv.passcodeHash);
         if (locked && !bypassPasscode && !isServerUnlocked(srv.id)) {
-            setPendingPasscodeServer(srv);
+            setPendingPasscodeTarget({ server: srv, targetPath });
             return;
         }
         if (locked && bypassPasscode) {
             markServerUnlocked(srv.id);
         }
-        setActiveServerId(srv.id);
+        setIsAdminOpen(false);
+        navigatePath(targetPath);
         trafficTracker.track('server_enter', {
             serverId: srv.id,
-            path: '/',
+            path: targetPath,
             actor: bypassPasscode ? 'admin' : 'guest',
             detail: `${srv.name} 입장`
         });
-    }, [setActiveServerId]);
+    }, [isServerUnlocked, markServerUnlocked, navigatePath]);
 
     const handleVerifyServerPasscode = useCallback(async (srv, rawPasscode) => {
         if (!security.allowRate(`server_lock_${srv.id}`, 6, 60000)) {
@@ -259,27 +342,26 @@ export const App = () => {
             return { error: '서버 입장 비밀번호가 일치하지 않습니다.' };
         }
         markServerUnlocked(srv.id);
-        setPendingPasscodeServer(null);
-        setActiveServerId(srv.id);
+        const targetPath = pendingPasscodeTarget?.server?.id === srv.id
+            ? pendingPasscodeTarget.targetPath
+            : pathname;
+        setPendingPasscodeTarget(null);
+        if (targetPath && window.location.pathname !== targetPath) {
+            navigatePath(targetPath);
+        }
         trafficTracker.track('server_enter', {
             serverId: srv.id,
-            path: '/',
+            path: targetPath || helpers.buildServerPath(srv, 'home'),
             actor: 'guest',
             detail: `${srv.name} 비밀번호 인증 입장`
         });
         addToast(`'${srv.name}' 서버에 입장했습니다.`);
         return { ok: true };
-    }, [setActiveServerId, addToast]);
+    }, [markServerUnlocked, pendingPasscodeTarget, pathname, navigatePath, addToast]);
 
     const handleExitServer = useCallback(() => {
-        if (activeServerId) clearServerUnlocked(activeServerId);
-        setActiveServerId(null);
-        try {
-            if (window.location.pathname !== '/') {
-                window.history.replaceState({}, '', '/');
-            }
-        } catch {}
-    }, [activeServerId, setActiveServerId]);
+        navigatePath('/');
+    }, [navigatePath]);
 
     const handleRenameServer = useCallback(async (serverId, rawName) => {
         const name = security.clampText((rawName || '').trim(), 40);
@@ -293,7 +375,10 @@ export const App = () => {
 
     const handlePurgeServer = useCallback(async (serverId, serverName = '') => {
         setServers(prev => prev.filter(s => String(s.id) !== String(serverId)));
-        if (String(activeServerId) === String(serverId)) setActiveServerId(null);
+        clearServerUnlocked(serverId);
+        if (matchedServer && String(matchedServer.id) === String(serverId)) {
+            navigatePath('/', { replace: true });
+        }
 
         try {
             const p = `band_s_${serverId}_`;
@@ -318,10 +403,11 @@ export const App = () => {
             ]);
         }
         addToast(`'${serverName || serverId}' 서버와 관련 데이터가 삭제되었습니다.`);
-    }, [activeServerId, setServers, setActiveServerId, addToast]);
+    }, [matchedServer, clearServerUnlocked, navigatePath, setServers, addToast]);
 
     const handleOpenAdmin = useCallback(() => {
         setIsAdminOpen(true);
+        navigatePath('/admin');
         trafficTracker.track('admin_open', {
             serverId: activeServer?.id || '',
             path: '/admin',
@@ -329,7 +415,7 @@ export const App = () => {
             detail: '관리자 콘솔 접속'
         });
         addToast('관리자 콘솔로 이동했습니다.');
-    }, [activeServer, addToast]);
+    }, [activeServer, navigatePath, addToast]);
 
     const handleOpenFeedback = useCallback((defaultAuthor = '') => {
         setFeedbackModalUser(String(defaultAuthor || ''));
@@ -343,13 +429,24 @@ export const App = () => {
         return res;
     }, [addToast]);
 
+    const deepLinkLoading = route.page === 'server' && !matchedServer && serverDbStatus === 'loading';
+    const deepLinkLockedServer = useMemo(() => {
+        if (route.page !== 'server' || !matchedServer) return null;
+        const locked = Boolean(matchedServer.isLocked || matchedServer.passcodeHash);
+        return locked && !isServerUnlocked(matchedServer.id) ? matchedServer : null;
+    }, [route.page, matchedServer, isServerUnlocked]);
+    const activePasscodeServer = pendingPasscodeTarget?.server || deepLinkLockedServer;
+
     return (
         <>
             {isAdminOpen ? (
                 <AdminDashboardView
                     servers={servers}
                     onlineCount={onlineCount}
-                    onClose={() => setIsAdminOpen(false)}
+                    onClose={() => {
+                        setIsAdminOpen(false);
+                        navigatePath('/');
+                    }}
                     onEnterServer={handleEnterServer}
                     onCreateServer={handleCreateServer}
                     onRenameServer={handleRenameServer}
@@ -357,10 +454,17 @@ export const App = () => {
                     onRefreshGlobalServers={() => fetchGlobalServers(false)}
                     addToast={addToast}
                 />
+            ) : deepLinkLoading ? (
+                <div className="min-h-screen bg-[#F5F5F7] flex flex-col items-center justify-center px-4 text-center">
+                    <div className="w-9 h-9 rounded-full border-2 border-[#6EE7B7] border-t-[#047857] animate-spin mb-3" aria-hidden="true"></div>
+                    <p className="text-sm font-medium text-[#6E6E73]">서버 공간을 불러오는 중...</p>
+                </div>
             ) : activeServer ? (
                 <BandWorkspace
                     key={activeServer.id}
                     server={activeServer}
+                    pathname={pathname}
+                    onNavigatePath={navigatePath}
                     onExitServer={handleExitServer}
                     onAdminAccess={handleOpenAdmin}
                     onOpenFeedback={handleOpenFeedback}
@@ -378,11 +482,16 @@ export const App = () => {
                 />
             )}
 
-            {pendingPasscodeServer && (
+            {activePasscodeServer && (
                 <ServerPasscodeModal
-                    server={pendingPasscodeServer}
+                    server={activePasscodeServer}
                     onVerify={handleVerifyServerPasscode}
-                    onClose={() => setPendingPasscodeServer(null)}
+                    onClose={() => {
+                        setPendingPasscodeTarget(null);
+                        if (deepLinkLockedServer) {
+                            navigatePath('/', { replace: true });
+                        }
+                    }}
                 />
             )}
 

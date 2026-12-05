@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Icon } from '../components/Icon.jsx';
-import { STYLES } from '../utils/helpers.js';
+import { STYLES, helpers } from '../utils/helpers.js';
 import { security } from '../utils/security.js';
 import { supabaseClient } from '../config/supabase.js';
 
@@ -159,14 +159,17 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                             {servers.map(srv => {
                                 const locked = Boolean(srv.isLocked || srv.passcodeHash);
+                                const href = helpers.buildServerPath(srv, 'home');
                                 return (
-                                    <div
+                                    <a
                                         key={srv.id}
-                                        role="button"
-                                        tabIndex="0"
-                                        onClick={() => onEnterServer(srv)}
-                                        onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onEnterServer(srv); } }}
-                                        className="group apple-bento-card rounded-[24px] p-5 flex items-center justify-between gap-3 cursor-pointer text-left"
+                                        href={href}
+                                        onClick={e => {
+                                            if (!helpers.isPlainLeftClick(e)) return;
+                                            e.preventDefault();
+                                            onEnterServer(srv);
+                                        }}
+                                        className="group apple-bento-card rounded-[24px] p-5 flex items-center justify-between gap-3 cursor-pointer text-left no-underline"
                                     >
                                         <div className="flex items-center space-x-3.5 min-w-0">
                                             <div className="w-11 h-11 rounded-2xl bg-[#6EE7B7]/35 text-[#052E1E] flex items-center justify-center font-semibold text-base shrink-0">
@@ -187,7 +190,7 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
                                             </div>
                                         </div>
                                         <Icon name="chevron-right" className="w-4 h-4 text-[#86868B] group-hover:text-[#047857] group-hover:translate-x-0.5 transition-all shrink-0" />
-                                    </div>
+                                    </a>
                                 );
                             })}
                         </div>

@@ -154,6 +154,77 @@ export const normalizeSongKey = (title, artist) => {
     return `${norm(title)}::${norm(artist)}`;
 };
 
+export const getServerSlug = (server) => {
+    const raw = String(server?.code || server?.id || '').trim();
+    return raw ? encodeURIComponent(raw) : '';
+};
+
+export const findServerBySlug = (servers, rawSlug) => {
+    if (!rawSlug) return null;
+    let decoded = String(rawSlug);
+    try {
+        decoded = decodeURIComponent(decoded);
+    } catch {}
+    const lower = decoded.toLowerCase();
+    return (servers || []).find(s =>
+        String(s.id) === decoded || (s.code && String(s.code).toLowerCase() === lower)
+    ) || null;
+};
+
+const mapServerRestToView = (rest, chatRooms = []) => {
+    if (!rest || rest.length === 0) return { view: 'home', activeChatId: null };
+    const head = rest[0];
+    if (head === 'schedule' || head === 'timeline' || head === 'coordinate') {
+        return { view: 'schedule', activeChatId: null };
+    }
+    if (head === 'songs' || head === 'marketplace') {
+        return { view: 'songs', activeChatId: null };
+    }
+    if (head === 'notices') {
+        return { view: 'notices', activeChatId: null };
+    }
+    if (head === 'chat') {
+        if (!rest[1]) return { view: 'chat_list', activeChatId: null };
+        if (Array.isArray(chatRooms) && chatRooms.length > 0) {
+            const matched = chatRooms.find(r => String(r.id) === rest[1]);
+            return matched ? { view: 'chat_room', activeChatId: matched.id } : { view: 'chat_list', activeChatId: null };
+        }
+        const parsedId = Number.isFinite(Number(rest[1])) ? Number(rest[1]) : rest[1];
+        return { view: 'chat_room', activeChatId: parsedId };
+    }
+    return { view: 'home', activeChatId: null };
+};
+
+export const parseAppLocation = (pathname, chatRooms = []) => {
+    const clean = (pathname || '/').replace(/\/+$/, '') || '/';
+    if (clean === '/') return { page: 'lobby', serverSlug: null, view: 'home', activeChatId: null };
+    if (clean === '/admin') return { page: 'admin', serverSlug: null, view: 'home', activeChatId: null };
+    if (clean.startsWith('/s/')) {
+        const parts = clean.slice(3).split('/').filter(Boolean);
+        const rawSlug = parts[0];
+        if (!rawSlug) return { page: 'lobby', serverSlug: null, view: 'home', activeChatId: null };
+        const { view, activeChatId } = mapServerRestToView(parts.slice(1), chatRooms);
+        return { page: 'server', serverSlug: rawSlug, view, activeChatId };
+    }
+    return { page: 'lobby', serverSlug: null, view: 'home', activeChatId: null };
+};
+
+export const buildServerPath = (serverOrSlug, view = 'home', activeChatId = null) => {
+    const slug = typeof serverOrSlug === 'object'
+        ? getServerSlug(serverOrSlug)
+        : encodeURIComponent(String(serverOrSlug || '').trim());
+    if (!slug) return '/';
+    const base = `/s/${slug}`;
+    if (view === 'schedule' || view === 'timeline' || view === 'coordinate') return `${base}/schedule`;
+    if (view === 'notices') return `${base}/notices`;
+    if (view === 'songs' || view === 'marketplace') return `${base}/songs`;
+    if (view === 'chat_list') return `${base}/chat`;
+    if (view === 'chat_room' && activeChatId != null) return `${base}/chat/${activeChatId}`;
+    return base;
+};
+
+export const isPlainLeftClick = (e) => Boolean(e && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey);
+
 export const helpers = {
     getRandomColor: () => THEME_COLORS[Math.floor(Math.random() * THEME_COLORS.length)],
     getColorForKey: (key) => {
@@ -265,8 +336,17 @@ export const helpers = {
             trackViewUrl: item.trackViewUrl || ''
         }));
     },
-    parseRouteFromPath: (pathname, chatRooms) => {
+    getServerSlug,
+    findServerBySlug,
+    parseAppLocation,
+    buildServerPath,
+    isPlainLeftClick,
+    parseRouteFromPath: (pathname, chatRooms = []) => {
         const clean = (pathname || '/').replace(/\/+$/, '') || '/';
+        if (clean.startsWith('/s/')) {
+            const parsed = parseAppLocation(clean, chatRooms);
+            return { view: parsed.view, activeChatId: parsed.activeChatId };
+        }
         if (clean === '/schedule' || clean === '/timeline' || clean === '/coordinate') return { view: 'schedule', activeChatId: null };
         if (clean === '/notices') return { view: 'notices', activeChatId: null };
         if (clean === '/songs' || clean === '/marketplace') return { view: 'songs', activeChatId: null };
@@ -279,7 +359,8 @@ export const helpers = {
         }
         return { view: 'home', activeChatId: null };
     },
-    buildPathFromRoute: (view, activeChatId) => {
+    buildPathFromRoute: (view, activeChatId, serverOrSlug = null) => {
+        if (serverOrSlug) return buildServerPath(serverOrSlug, view, activeChatId);
         if (view === 'schedule' || view === 'timeline' || view === 'coordinate') return '/schedule';
         if (view === 'notices') return '/notices';
         if (view === 'songs' || view === 'marketplace') return '/songs';
