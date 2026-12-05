@@ -81,7 +81,7 @@ export const HomeView = React.memo(({
     return (
         <section className="max-w-[1024px] mx-auto px-4 sm:px-6 py-5 sm:py-10 animate-fade-in">
             {/* 좌측 정렬 서버 프로필 헤더 (사진 먼저 + 왼쪽에 딱 붙은 서버명과 기타 정보) */}
-            <div className="flex items-start gap-3.5 sm:gap-5 mb-5 sm:mb-7 text-left">
+            <div className="flex items-start gap-4 sm:gap-5 mb-5 sm:mb-7 text-left">
                 <ServerAvatar
                     server={server}
                     size="xl"
@@ -89,7 +89,7 @@ export const HomeView = React.memo(({
                     onClick={onOpenServerSettings}
                 />
 
-                <div className="min-w-0 flex-1 flex flex-col items-start text-left">
+                <div className="min-w-0 flex-1 min-h-[112px] sm:min-h-[134px] flex flex-col justify-between items-start text-left py-0.5">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 w-full">
                         <h1 className="text-2xl sm:text-4xl font-bold text-[#1D1D1F] tracking-[-0.03em] leading-tight truncate max-w-full">
                             {server ? server.name : 'SYNC ON'}

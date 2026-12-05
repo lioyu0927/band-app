@@ -12,7 +12,7 @@
 - **명령어**:
   - `npm run dev` — Vite 개발 서버
   - `npm run build` — 프로덕션 빌드 (`dist/` 생성, 수정 후 필수 검증)
-  - `npm run deploy` — Vercel 프로덕션 즉시 배포 (`vercel --prod --yes`, `git push` 시 `.git/hooks/pre-push` → `scripts/auto-deploy.sh`로도 자동 실행)
+  - `npm run deploy` — Vercel 프로덕션 즉시 배포 (`vercel --prod --yes`, 연결 프로젝트: `lio-f095/badf` → `https://iambandmannotabusinessman.vercel.app`, `git push` 시 `.git/hooks/pre-push` → `scripts/auto-deploy.sh`로도 자동 실행)
   - `npm start` — Express 정적 서빙 + `/api/songs/search` 프록시 (`server.js`)
 
 ---

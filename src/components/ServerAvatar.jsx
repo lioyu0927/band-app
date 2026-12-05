@@ -8,7 +8,7 @@ const SIZE_MAP = {
     sm: 'w-9 h-9 text-sm rounded-[6px]',
     md: 'w-12 h-12 text-base rounded-[8px]',
     lg: 'w-14 h-14 text-lg rounded-[9px]',
-    xl: 'w-16 h-16 sm:w-20 sm:h-20 text-2xl sm:text-3xl rounded-[10px]'
+    xl: 'w-28 h-28 sm:w-[134px] sm:h-[134px] text-4xl sm:text-5xl rounded-[10px]'
 };
 
 const WRAP_RADIUS_MAP = {
