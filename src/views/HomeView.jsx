@@ -105,22 +105,8 @@ export const HomeView = React.memo(({
                         )}
                     </div>
 
-                    {server?.description ? (
-                        <p className="text-xs sm:text-sm text-[#6E6E73] mt-1 leading-relaxed break-words">
-                            {server.description}
-                        </p>
-                    ) : onOpenServerSettings ? (
-                        <button
-                            type="button"
-                            onClick={onOpenServerSettings}
-                            className="text-xs text-[#86868B] hover:text-[#047857] mt-1 transition-colors text-left"
-                        >
-                            + 서버 사진과 한 줄 소개를 설정해 보세요
-                        </button>
-                    ) : null}
-
                     {/* 메타 정보 (코드 · 개설일 · 멤버/일정/곡 수) */}
-                    <div className="mt-2 flex flex-wrap items-center justify-start gap-x-2 gap-y-1 text-[11px] sm:text-xs text-[#86868B] tabular-nums">
+                    <div className="mt-1.5 flex flex-wrap items-center justify-start gap-x-2 gap-y-1 text-[11px] sm:text-xs text-[#86868B] tabular-nums">
                         {server?.code && <span className="font-mono font-medium text-[#6E6E73]">#{server.code}</span>}
                         {createdLabel && (
                             <>

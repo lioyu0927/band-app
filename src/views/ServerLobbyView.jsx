@@ -25,7 +25,6 @@ export const ServerLobbyView = React.memo(({
     const [serverName, setServerName] = useState('');
     const [passcode, setPasscode] = useState('');
     const [avatarUrl, setAvatarUrl] = useState('');
-    const [description, setDescription] = useState('');
     const [showPasscode, setShowPasscode] = useState(false);
     const [createError, setCreateError] = useState('');
     const [isCreating, setIsCreating] = useState(false);
@@ -76,14 +75,13 @@ export const ServerLobbyView = React.memo(({
         setIsCreating(true);
         setCreateError('');
         try {
-            const res = await onCreateServer(name, { passcode, avatarUrl, description });
+            const res = await onCreateServer(name, { passcode, avatarUrl });
             if (res && res.error) {
                 setCreateError(res.error);
             } else {
                 setServerName('');
                 setPasscode('');
                 setAvatarUrl('');
-                setDescription('');
             }
         } finally {
             setIsCreating(false);
@@ -220,15 +218,6 @@ export const ServerLobbyView = React.memo(({
                                 </div>
                             </div>
                         </div>
-                        <input
-                            type="text"
-                            aria-label="서버 소개 (선택)"
-                            maxLength={120}
-                            className={`${STYLES.input} py-2 text-xs min-h-[38px]`}
-                            placeholder="서버 한 줄 소개 (선택 · 예: 매주 토요일 합주 · 인디/모던록)"
-                            value={description}
-                            onChange={e => setDescription(e.target.value)}
-                        />
                     </form>
                     {createError && <p role="alert" className="text-xs text-[#FF3B30] mt-2 ml-0.5">{createError}</p>}
                 </section>
@@ -302,7 +291,7 @@ export const ServerLobbyView = React.memo(({
                                                     )}
                                                 </div>
                                                 <div className="text-xs text-[#86868B] mt-0.5 truncate">
-                                                    {srv.description || (locked ? '비밀번호 입력 후 입장' : '입장하기')}
+                                                    {locked ? '비밀번호 입력 후 입장' : '입장하기'}
                                                 </div>
                                             </div>
                                         </div>

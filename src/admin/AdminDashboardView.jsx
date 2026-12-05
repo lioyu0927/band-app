@@ -889,9 +889,6 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                                                         <span className="inline-flex items-center text-[#86868B]" title="비밀번호 보호 서버"><Icon name="lock" className="w-3.5 h-3.5" /></span>
                                                                     )}
                                                                 </div>
-                                                                {srv.description && (
-                                                                    <p className="text-xs text-[#6E6E73] truncate mt-0.5">{srv.description}</p>
-                                                                )}
                                                                 <div className="flex flex-wrap gap-2 mt-2 text-[11px] text-[#6E6E73] tabular-nums">
                                                                     <span className="px-2 py-0.5 rounded-full bg-white">계정 {countOf('server_members')}</span>
                                                                     <span className="px-2 py-0.5 rounded-full bg-white">예약 {countOf('reservations')}</span>

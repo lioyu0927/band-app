@@ -822,7 +822,6 @@ const buildPresetAvatarDataUrl = (preset) => {
 
 export const ServerProfileModal = ({ server, onSave, onClose }) => {
     const [name, setName] = useState(server?.name || '');
-    const [description, setDescription] = useState(server?.description || '');
     const [avatarUrl, setAvatarUrl] = useState(server?.avatarUrl || '');
     const [urlDraft, setUrlDraft] = useState(() => (server?.avatarUrl && !server.avatarUrl.startsWith('data:') ? server.avatarUrl : ''));
     const [isUploading, setIsUploading] = useState(false);
@@ -881,7 +880,7 @@ export const ServerProfileModal = ({ server, onSave, onClose }) => {
             const res = await onSave({
                 name: cleanName,
                 avatarUrl: security.sanitizeAvatarUrl(avatarUrl),
-                description: security.clampText(description.trim(), 160)
+                description: ''
             });
             if (res && res.error) {
                 setError(res.error);
@@ -896,7 +895,7 @@ export const ServerProfileModal = ({ server, onSave, onClose }) => {
     return (
         <ModalLayout
             title="서버 프로필 설정"
-            description="서버 목록과 상단 프로필에 표시될 사진, 이름, 소개를 설정합니다."
+            description="서버 목록과 상단 프로필에 표시될 사진과 이름을 설정합니다."
             onClose={onClose}
             footer={
                 <>
@@ -1002,21 +1001,6 @@ export const ServerProfileModal = ({ server, onSave, onClose }) => {
                     />
                 </div>
 
-                <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                        <label htmlFor="server-profile-desc" className="text-xs font-medium text-[#6E6E73] ml-0.5">서버 한 줄 소개 / 기타 정보 (선택)</label>
-                        <span className="text-[11px] text-[#86868B] tabular-nums">{description.length} / 160</span>
-                    </div>
-                    <textarea
-                        id="server-profile-desc"
-                        maxLength={160}
-                        className={`${STYLES.input} h-20 resize-none`}
-                        placeholder="예: 매주 토요일 오후 4시 홍대 합주 · 인디/모던록 밴드"
-                        value={description}
-                        onChange={e => setDescription(e.target.value)}
-                    />
-                </div>
-
                 {error && <p role="alert" className="text-xs font-medium text-[#FF3B30] ml-0.5">{error}</p>}
             </form>
         </ModalLayout>
@@ -1035,7 +1019,6 @@ export const ServerShareModal = ({ server, currentView = 'home', onClose, onCopi
     const isLocked = Boolean(server?.isLocked || server?.passcodeHash);
     const inviteText = [
         `[${server?.name || 'SYNC ON'}] 밴드 공간에 초대합니다!`,
-        server?.description ? `· ${server.description}` : '',
         isLocked ? '· 입장 비밀번호가 설정된 서버입니다.' : '',
         `· 바로가기: ${shareUrl}`
     ].filter(Boolean).join('\n');
@@ -1054,7 +1037,7 @@ export const ServerShareModal = ({ server, currentView = 'home', onClose, onCopi
         try {
             await navigator.share({
                 title: `${server?.name || 'SYNC ON'} · 밴드 아지트`,
-                text: server?.description || `${server?.name} 합주 공간에 참여하세요.`,
+                text: `${server?.name} 합주 공간에 참여하세요.`,
                 url: shareUrl
             });
         } catch {}
@@ -1078,7 +1061,7 @@ export const ServerShareModal = ({ server, currentView = 'home', onClose, onCopi
                             {isLocked && <Icon name="lock" className="w-3.5 h-3.5 text-[#86868B] shrink-0" />}
                         </div>
                         <p className="text-xs text-[#6E6E73] truncate mt-0.5">
-                            {server?.description || `초대 코드 #${server?.code || ''}`}
+                            {`초대 코드 #${server?.code || ''}`}
                         </p>
                     </div>
                 </div>
