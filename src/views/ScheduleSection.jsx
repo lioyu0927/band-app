@@ -365,9 +365,9 @@ export const ScheduleSection = React.memo(({
                 }
             />
 
-            {/* 1. 상단 고정: 확정된 합주 일정 */}
+            {/* 1. 상단 고정: 확정된 합주 일정 (1단 카드 + 내부 1px 구분선) */}
             {(upcomingConfirmed.length > 0 || pastConfirmed.length > 0) && (
-                <div className="apple-glass rounded-[22px] p-3.5 sm:p-4 space-y-2">
+                <div className="apple-glass rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center space-x-2">
                             <span className="w-2 h-2 rounded-full bg-[#10B981] shrink-0" aria-hidden="true"></span>
@@ -387,38 +387,38 @@ export const ScheduleSection = React.memo(({
                     </div>
 
                     {upcomingConfirmed.length > 0 && (
-                        <div className="flex sm:flex-wrap gap-2 overflow-x-auto sm:overflow-visible pb-0.5 custom-scrollbar">
+                        <div className="divide-y divide-black/[0.06] border-t border-black/[0.06]">
                             {upcomingConfirmed.map(res => (
                                 <button
                                     key={res.id}
                                     type="button"
                                     onClick={() => jumpToDate(res.date)}
-                                    className={`px-3.5 py-2 rounded-2xl border text-left flex items-center space-x-2.5 shrink-0 transition-all ${
-                                        selectedDate === res.date
-                                            ? 'bg-white border-[#1D1D1F]/25 shadow-sm text-[#1D1D1F]'
-                                            : 'bg-[#F5F5F7] border-transparent hover:bg-[#EBEBF0] text-[#1D1D1F]'
+                                    className={`w-full py-2 text-left flex items-center justify-between gap-3 transition-opacity hover:opacity-80 ${
+                                        selectedDate === res.date ? 'font-semibold text-[#1D1D1F]' : 'text-[#1D1D1F]'
                                     }`}
                                 >
-                                    <span className="w-1.5 h-6 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(res.color) }}></span>
-                                    <div className="min-w-0">
-                                        <div className="text-xs font-semibold text-[#1D1D1F] tabular-nums whitespace-nowrap">
-                                            {helpers.formatKoreanDate(res.date)}{res.time ? ` · ${res.time}` : ''}
-                                        </div>
-                                        <div className="text-xs text-[#1D1D1F] truncate max-w-[180px]">{res.title}</div>
-                                    </div>
+                                    <span className="flex items-center space-x-2 min-w-0">
+                                        <span className="w-1.5 h-4 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(res.color) }}></span>
+                                        <span className="text-xs sm:text-sm truncate">{res.title}</span>
+                                    </span>
+                                    <span className={`text-xs tabular-nums whitespace-nowrap shrink-0 ${
+                                        selectedDate === res.date ? 'text-[#047857] font-semibold' : 'text-[#6E6E73]'
+                                    }`}>
+                                        {helpers.formatKoreanDate(res.date)}{res.time ? ` · ${res.time}` : ''}
+                                    </span>
                                 </button>
                             ))}
                         </div>
                     )}
 
                     {showPastConfirmed && pastConfirmed.length > 0 && (
-                        <div className="pt-2 border-t border-black/[0.06] flex flex-wrap gap-1.5">
+                        <div className="pt-2 border-t border-black/[0.06] flex flex-wrap gap-x-3 gap-y-1">
                             {pastConfirmed.map(res => (
                                 <button
                                     key={res.id}
                                     type="button"
                                     onClick={() => jumpToDate(res.date)}
-                                    className="px-2.5 py-1 rounded-lg bg-[#F5F5F7] text-[11px] text-[#6E6E73] hover:text-[#1D1D1F] tabular-nums transition-colors"
+                                    className="text-[11px] text-[#86868B] hover:text-[#1D1D1F] tabular-nums transition-colors"
                                 >
                                     {shortDateLabel(res.date)} · {res.title}
                                 </button>
@@ -428,15 +428,17 @@ export const ScheduleSection = React.memo(({
                 </div>
             )}
 
-            {/* 2. 모드 스위치 + 인원별 필터 칩 */}
-            <div className="apple-glass rounded-[22px] p-3 sm:p-4 space-y-2.5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <div className="grid grid-cols-2 sm:inline-flex p-1 rounded-2xl sm:rounded-full bg-[#F5F5F7] w-full sm:w-auto">
+            {/* 2. 모드 스위치(플랫 언더라인 탭) + 인원별 필터 스트립 */}
+            <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.08]">
+                    <div className="flex items-center space-x-5">
                         <button
                             type="button"
                             onClick={() => setIsCheckMode(false)}
-                            className={`px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-full text-xs sm:text-sm font-medium transition-all flex items-center justify-center space-x-1.5 min-h-[42px] sm:min-h-[36px] ${
-                                !isCheckMode ? 'bg-white text-[#1D1D1F] shadow-sm font-semibold' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                            className={`py-2.5 text-xs sm:text-sm transition-colors flex items-center space-x-1.5 border-b-2 -mb-px ${
+                                !isCheckMode
+                                    ? 'border-[#1D1D1F] text-[#1D1D1F] font-semibold'
+                                    : 'border-transparent text-[#6E6E73] hover:text-[#1D1D1F] font-medium'
                             }`}
                         >
                             <Icon name="eye" className="w-4 h-4" />
@@ -445,8 +447,10 @@ export const ScheduleSection = React.memo(({
                         <button
                             type="button"
                             onClick={handleEnableCheckMode}
-                            className={`px-4 py-2.5 sm:py-2 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold transition-all flex items-center justify-center space-x-1.5 min-h-[42px] sm:min-h-[36px] ${
-                                isCheckMode ? 'bg-[#6EE7B7] text-[#052E1E] shadow-sm' : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                            className={`py-2.5 text-xs sm:text-sm transition-colors flex items-center space-x-1.5 border-b-2 -mb-px ${
+                                isCheckMode
+                                    ? 'border-[#10B981] text-[#047857] font-semibold'
+                                    : 'border-transparent text-[#6E6E73] hover:text-[#1D1D1F] font-medium'
                             }`}
                         >
                             <Icon name="check" className="w-4 h-4" />
@@ -455,7 +459,7 @@ export const ScheduleSection = React.memo(({
                     </div>
 
                     {!isCheckMode && (topInfo.topDates.length > 0 ? (
-                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar">
+                        <div className="flex items-center gap-1.5 pb-1.5 sm:pb-0 overflow-x-auto custom-scrollbar">
                             <span className="inline-flex items-center gap-1 text-[11px] text-[#86868B] shrink-0 mr-0.5">
                                 <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" aria-hidden="true"></span>
                                 <span>추천</span>
@@ -465,31 +469,31 @@ export const ScheduleSection = React.memo(({
                                     key={dk}
                                     type="button"
                                     onClick={() => jumpToDate(dk)}
-                                    className="px-2 py-0.5 rounded-full bg-[#F5F5F7] hover:bg-[#E8E8ED] text-[#1D1D1F] text-[11px] font-medium tabular-nums shrink-0 transition-colors"
+                                    className="px-2 py-0.5 rounded-md hover:bg-black/[0.05] text-[#1D1D1F] text-[11px] font-medium tabular-nums shrink-0 transition-colors"
                                 >
                                     {shortDateLabel(dk)} <span className="text-[#86868B]">{topInfo.maxCount}명</span>
                                 </button>
                             ))}
                         </div>
                     ) : (
-                        <span className="text-xs text-[#86868B] text-center sm:text-right">
+                        <span className="text-xs text-[#86868B] pb-1.5 sm:pb-0">
                             내 가능일 체크를 눌러 가능한 날짜를 표시해 보세요
                         </span>
                     ))}
                 </div>
 
                 {participants.length > 0 && !isCheckMode && (
-                    <div className="flex items-center gap-1.5 pt-2.5 border-t border-black/[0.06] overflow-x-auto pb-0.5 custom-scrollbar">
+                    <div className="flex items-center gap-3 py-1 overflow-x-auto custom-scrollbar text-xs">
                         <button
                             type="button"
                             onClick={() => setFilterMember(null)}
-                            className={`px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-all ${
+                            className={`shrink-0 py-1 transition-colors ${
                                 !filterMember
-                                    ? 'bg-[#1D1D1F] text-white'
-                                    : 'bg-[#F5F5F7] text-[#6E6E73] hover:text-[#1D1D1F]'
+                                    ? 'font-semibold text-[#1D1D1F] underline underline-offset-4 decoration-2'
+                                    : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                             }`}
                         >
-                            전체 ({participants.length}명)
+                            전체 ({participants.length})
                         </button>
                         {participants.map(p => {
                             const isSelectedMember = filterMember === p.name;
@@ -499,15 +503,15 @@ export const ScheduleSection = React.memo(({
                                     <button
                                         type="button"
                                         onClick={() => setFilterMember(isSelectedMember ? null : p.name)}
-                                        className={`px-3 py-1.5 rounded-full text-xs font-medium inline-flex items-center space-x-1.5 transition-all ${
+                                        className={`inline-flex items-center space-x-1.5 transition-colors ${
                                             isSelectedMember
-                                                ? 'bg-[#1D1D1F] text-white'
-                                                : 'bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED]'
+                                                ? 'font-semibold text-[#1D1D1F] bg-black/[0.06] px-2 py-1 rounded-md'
+                                                : 'text-[#6E6E73] hover:text-[#1D1D1F] py-1'
                                         }`}
                                     >
                                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: p.color }}></span>
                                         <span>{p.name}{isOwn ? ' (나)' : ''}</span>
-                                        <span className={`text-[10px] tabular-nums ${isSelectedMember ? 'text-white/75' : 'text-[#86868B]'}`}>{p.count}일</span>
+                                        <span className="text-[11px] text-[#86868B] tabular-nums">{p.count}일</span>
                                     </button>
                                     {isOwn && (
                                         <button
@@ -522,7 +526,7 @@ export const ScheduleSection = React.memo(({
                                                 onRemoveSelf();
                                             }}
                                             title="내 체크 모두 초기화"
-                                            className={`ml-1 px-2 py-1 rounded-full text-[10px] font-medium transition-colors ${
+                                            className={`ml-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium transition-colors ${
                                                 confirmClearSelf ? 'bg-[#FF3B30] text-white' : 'text-[#86868B] hover:text-[#FF3B30]'
                                             }`}
                                         >
@@ -543,7 +547,7 @@ export const ScheduleSection = React.memo(({
                     {isSelfCheckedOnSelected ? (
                         <div
                             aria-label="선택한 날짜 가능 시간대 선택 바"
-                            className="apple-glass rounded-[22px] px-3.5 py-3 sm:px-4 border-[#10B981]/30 space-y-2 animate-fade-in"
+                            className="apple-glass rounded-2xl px-3.5 py-3 sm:px-4 border-[#10B981]/30 space-y-2 animate-fade-in"
                         >
                             <div className="flex items-center justify-between gap-2">
                                 <span className="text-xs font-semibold text-[#047857] tabular-nums">
@@ -571,7 +575,7 @@ export const ScheduleSection = React.memo(({
                                             type="button"
                                             onClick={() => handleTogglePresetChip(tp.id)}
                                             aria-pressed={active}
-                                            className={`px-3 py-1.5 rounded-full text-xs font-medium min-h-[36px] transition-all ${
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-medium min-h-[36px] transition-all ${
                                                 active
                                                     ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold'
                                                     : 'bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED]'
@@ -586,7 +590,7 @@ export const ScheduleSection = React.memo(({
                                     type="button"
                                     onClick={() => setShowCustomInput(p => !p)}
                                     aria-pressed={showCustomInput || Boolean(selfTimePref.custom)}
-                                    className={`px-3 py-1.5 rounded-full text-xs font-medium min-h-[36px] transition-all ${
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-medium min-h-[36px] transition-all ${
                                         showCustomInput || selfTimePref.custom
                                             ? 'bg-[#6EE7B7]/40 text-[#052E1E] font-semibold'
                                             : 'bg-[#F5F5F7] text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#E8E8ED]'
@@ -618,7 +622,7 @@ export const ScheduleSection = React.memo(({
                             )}
                         </div>
                     ) : isCheckMode ? (
-                        <div className="apple-glass rounded-[20px] px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-[#6E6E73]">
+                        <div className="apple-glass rounded-xl px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-[#6E6E73]">
                             <span>날짜를 누르거나 손가락으로 쭉 드래그해 체크하세요 (시간대는 여기에 뜹니다)</span>
                         </div>
                     ) : null}
@@ -626,17 +630,17 @@ export const ScheduleSection = React.memo(({
                     <div className={STYLES.card}>
                         <div className="p-3.5 sm:p-5 border-b border-black/[0.06] flex items-center justify-between gap-2">
                             <div className="flex items-center space-x-1.5 sm:space-x-2">
-                                <button onClick={() => moveMonth(-1)} className="touch-target w-8 h-8 rounded-full bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED] transition-colors flex items-center justify-center" aria-label="이전 달">
+                                <button onClick={() => moveMonth(-1)} className="touch-target w-8 h-8 rounded-lg bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED] transition-colors flex items-center justify-center" aria-label="이전 달">
                                     <Icon name="chevron-left" className="w-4 h-4" />
                                 </button>
                                 <h3 className="text-base sm:text-lg font-semibold text-[#1D1D1F] min-w-[106px] sm:min-w-[120px] text-center tabular-nums tracking-tight">
                                     {viewDate.year}년 {viewDate.month + 1}월
                                 </h3>
-                                <button onClick={() => moveMonth(1)} className="touch-target w-8 h-8 rounded-full bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED] transition-colors flex items-center justify-center" aria-label="다음 달">
+                                <button onClick={() => moveMonth(1)} className="touch-target w-8 h-8 rounded-lg bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED] transition-colors flex items-center justify-center" aria-label="다음 달">
                                     <Icon name="chevron-right" className="w-4 h-4" />
                                 </button>
                             </div>
-                            <button onClick={() => jumpToDate(todayKey)} className="touch-target px-3.5 py-1.5 rounded-full bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED] text-xs font-medium transition-colors">
+                            <button onClick={() => jumpToDate(todayKey)} className="touch-target px-3.5 py-1.5 rounded-lg bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED] text-xs font-medium transition-colors">
                                 오늘
                             </button>
                         </div>
@@ -783,7 +787,7 @@ export const ScheduleSection = React.memo(({
                                 </h4>
                             </div>
                             {topInfo.topDates.includes(selectedDate) && (
-                                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium bg-[#F5F5F7] text-[#6E6E73] px-2.5 py-1 rounded-full shrink-0">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6E73] shrink-0">
                                     <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" aria-hidden="true"></span>
                                     <span>추천 · {topInfo.maxCount}명</span>
                                 </span>
@@ -798,14 +802,14 @@ export const ScheduleSection = React.memo(({
                                         onToggleSlot([selectedDate], 'add');
                                     });
                                 }}
-                                className="w-full py-3 px-4 rounded-2xl bg-[#F5F5F7] hover:bg-[#6EE7B7]/35 text-[#1D1D1F] text-xs sm:text-sm font-semibold flex items-center justify-center space-x-1.5 min-h-[44px] transition-all"
+                                className="w-full py-3 px-4 rounded-xl border border-black/[0.08] bg-[#FAFAFC] hover:bg-[#6EE7B7]/25 text-[#1D1D1F] text-xs sm:text-sm font-semibold flex items-center justify-center space-x-1.5 min-h-[44px] transition-all"
                             >
                                 <Icon name="check" className="w-4 h-4 text-[#047857]" />
                                 <span>이 날 가능으로 체크 (종일)</span>
                             </button>
                         )}
 
-                        <div className={`space-y-2.5 ${!isSelfCheckedOnSelected ? 'pt-3.5 border-t border-black/[0.06]' : ''}`}>
+                        <div className="space-y-2.5">
                             <div className="flex flex-wrap items-center justify-between gap-1.5">
                                 <span className="text-xs font-semibold text-[#6E6E73]">가능한 인원 ({selectedDateMembers.length}명)</span>
                                 {dateTimeSummary.bestLabel && (
@@ -818,19 +822,19 @@ export const ScheduleSection = React.memo(({
                             {selectedDateMembers.length === 0 ? (
                                 <p className="text-xs text-[#86868B] py-1">아직 가능으로 체크한 인원이 없습니다.</p>
                             ) : (
-                                <div className="space-y-1.5">
+                                <div className="divide-y divide-black/[0.06] border-y border-black/[0.06]">
                                     {selectedDateMembers.map(memberName => {
                                         const pref = helpers.getMemberTimePref(slots, selectedDate, memberName);
                                         const timeText = helpers.formatMemberTimePref(pref);
                                         const color = memberColorMap[memberName] || helpers.getColorForKey(memberName);
                                         const isOwn = security.isOwner(memberName, currentUser);
                                         return (
-                                            <div key={memberName} className="px-3.5 py-2.5 rounded-xl bg-[#F5F5F7] flex items-center justify-between gap-2 text-xs">
+                                            <div key={memberName} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                                                 <span className="flex items-center space-x-2 min-w-0">
-                                                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(color) }}></span>
+                                                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(color) }}></span>
                                                     <span className="font-medium text-[#1D1D1F] truncate">{memberName}{isOwn ? ' (나)' : ''}</span>
                                                 </span>
-                                                <span className="text-[11px] font-medium text-[#6E6E73] bg-white border border-black/[0.05] px-2.5 py-0.5 rounded-full shrink-0">
+                                                <span className="text-xs font-medium text-[#6E6E73] tabular-nums shrink-0">
                                                     {timeText}
                                                 </span>
                                             </div>
@@ -840,19 +844,19 @@ export const ScheduleSection = React.memo(({
                             )}
                         </div>
 
-                        <div className="space-y-3 pt-3.5 border-t border-black/[0.06]">
+                        <div className="space-y-3 pt-2">
                             <div className="flex items-center justify-between">
                                 <span className="text-xs font-semibold text-[#6E6E73]">이 날 확정된 합주 ({selectedDateConfirmed.length}건)</span>
                             </div>
 
                             {selectedDateConfirmed.length > 0 && (
-                                <div className="space-y-2">
+                                <div className="divide-y divide-black/[0.06] border-y border-black/[0.06]">
                                     {selectedDateConfirmed.map(res => {
                                         const canManage = security.isOwner(res.createdBy || res.name, currentUser);
                                         return (
-                                            <div key={res.id} className="p-3 rounded-xl bg-[#F5F5F7] flex items-center justify-between gap-2">
+                                            <div key={res.id} className="py-2.5 flex items-center justify-between gap-2">
                                                 <div className="flex items-center space-x-2.5 min-w-0">
-                                                    <div className="w-1.5 h-8 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(res.color) }}></div>
+                                                    <div className="w-1.5 h-7 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(res.color) }}></div>
                                                     <div className="min-w-0">
                                                         <div className="text-xs sm:text-sm font-semibold text-[#1D1D1F] truncate">{res.title}</div>
                                                         <div className="text-[11px] text-[#6E6E73] tabular-nums">
@@ -880,7 +884,7 @@ export const ScheduleSection = React.memo(({
                                                         </button>
                                                     </div>
                                                 ) : (
-                                                    <span className="text-[10px] text-[#86868B] px-2 py-0.5 rounded-full bg-white shrink-0">작성자 전용</span>
+                                                    <span className="text-[11px] text-[#86868B] shrink-0">작성자 전용</span>
                                                 )}
                                             </div>
                                         );

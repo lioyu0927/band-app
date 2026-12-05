@@ -54,7 +54,7 @@ export const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout, onAd
     };
 
     return (
-        <section aria-labelledby="guest-login-heading" className="mb-7 apple-glass rounded-[24px] p-5 sm:p-7 animate-fade-in">
+        <section aria-labelledby="guest-login-heading" className="mb-7 apple-glass rounded-2xl p-5 sm:p-7 animate-fade-in">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
                 <div className="md:max-w-xs space-y-1">
                     <h2 id="guest-login-heading" className="text-lg font-semibold text-[#1D1D1F] tracking-tight">

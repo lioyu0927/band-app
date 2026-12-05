@@ -15,7 +15,7 @@ export class ErrorBoundary extends React.Component {
         if (this.state.hasError) {
             return (
                 <div className="min-h-screen flex items-center justify-center bg-[#F5F5F7] p-6">
-                    <div className="bg-white rounded-[28px] border border-black/[0.06] shadow-lg p-10 max-w-md w-full text-center space-y-4">
+                    <div className="bg-white rounded-2xl border border-black/[0.06] shadow-lg p-10 max-w-md w-full text-center space-y-4">
                         <h2 className="text-xl font-semibold text-[#1D1D1F] tracking-tight">화면을 불러오는 중 문제가 발생했습니다</h2>
                         <p className="text-xs font-normal text-[#6E6E73] break-words">{this.state.errorMessage}</p>
                         <button onClick={() => window.location.reload()} className={`w-full py-3.5 ${STYLES.buttonAccent}`}>
@@ -104,7 +104,7 @@ export const ModalLayout = ({ title, description, onClose, children, footer }) =
             <div
                 ref={dialogRef}
                 onClick={e => e.stopPropagation()}
-                className="apple-modal-panel rounded-t-[28px] rounded-b-none sm:rounded-[28px] w-full sm:max-w-lg overflow-hidden transform animate-sheet-modal flex flex-col max-h-[90dvh]"
+                className="apple-modal-panel rounded-t-2xl rounded-b-none sm:rounded-2xl w-full sm:max-w-lg overflow-hidden transform animate-sheet-modal flex flex-col max-h-[90dvh]"
             >
                 <div className="sm:hidden pt-3 pb-1 flex justify-center" aria-hidden="true">
                     <div className="w-9 h-1 rounded-full bg-black/15"></div>
@@ -114,7 +114,7 @@ export const ModalLayout = ({ title, description, onClose, children, footer }) =
                         <h3 id="modal-title" className="text-lg sm:text-xl font-semibold text-[#1D1D1F] tracking-tight">{title}</h3>
                         {description && <p className="text-xs sm:text-sm text-[#6E6E73] mt-1 font-normal leading-relaxed">{description}</p>}
                     </div>
-                    <button onClick={onClose} className="touch-target w-8 h-8 bg-[#F5F5F7] hover:bg-[#E8E8ED] rounded-full text-[#6E6E73] hover:text-[#1D1D1F] transition-colors shrink-0 flex items-center justify-center" aria-label="창 닫기" title="창 닫기 (ESC)">
+                    <button onClick={onClose} className="touch-target w-8 h-8 bg-[#F5F5F7] hover:bg-[#E8E8ED] rounded-lg text-[#6E6E73] hover:text-[#1D1D1F] transition-colors shrink-0 flex items-center justify-center" aria-label="창 닫기" title="창 닫기 (ESC)">
                         <Icon name="x" className="w-4 h-4" />
                     </button>
                 </div>

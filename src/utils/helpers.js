@@ -9,11 +9,11 @@ export const TIME_PRESETS = [
 ];
 
 export const STYLES = {
-    card: 'apple-glass rounded-[24px] overflow-hidden transition-all duration-300',
+    card: 'apple-glass rounded-2xl overflow-hidden transition-all duration-300',
     input: 'w-full bg-[#F5F5F7] border border-black/[0.08] rounded-xl px-4 py-3 text-sm font-normal text-[#1D1D1F] focus:border-[#10B981] focus:bg-white focus:ring-2 focus:ring-[#6EE7B7]/40 outline-none transition-all placeholder:text-[#86868B] min-h-[44px]',
-    buttonPrimary: 'bg-[#1D1D1F] text-white rounded-full text-sm font-medium hover:bg-[#333336] transition-all active:scale-[0.98] disabled:opacity-40 min-h-[44px]',
-    buttonAccent: 'bg-[#6EE7B7] text-[#052E1E] rounded-full text-sm font-semibold hover:bg-[#5EEAD4] shadow-sm shadow-[#10B981]/15 transition-all active:scale-[0.98] disabled:opacity-40 min-h-[44px]',
-    buttonSecondary: 'bg-[#E8E8ED] text-[#1D1D1F] rounded-full text-sm font-medium hover:bg-[#DCDCE2] transition-all active:scale-[0.98] min-h-[44px]',
+    buttonPrimary: 'bg-[#1D1D1F] text-white rounded-xl text-sm font-medium hover:bg-[#333336] transition-all active:scale-[0.98] disabled:opacity-40 min-h-[44px]',
+    buttonAccent: 'bg-[#6EE7B7] text-[#052E1E] rounded-xl text-sm font-semibold hover:bg-[#5EEAD4] shadow-sm shadow-[#10B981]/15 transition-all active:scale-[0.98] disabled:opacity-40 min-h-[44px]',
+    buttonSecondary: 'bg-[#E8E8ED] text-[#1D1D1F] rounded-xl text-sm font-medium hover:bg-[#DCDCE2] transition-all active:scale-[0.98] min-h-[44px]',
     sectionTitle: 'apple-section-title',
     label: 'block text-xs font-medium text-[#6E6E73] tracking-tight mb-1.5 ml-0.5'
 };

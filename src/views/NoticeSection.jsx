@@ -72,30 +72,34 @@ export const NoticeSection = React.memo(({ notices, currentUser, onAddNotice, on
                                         </button>
                                     </div>
                                     {isOpen && (
-                                        <div className="mt-3.5 pt-3.5 border-t border-black/[0.05] space-y-2 animate-fade-in">
+                                        <div className="mt-3.5 pt-3 border-t border-black/[0.05] animate-fade-in">
                                             {commentCount === 0 ? (
                                                 <p className="text-xs text-[#86868B]">아직 댓글이 없습니다. 첫 댓글을 남겨보세요.</p>
-                                            ) : n.comments.map((c, idx) => {
-                                                const canDelComment = security.isOwner(c.name, currentUser);
-                                                return (
-                                                    <div key={c.id || (c.time ? `${c.time}-${idx}` : idx)} className="bg-[#F5F5F7] rounded-xl px-3.5 py-2.5 text-xs flex items-start justify-between gap-2">
-                                                        <div className="min-w-0">
-                                                            <span className="font-semibold text-[#1D1D1F] mr-2">{c.name}</span>
-                                                            <span className="font-normal text-[#3A3A3C] break-words">{c.text}</span>
-                                                        </div>
-                                                        {canDelComment && onDeleteComment && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => onDeleteComment(n.id, idx)}
-                                                                aria-label="댓글 삭제"
-                                                                className="text-[#86868B] hover:text-[#FF3B30] shrink-0"
-                                                            >
-                                                                <Icon name="x" className="w-3.5 h-3.5" />
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                );
-                                            })}
+                                            ) : (
+                                                <div className="border-l-2 border-black/[0.08] pl-3.5 space-y-2">
+                                                    {n.comments.map((c, idx) => {
+                                                        const canDelComment = security.isOwner(c.name, currentUser);
+                                                        return (
+                                                            <div key={c.id || (c.time ? `${c.time}-${idx}` : idx)} className="text-xs flex items-start justify-between gap-2">
+                                                                <div className="min-w-0">
+                                                                    <span className="font-semibold text-[#1D1D1F] mr-2">{c.name}</span>
+                                                                    <span className="font-normal text-[#3A3A3C] break-words">{c.text}</span>
+                                                                </div>
+                                                                {canDelComment && onDeleteComment && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => onDeleteComment(n.id, idx)}
+                                                                        aria-label="댓글 삭제"
+                                                                        className="text-[#86868B] hover:text-[#FF3B30] shrink-0"
+                                                                    >
+                                                                        <Icon name="x" className="w-3.5 h-3.5" />
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
                                         </div>
                                     )}
                                 </div>

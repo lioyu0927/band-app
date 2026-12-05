@@ -265,7 +265,7 @@ export const SongSelectorView = React.memo(({
                     <button onClick={openAddModal} className={`${STYLES.buttonAccent} px-6 py-3`}>첫 곡 추천하기</button>
                 </div>
             ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className={`${STYLES.card} divide-y divide-black/[0.06]`}>
                     {sortedSongs.map((song, idx) => {
                         const isSelected = activeSongId === song.id;
                         const isLiked = likedSongIds.includes(song.id);
@@ -277,111 +277,93 @@ export const SongSelectorView = React.memo(({
                         return (
                             <div
                                 key={song.id}
-                                role="button"
-                                tabIndex="0"
-                                onClick={() => handleCardClick(song)}
-                                onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleCardClick(song); } }}
-                                aria-label={`${song.title} - ${song.artist}, 좋아요 ${song.likes || 0}개. 클릭하면 추천자 확인 및 자동 재생`}
-                                className={`group apple-bento-card rounded-[24px] p-5 flex flex-col justify-between cursor-pointer text-left ${isSelected ? 'border-[#10B981] ring-2 ring-[#6EE7B7]/60' : ''}`}
+                                className={`px-4 sm:px-5 py-3.5 transition-colors ${isSelected ? 'bg-[#6EE7B7]/12' : 'hover:bg-[#FAFAFC]'}`}
                             >
-                                <div>
-                                    <div className="flex items-center justify-between gap-2 mb-4">
-                                        <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full tabular-nums ${rank === 1 && (song.likes || 0) > 0 ? 'bg-[#6EE7B7] text-[#052E1E]' : 'bg-[#F5F5F7] text-[#6E6E73]'}`}>
-                                            {rank === 1 && (song.likes || 0) > 0 ? '★ 인기 1위' : `${rank}위`}
+                                <div
+                                    role="button"
+                                    tabIndex="0"
+                                    onClick={() => handleCardClick(song)}
+                                    onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleCardClick(song); } }}
+                                    aria-label={`${song.title} - ${song.artist}, 좋아요 ${song.likes || 0}개. 클릭하면 추천자 확인 및 자동 재생`}
+                                    className="group flex items-center justify-between gap-3 cursor-pointer text-left"
+                                >
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <span className={`w-5 text-xs sm:text-sm font-semibold tabular-nums text-center shrink-0 ${
+                                            rank === 1 && (song.likes || 0) > 0 ? 'text-[#047857]' : 'text-[#86868B]'
+                                        }`}>
+                                            {rank}
                                         </span>
-                                        <div className="flex items-center space-x-1">
-                                            <button
-                                                type="button"
-                                                onClick={(e) => { e.stopPropagation(); onToggleLike(song.id); }}
-                                                aria-pressed={isLiked}
-                                                aria-label={isLiked ? '좋아요 취소' : '좋아요'}
-                                                className={`touch-target flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-medium tabular-nums transition-all ${
-                                                    isLiked
-                                                        ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold'
-                                                        : 'bg-[#F5F5F7] text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#E8E8ED]'
-                                                }`}
-                                            >
-                                                <Icon name="heart" className="w-3.5 h-3.5" />
-                                                <span>{song.likes || 0}</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={(e) => { e.stopPropagation(); toggleSongComments(song.id); }}
-                                                aria-expanded={isCommentsOpen}
-                                                aria-label={`댓글 ${songComments.length}개 ${isCommentsOpen ? '숨기기' : '보기'}`}
-                                                className={`touch-target flex items-center space-x-1 px-2.5 py-1.5 rounded-full text-xs font-medium tabular-nums transition-all ${
-                                                    isCommentsOpen
-                                                        ? 'bg-[#6EE7B7]/40 text-[#052E1E] font-semibold'
-                                                        : 'bg-[#F5F5F7] text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#E8E8ED]'
-                                                }`}
-                                            >
-                                                <Icon name="message-circle" className="w-3.5 h-3.5" />
-                                                <span>{songComments.length}</span>
-                                            </button>
-                                            {canDelete && (
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        if (activeSongId === song.id) closePlayer();
-                                                        onDeleteSong(song.id);
-                                                    }}
-                                                    aria-label="추천곡 삭제"
-                                                    title="곡 삭제"
-                                                    className="touch-target p-2 rounded-full text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 transition-colors flex items-center justify-center"
-                                                >
-                                                    <Icon name="trash-2" className="w-3.5 h-3.5" />
-                                                </button>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    <div className="flex items-center space-x-3.5 mb-4">
-                                        <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-[#F5F5F7] border border-black/[0.06] shrink-0 flex items-center justify-center">
+                                        <div className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-lg overflow-hidden bg-[#F5F5F7] border border-black/[0.06] shrink-0 flex items-center justify-center">
                                             {safeArtwork ? (
                                                 <img src={safeArtwork} alt="" className="w-full h-full object-cover" />
                                             ) : (
-                                                <Icon name="music" className="w-6 h-6 text-[#86868B]" />
+                                                <Icon name="music" className="w-5 h-5 text-[#86868B]" />
                                             )}
                                             <div className={`absolute inset-0 flex items-center justify-center transition-opacity ${isSelected ? 'bg-black/35 opacity-100' : 'bg-black/25 opacity-0 group-hover:opacity-100'}`}>
-                                                <div className="w-8 h-8 rounded-full bg-white text-[#1D1D1F] flex items-center justify-center shadow">
-                                                    <Icon name={isSelected && isPlaying ? 'pause' : 'play'} className="w-4 h-4" />
+                                                <div className="w-7 h-7 rounded-full bg-white text-[#1D1D1F] flex items-center justify-center shadow">
+                                                    <Icon name={isSelected && isPlaying ? 'pause' : 'play'} className="w-3.5 h-3.5" />
                                                 </div>
                                             </div>
                                         </div>
                                         <div className="min-w-0">
-                                            <h3 className="text-base font-semibold text-[#1D1D1F] truncate tracking-tight">{song.title}</h3>
-                                            <p className="text-sm text-[#6E6E73] font-normal truncate mt-0.5">{song.artist}</p>
-                                            {song.album && <p className="text-xs text-[#86868B] font-normal truncate mt-0.5">{song.album}</p>}
+                                            <h3 className="text-sm sm:text-base font-semibold text-[#1D1D1F] truncate tracking-tight">{song.title}</h3>
+                                            <p className="text-xs text-[#6E6E73] font-normal truncate mt-0.5">
+                                                {song.artist} · {song.recommendedBy}님 추천{song.memo ? ` · “${song.memo}”` : ''}
+                                            </p>
                                         </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-1 sm:gap-1.5 shrink-0" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
+                                        <button
+                                            type="button"
+                                            onClick={() => onToggleLike(song.id)}
+                                            aria-pressed={isLiked}
+                                            aria-label={isLiked ? '좋아요 취소' : '좋아요'}
+                                            className={`touch-target flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums transition-colors ${
+                                                isLiked
+                                                    ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold'
+                                                    : 'text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7]'
+                                            }`}
+                                        >
+                                            <Icon name="heart" className="w-3.5 h-3.5" />
+                                            <span>{song.likes || 0}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => toggleSongComments(song.id)}
+                                            aria-expanded={isCommentsOpen}
+                                            aria-label={`댓글 ${songComments.length}개 ${isCommentsOpen ? '숨기기' : '보기'}`}
+                                            className={`touch-target flex items-center space-x-1 px-2 py-1.5 rounded-lg text-xs font-medium tabular-nums transition-colors ${
+                                                isCommentsOpen
+                                                    ? 'bg-black/[0.06] text-[#1D1D1F] font-semibold'
+                                                    : 'text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7]'
+                                            }`}
+                                        >
+                                            <Icon name="message-circle" className="w-3.5 h-3.5" />
+                                            <span>{songComments.length}</span>
+                                        </button>
+                                        {canDelete && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (activeSongId === song.id) closePlayer();
+                                                    onDeleteSong(song.id);
+                                                }}
+                                                aria-label="추천곡 삭제"
+                                                title="곡 삭제"
+                                                className="touch-target p-1.5 rounded-lg text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 transition-colors flex items-center justify-center"
+                                            >
+                                                <Icon name="trash-2" className="w-3.5 h-3.5" />
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
-
-                                {isSelected ? (
-                                    <div className="mt-2 pt-3 border-t border-black/[0.06] space-y-1.5 animate-fade-in">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="inline-flex items-center space-x-1.5 text-xs font-semibold text-[#047857]">
-                                                <Icon name="user" className="w-3.5 h-3.5" />
-                                                <span>{song.recommendedBy}님 추천</span>
-                                            </span>
-                                            <span className="text-xs text-[#6E6E73]">
-                                                {isLoadingAudio ? '불러오는 중...' : audioError ? '미리듣기 불가' : isPlaying ? '재생 중' : '일시정지'}
-                                            </span>
-                                        </div>
-                                        {song.memo && <p className="text-xs text-[#6E6E73] font-normal leading-relaxed">“{song.memo}”</p>}
-                                    </div>
-                                ) : (
-                                    <div className="mt-2 pt-3 border-t border-black/[0.05] flex items-center justify-between text-xs text-[#86868B]">
-                                        <span>눌러서 미리듣기</span>
-                                        <Icon name="play" className="w-3.5 h-3.5 text-[#86868B]" />
-                                    </div>
-                                )}
 
                                 {isCommentsOpen && (
                                     <div
                                         onClick={e => e.stopPropagation()}
                                         onKeyDown={e => e.stopPropagation()}
-                                        className="mt-3 pt-3 border-t border-black/[0.06] space-y-2.5 animate-fade-in cursor-default"
+                                        className="mt-3 pl-8 sm:pl-9 space-y-2 animate-fade-in cursor-default"
                                     >
                                         <div className="flex items-center justify-between text-[11px] text-[#6E6E73]">
                                             <span className="font-medium">댓글 {songComments.length}개</span>
@@ -395,16 +377,16 @@ export const SongSelectorView = React.memo(({
                                         </div>
 
                                         {songComments.length === 0 ? (
-                                            <p className="text-xs text-[#86868B] py-1">아직 댓글이 없습니다. 의견을 남겨보세요.</p>
+                                            <p className="text-xs text-[#86868B] py-0.5">아직 댓글이 없습니다. 의견을 남겨보세요.</p>
                                         ) : (
-                                            <div className="space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar pr-0.5">
+                                            <div className="border-l-2 border-black/[0.08] pl-3 space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar pr-0.5">
                                                 {songComments.map((c, cIdx) => {
                                                     const canDel = security.isOwner(c.name, currentUser);
                                                     return (
-                                                        <div key={c.id || `${c.time || 0}-${cIdx}`} className="px-3 py-2 rounded-xl bg-[#F5F5F7] text-xs flex items-start justify-between gap-2">
+                                                        <div key={c.id || `${c.time || 0}-${cIdx}`} className="text-xs flex items-start justify-between gap-2">
                                                             <div className="min-w-0">
                                                                 <span className="font-semibold text-[#1D1D1F] mr-1.5">{c.name}</span>
-                                                                <span className="text-[#6E6E73] break-words">{c.text}</span>
+                                                                <span className="text-[#3A3A3C] break-words">{c.text}</span>
                                                             </div>
                                                             {canDel && onDeleteSongComment && (
                                                                 <button
@@ -427,7 +409,7 @@ export const SongSelectorView = React.memo(({
                                                 type="text"
                                                 maxLength={300}
                                                 aria-label={`${song.title} 댓글 입력`}
-                                                className={`${STYLES.input} py-2 px-3 text-xs min-h-[38px] rounded-xl`}
+                                                className={`${STYLES.input} py-2 px-3 text-xs min-h-[38px] rounded-lg`}
                                                 placeholder="댓글 남기기..."
                                                 value={commentDrafts[song.id] || ''}
                                                 onChange={e => setCommentDrafts(prev => ({ ...prev, [song.id]: e.target.value }))}
@@ -441,7 +423,7 @@ export const SongSelectorView = React.memo(({
                                             <button
                                                 type="button"
                                                 onClick={() => submitSongComment(song.id)}
-                                                className="px-3 py-2 rounded-xl bg-[#6EE7B7] text-[#052E1E] text-xs font-semibold shrink-0 min-h-[38px] hover:bg-[#5EEAD4] transition-colors"
+                                                className="px-3 py-2 rounded-lg bg-[#6EE7B7] text-[#052E1E] text-xs font-semibold shrink-0 min-h-[38px] hover:bg-[#5EEAD4] transition-colors"
                                             >
                                                 등록
                                             </button>
@@ -456,11 +438,11 @@ export const SongSelectorView = React.memo(({
 
             {activeSong && (
                 <div className="fixed bottom-[calc(4.6rem+env(safe-area-inset-bottom,0px))] md:bottom-4 left-3 right-3 z-40 pointer-events-none">
-                    <div className="max-w-[780px] mx-auto apple-modal-panel rounded-[24px] p-4 sm:px-6 sm:py-4 pointer-events-auto animate-fade-in">
+                    <div className="max-w-[780px] mx-auto apple-modal-panel rounded-2xl p-4 sm:px-6 sm:py-4 pointer-events-auto animate-fade-in">
                         <div className="flex flex-col gap-3">
                             <div className="flex items-center justify-between gap-3">
                                 <div className="flex items-center space-x-3 min-w-0">
-                                    <div className="w-11 h-11 rounded-xl overflow-hidden bg-[#F5F5F7] border border-black/[0.06] shrink-0 flex items-center justify-center">
+                                    <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#F5F5F7] border border-black/[0.06] shrink-0 flex items-center justify-center">
                                         {security.sanitizeHttpsUrl(activeSong.artworkUrl) ? (
                                             <img src={security.sanitizeHttpsUrl(activeSong.artworkUrl)} alt="" className="w-full h-full object-cover" />
                                         ) : (
@@ -468,11 +450,9 @@ export const SongSelectorView = React.memo(({
                                         )}
                                     </div>
                                     <div className="min-w-0">
-                                        <div className="flex items-center space-x-2">
+                                        <div className="flex items-center space-x-1.5 min-w-0">
                                             <span className="text-sm font-semibold text-[#1D1D1F] truncate">{activeSong.title}</span>
-                                            <span className="text-[11px] font-semibold text-[#052E1E] bg-[#6EE7B7]/40 px-2 py-0.5 rounded-full shrink-0">
-                                                {activeSong.recommendedBy}님 추천
-                                            </span>
+                                            <span className="text-xs text-[#6E6E73] shrink-0">· {activeSong.recommendedBy}님 추천</span>
                                         </div>
                                         <div className="text-xs text-[#6E6E73] truncate mt-0.5">
                                             {activeSong.artist}{activeSong.memo ? ` · ${activeSong.memo}` : ''}
@@ -487,7 +467,7 @@ export const SongSelectorView = React.memo(({
                                             rel="noopener noreferrer"
                                             title="음원 상세 보기"
                                             aria-label="음원 상세 보기"
-                                            className="touch-target p-2 rounded-full text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors flex items-center justify-center"
+                                            className="touch-target p-2 rounded-lg text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors flex items-center justify-center"
                                         >
                                             <Icon name="external-link" className="w-4 h-4" />
                                         </a>
@@ -497,7 +477,7 @@ export const SongSelectorView = React.memo(({
                                         onClick={closePlayer}
                                         aria-label="플레이어 닫기"
                                         title="플레이어 닫기"
-                                        className="touch-target p-2 rounded-full text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors flex items-center justify-center"
+                                        className="touch-target p-2 rounded-lg text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7] transition-colors flex items-center justify-center"
                                     >
                                         <Icon name="x" className="w-4 h-4" />
                                     </button>
@@ -543,7 +523,7 @@ export const SongSelectorView = React.memo(({
                                         onClick={togglePlayPause}
                                         disabled={isLoadingAudio}
                                         aria-label={isPlaying ? '일시정지' : '재생'}
-                                        className="w-11 h-11 rounded-full bg-[#6EE7B7] hover:bg-[#5EEAD4] text-[#052E1E] flex items-center justify-center shadow-sm transition-transform active:scale-95 disabled:opacity-50"
+                                        className="w-10 h-10 rounded-xl bg-[#6EE7B7] hover:bg-[#5EEAD4] text-[#052E1E] flex items-center justify-center shadow-sm transition-transform active:scale-95 disabled:opacity-50"
                                     >
                                         <Icon name={isPlaying ? 'pause' : 'play'} className="w-5 h-5" />
                                     </button>

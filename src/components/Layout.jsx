@@ -66,7 +66,7 @@ export const AppleGlobalNav = React.memo(({
                                 if (isHomeView) onExitServer();
                                 else onNavigate('home');
                             }}
-                            className="inline-flex items-center justify-center w-7 h-7 sm:w-auto sm:h-auto sm:px-2 sm:py-1 rounded-full text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.05] transition-colors shrink-0 no-underline"
+                            className="inline-flex items-center justify-center w-7 h-7 sm:w-auto sm:h-auto sm:px-2 sm:py-1 rounded-lg text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.05] transition-colors shrink-0 no-underline"
                             title={isHomeView ? '서버 선택 페이지로 이동' : '서버 홈으로 이동'}
                             aria-label={isHomeView ? '서버 목록으로 이동' : '서버 홈으로 이동'}
                         >
@@ -134,7 +134,7 @@ export const AppleGlobalNav = React.memo(({
                         aria-expanded={openPopover === 'members'}
                         aria-label="서버 참여자 목록"
                         title="서버 참여자 목록"
-                        className="inline-flex items-center space-x-1 px-2 py-1 rounded-full bg-black/[0.04] hover:bg-black/[0.08] text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
+                        className="inline-flex items-center space-x-1 px-2 py-1 rounded-lg bg-black/[0.04] hover:bg-black/[0.08] text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
                     >
                         <Icon name="users" className="w-3.5 h-3.5" />
                         <span className="tabular-nums">{members.length}</span>
@@ -147,7 +147,7 @@ export const AppleGlobalNav = React.memo(({
                             aria-expanded={openPopover === 'account'}
                             aria-label={`내 아이디: ${currentUser.name}`}
                             title={`${currentUser.name} (눌러서 로그아웃)`}
-                            className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-[#6EE7B7]/30 hover:bg-[#6EE7B7]/45 text-[#052E1E] text-[12px] font-semibold transition-colors max-w-[96px] sm:max-w-[136px]"
+                            className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-[#6EE7B7]/30 hover:bg-[#6EE7B7]/45 text-[#052E1E] text-[12px] font-semibold transition-colors max-w-[96px] sm:max-w-[136px]"
                         >
                             <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" aria-hidden="true"></span>
                             <span className="truncate">{currentUser.name}</span>
@@ -156,7 +156,7 @@ export const AppleGlobalNav = React.memo(({
                         <button
                             type="button"
                             onClick={onRequestLogin || (() => onNavigate('home'))}
-                            className="inline-flex items-center px-2.5 py-1 rounded-full bg-black/[0.04] hover:bg-black/[0.08] text-[12px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
+                            className="inline-flex items-center px-2.5 py-1 rounded-lg bg-black/[0.04] hover:bg-black/[0.08] text-[12px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
                         >
                             로그인
                         </button>
@@ -167,7 +167,7 @@ export const AppleGlobalNav = React.memo(({
                         onClick={onOpenFeedback}
                         aria-label="사용자 의견함 열기"
                         title="사용자 의견함"
-                        className="inline-flex items-center justify-center w-7 h-7 sm:w-auto sm:h-auto sm:space-x-1 sm:px-3 sm:py-1.5 rounded-full bg-[#6EE7B7] hover:bg-[#5EEAD4] text-[#052E1E] text-[12px] font-semibold transition-all shrink-0"
+                        className="inline-flex items-center justify-center w-7 h-7 sm:w-auto sm:h-auto sm:space-x-1 sm:px-3 sm:py-1.5 rounded-lg bg-[#6EE7B7] hover:bg-[#5EEAD4] text-[#052E1E] text-[12px] font-semibold transition-all shrink-0"
                     >
                         <Icon name="message-square-plus" className="w-3.5 h-3.5" />
                         <span className="hidden sm:inline">의견함</span>
@@ -274,7 +274,7 @@ export const MobileActionFab = React.memo(({ label, onClick, lifted = false }) =
         type="button"
         onClick={onClick}
         aria-label={label}
-        className={`sm:hidden fixed right-4 z-40 flex items-center space-x-1.5 px-4 py-3 rounded-full bg-[#6EE7B7] text-[#052E1E] font-semibold text-sm shadow-lg shadow-black/10 hover:bg-[#5EEAD4] active:scale-95 transition-all ${
+        className={`sm:hidden fixed right-4 z-40 flex items-center space-x-1.5 px-4 py-3 rounded-xl bg-[#6EE7B7] text-[#052E1E] font-semibold text-sm shadow-lg shadow-black/10 hover:bg-[#5EEAD4] active:scale-95 transition-all ${
             lifted
                 ? 'bottom-[calc(14.5rem+env(safe-area-inset-bottom,0px))]'
                 : 'bottom-[calc(4.85rem+env(safe-area-inset-bottom,0px))]'

@@ -49,29 +49,24 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
                     {server ? server.name : 'SYNC ON'}
                 </h1>
                 {members.length > 0 && (
-                    <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5 max-w-lg mx-auto" aria-label="서버 참여자">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 max-w-lg mx-auto text-xs text-[#6E6E73]" aria-label="서버 참여자">
                         {visibleMembers.map(m => (
-                            <span
-                                key={m.name}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border ${
-                                    m.isMe
-                                        ? 'bg-[#6EE7B7]/25 border-[#10B981]/30 text-[#052E1E] font-semibold'
-                                        : 'bg-white/80 border-black/[0.05] text-[#6E6E73]'
-                                }`}
-                            >
+                            <span key={m.name} className="inline-flex items-center gap-1">
                                 <span
                                     className="w-1.5 h-1.5 rounded-full shrink-0"
                                     style={{ backgroundColor: m.isOnline ? '#10B981' : m.color }}
                                     aria-hidden="true"
                                 ></span>
-                                <span className="truncate max-w-[76px]">{m.name}</span>
+                                <span className={`truncate max-w-[84px] ${m.isMe ? 'font-semibold text-[#1D1D1F]' : ''}`}>
+                                    {m.name}
+                                </span>
                             </span>
                         ))}
                         {members.length > 5 && (
                             <button
                                 type="button"
                                 onClick={() => setShowAllMembers(p => !p)}
-                                className="text-[11px] text-[#86868B] hover:text-[#1D1D1F] px-1.5 py-0.5 transition-colors"
+                                className="text-xs text-[#86868B] hover:text-[#1D1D1F] transition-colors"
                             >
                                 {showAllMembers ? '접기' : `+${members.length - 5}명`}
                             </button>
@@ -91,13 +86,13 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
                         e.preventDefault();
                         onNavigate('schedule');
                     }}
-                    className="group text-left apple-bento-card rounded-[24px] sm:rounded-[26px] p-5 sm:p-8 flex flex-col justify-between min-h-[136px] sm:min-h-[176px] col-span-2 lg:col-span-12 no-underline"
+                    className="group text-left apple-bento-card rounded-2xl p-5 sm:p-8 flex flex-col justify-between min-h-[136px] sm:min-h-[176px] col-span-2 lg:col-span-12 no-underline"
                 >
                     <div className="flex items-start justify-between gap-3 mb-6 sm:mb-8">
-                        <div className="w-11 h-11 sm:w-12 sm:h-12 bg-[#6EE7B7]/35 group-hover:bg-[#6EE7B7] text-[#052E1E] rounded-2xl flex items-center justify-center transition-colors">
+                        <div className="w-11 h-11 sm:w-12 sm:h-12 bg-[#6EE7B7]/35 group-hover:bg-[#6EE7B7] text-[#052E1E] rounded-xl flex items-center justify-center transition-colors">
                             <Icon name="calendar-days" className="w-5 h-5 sm:w-6 sm:h-6" />
                         </div>
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full tabular-nums bg-[#F5F5F7] text-[#6E6E73]">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6E73] tabular-nums">
                             {isScheduleHighlighted && (
                                 <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" aria-hidden="true"></span>
                             )}
@@ -106,9 +101,7 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
                     </div>
                     <div className="flex items-center justify-between gap-2">
                         <h2 className="text-xl sm:text-3xl font-semibold text-[#1D1D1F] tracking-[-0.025em]">합주 일정 · 조율</h2>
-                        <span className="w-8 h-8 rounded-full bg-[#F5F5F7] group-hover:bg-[#6EE7B7] text-[#6E6E73] group-hover:text-[#052E1E] flex items-center justify-center transition-all shrink-0">
-                            <Icon name="arrow-right" className="w-4 h-4" />
-                        </span>
+                        <Icon name="arrow-right" className="w-4 h-4 text-[#86868B] group-hover:text-[#047857] group-hover:translate-x-0.5 transition-all shrink-0" />
                     </div>
                 </a>
 
@@ -119,7 +112,7 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
                                 <div className="w-9 h-9 sm:w-10 sm:h-10 bg-[#F5F5F7] group-hover:bg-[#6EE7B7] text-[#1D1D1F] group-hover:text-[#052E1E] rounded-xl flex items-center justify-center transition-colors">
                                     <Icon name={block.icon} className="w-4 h-4 sm:w-5 sm:h-5" />
                                 </div>
-                                <span className="text-[11px] sm:text-xs font-medium text-[#6E6E73] bg-[#F5F5F7] px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full tabular-nums">
+                                <span className="text-xs font-medium text-[#86868B] tabular-nums">
                                     {block.badge}
                                 </span>
                             </div>
@@ -136,7 +129,7 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
                                 key={block.id}
                                 type="button"
                                 onClick={onOpenFeedback}
-                                className="group text-left apple-bento-card rounded-[22px] sm:rounded-[24px] p-4 sm:p-6 flex flex-col justify-between min-h-[112px] sm:min-h-[148px] lg:col-span-3"
+                                className="group text-left apple-bento-card rounded-2xl p-4 sm:p-6 flex flex-col justify-between min-h-[112px] sm:min-h-[148px] lg:col-span-3"
                             >
                                 {cardInner}
                             </button>
@@ -152,7 +145,7 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
                                 e.preventDefault();
                                 onNavigate(block.id);
                             }}
-                            className="group text-left apple-bento-card rounded-[22px] sm:rounded-[24px] p-4 sm:p-6 flex flex-col justify-between min-h-[112px] sm:min-h-[148px] lg:col-span-3 no-underline"
+                            className="group text-left apple-bento-card rounded-2xl p-4 sm:p-6 flex flex-col justify-between min-h-[112px] sm:min-h-[148px] lg:col-span-3 no-underline"
                         >
                             {cardInner}
                         </a>
