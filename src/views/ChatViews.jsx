@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Icon } from '../components/Icon.jsx';
-import { STYLES } from '../utils/helpers.js';
+import { LinkifiedText } from '../components/Common.jsx';
+import { STYLES, helpers } from '../utils/helpers.js';
 
-export const ChatRoomView = React.memo(({ serverName, messages, onSendMessage, currentUserName }) => {
+export const ChatRoomView = React.memo(({ serverName, messages, onSendMessage, onDeleteMessage, currentUserName }) => {
     const [text, setText] = useState('');
     const scrollRef = useRef();
     useEffect(() => {
@@ -35,22 +36,50 @@ export const ChatRoomView = React.memo(({ serverName, messages, onSendMessage, c
                         첫 메시지를 남겨 대화를 시작해 보세요.
                     </div>
                 ) : messages.map((m, i) => {
-                    const isMineMsg = currentUserName ? m.sender === currentUserName : m.sender === '나';
+                    const isMineMsg = Boolean(currentUserName && m.sender === currentUserName);
                     const timeStr = m.time ? new Date(m.time).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+                    const msgDateKey = m.time ? helpers.formatDateKey(new Date(m.time)) : '';
+                    const prevDateKey = i > 0 && messages[i - 1]?.time ? helpers.formatDateKey(new Date(messages[i - 1].time)) : '';
+                    const showDateDivider = Boolean(msgDateKey && msgDateKey !== prevDateKey);
+
                     return (
-                        <div key={m.id || i} className={`flex flex-col ${isMineMsg ? 'items-end' : 'items-start'}`}>
-                            {!isMineMsg && <div className="text-[11px] font-medium text-[#6E6E73] mb-1 ml-2">{m.sender}</div>}
-                            <div className={`flex items-end gap-2 max-w-[85%] sm:max-w-[75%] ${isMineMsg ? 'flex-row-reverse' : 'flex-row'}`}>
-                                <div className={`px-3.5 py-2 rounded-2xl ${
-                                    isMineMsg
-                                        ? 'bg-[#6EE7B7] text-[#052E1E] rounded-br-sm font-medium'
-                                        : 'bg-[#EFEFF4] text-[#1D1D1F] rounded-bl-sm'
-                                }`}>
-                                    <div className="text-sm leading-relaxed break-words">{m.text}</div>
+                        <React.Fragment key={m.id || i}>
+                            {showDateDivider && (
+                                <div className="flex items-center justify-center py-2">
+                                    <span className="px-3 py-0.5 rounded-full bg-black/[0.05] text-[11px] font-medium text-[#6E6E73] tabular-nums">
+                                        {helpers.formatKoreanDate(msgDateKey)}
+                                    </span>
                                 </div>
-                                {timeStr && <span className="text-[11px] text-[#86868B] tabular-nums shrink-0 pb-0.5">{timeStr}</span>}
+                            )}
+                            <div className={`flex flex-col ${isMineMsg ? 'items-end' : 'items-start'}`}>
+                                {!isMineMsg && <div className="text-[11px] font-medium text-[#6E6E73] mb-1 ml-2">{m.sender}</div>}
+                                <div className={`flex items-end gap-1.5 max-w-[85%] sm:max-w-[75%] ${isMineMsg ? 'flex-row-reverse' : 'flex-row'}`}>
+                                    <div className={`px-3.5 py-2 rounded-2xl ${
+                                        isMineMsg
+                                            ? 'bg-[#6EE7B7] text-[#052E1E] rounded-br-sm font-medium'
+                                            : 'bg-[#EFEFF4] text-[#1D1D1F] rounded-bl-sm'
+                                    }`}>
+                                        <div className="text-sm leading-relaxed break-words">
+                                            <LinkifiedText text={m.text} />
+                                        </div>
+                                    </div>
+                                    <div className={`flex items-center gap-1 shrink-0 pb-0.5 ${isMineMsg ? 'flex-row-reverse' : 'flex-row'}`}>
+                                        {timeStr && <span className="text-[11px] text-[#86868B] tabular-nums">{timeStr}</span>}
+                                        {isMineMsg && onDeleteMessage && m.id && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onDeleteMessage(m.id)}
+                                                aria-label="메시지 삭제"
+                                                title="메시지 삭제"
+                                                className="text-[#86868B] hover:text-[#FF3B30] p-0.5 transition-colors"
+                                            >
+                                                <Icon name="x" className="w-3 h-3" />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
-                        </div>
+                        </React.Fragment>
                     );
                 })}
             </div>

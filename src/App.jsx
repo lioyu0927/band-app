@@ -478,6 +478,7 @@ export const App = () => {
                     onRefresh={() => fetchGlobalServers(false)}
                     onEnterServer={handleEnterServer}
                     onCreateServer={handleCreateServer}
+                    onAdminAccess={handleOpenAdmin}
                     onOpenFeedback={() => handleOpenFeedback('')}
                 />
             )}

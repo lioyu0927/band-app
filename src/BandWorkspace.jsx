@@ -6,12 +6,10 @@ import { isDbSetupError, dbMappers } from './utils/mappers.js';
 import { trafficTracker } from './utils/traffic.js';
 import { useStorage } from './utils/useStorage.js';
 import { Icon } from './components/Icon.jsx';
-import { SectionHeader } from './components/Common.jsx';
 import { AppleGlobalNav, MobileBottomNav, MobileActionFab } from './components/Layout.jsx';
 import {
     AuthRequiredModal,
     NoticeModal,
-    CommentModal,
     ReservationModal
 } from './components/Modals.jsx';
 import { HomeView } from './views/HomeView.jsx';
@@ -40,6 +38,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
     const [notices, setNotices] = useStorage(`${prefix}notices`, []);
     const [coordinations, setCoordinations] = useStorage(`${prefix}coordinations`, []);
     const [messages, setMessages] = useStorage(`${prefix}messages`, {});
+    const [lastReadChatAt, setLastReadChatAt] = useStorage(`${prefix}chat_last_read`, 0, { syncTabs: false });
     const [remoteMembers, setRemoteMembers] = useStorage(`${prefix}members_list`, []);
     const [onlineMemberNames, setOnlineMemberNames] = useState([]);
 
@@ -52,7 +51,6 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
     const [songAddTrigger, setSongAddTrigger] = useState(0);
 
     const [activeModal, setActiveModal] = useState(null);
-    const [targetNoticeId, setTargetNoticeId] = useState(null);
     const [tempRes, setTempRes] = useState(null);
     const [isEditingRes, setIsEditingRes] = useState(false);
     const [authPrompt, setAuthPrompt] = useState(null);
@@ -507,6 +505,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                 ...existing,
                 date: data.date,
                 time: data.time,
+                location: data.location || '',
                 title: data.title,
                 name: existing.name || user.name,
                 createdBy: existing.createdBy || user.name
@@ -533,6 +532,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
             id: helpers.generateId(),
             date: data.date,
             time: data.time,
+            location: data.location || '',
             title: data.title,
             name: user.name,
             createdBy: user.name,
@@ -785,7 +785,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         });
     }, [songs, serverId, setSongs, setLikedSongIds, persistSongRow, addToast]);
 
-    const handleAddSongComment = useCallback((songId, rawText, onSuccess) => {
+    const handleAddSongComment = useCallback((songId, rawText, replyTarget, onSuccess) => {
         const text = security.clampText((rawText || '').trim(), 300);
         if (!text) return;
         requireAuth('곡 댓글 작성', (user) => {
@@ -793,27 +793,32 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                 addToast('잠시 후 다시 시도해 주세요.');
                 return;
             }
+            const newComment = {
+                id: helpers.generateId(),
+                name: user.name,
+                text,
+                time: Date.now(),
+                parentId: replyTarget?.parentId ? String(replyTarget.parentId) : null,
+                replyTo: replyTarget?.replyTo ? security.clampText(replyTarget.replyTo, 30) : ''
+            };
             let updatedSong = null;
             setSongs(prev => prev.map(s => {
                 if (String(s.id) !== String(songId)) return s;
-                const nextComments = [
-                    ...(Array.isArray(s.comments) ? s.comments : []),
-                    { id: helpers.generateId(), name: user.name, text, time: Date.now() }
-                ];
+                const nextComments = [...(Array.isArray(s.comments) ? s.comments : []), newComment];
                 updatedSong = { ...s, comments: nextComments };
                 return updatedSong;
             }));
             if (updatedSong) persistSongRow(updatedSong);
             if (typeof onSuccess === 'function') onSuccess();
-            addToast('곡에 댓글이 등록되었습니다.');
+            addToast(replyTarget ? '답글이 등록되었습니다.' : '곡에 댓글이 등록되었습니다.');
         });
     }, [requireAuth, serverId, setSongs, persistSongRow, addToast]);
 
-    const handleDeleteSongComment = useCallback((songId, commentIdx) => {
+    const handleDeleteSongComment = useCallback((songId, commentId) => {
         const user = latestUserRef.current;
         const target = songs.find(s => String(s.id) === String(songId));
         if (!target) return;
-        const comment = (target.comments || [])[commentIdx];
+        const comment = (target.comments || []).find(c => String(c.id) === String(commentId));
         if (!comment) return;
         if (!security.isOwner(comment.name, user)) {
             addToast('본인이 작성한 댓글만 삭제할 수 있습니다.');
@@ -821,7 +826,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         }
         const updatedSong = {
             ...target,
-            comments: (target.comments || []).filter((_, i) => i !== commentIdx)
+            comments: (target.comments || []).filter(c => String(c.id) !== String(commentId) && String(c.parentId || '') !== String(commentId))
         };
         setSongs(prev => prev.map(s => String(s.id) === String(songId) ? updatedSong : s));
         persistSongRow(updatedSong);
@@ -873,14 +878,16 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         requireAuth('새 소식 작성', () => setActiveModal('notice'));
     }, [requireAuth]);
 
-    const handleAddNotice = useCallback(({ title, content }) => {
+    const handleAddNotice = useCallback(({ title, content, pinned = false }) => {
         const user = latestUserRef.current;
         if (!user) return;
         const newNotice = {
             id: helpers.generateId(),
             title,
+            pinned: Boolean(pinned),
             content,
             author: user.name,
+            createdAt: Date.now(),
             comments: []
         };
         setNotices(prev => [newNotice, ...prev]);
@@ -899,14 +906,14 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         addToast('새 소식이 등록되었습니다.');
     }, [serverId, setNotices, addToast]);
 
-    const handleEditNotice = useCallback((id, { title, content }) => {
+    const handleEditNotice = useCallback((id, { title, content, pinned }) => {
         const target = notices.find(n => String(n.id) === String(id));
         if (!target) return;
         if (!security.isOwner(target.author, latestUserRef.current)) {
             addToast('글을 작성한 본인 계정만 수정할 수 있습니다.');
             return;
         }
-        const updated = { ...target, title, content };
+        const updated = { ...target, title, content, pinned: pinned !== undefined ? Boolean(pinned) : Boolean(target.pinned) };
         setNotices(prev => prev.map(n => String(n.id) === String(id) ? updated : n));
         if (supabaseClient) {
             Promise.resolve(
@@ -914,6 +921,23 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
             ).catch(() => {});
         }
         addToast('게시글이 수정되었습니다.');
+    }, [notices, serverId, setNotices, addToast]);
+
+    const handleTogglePinNotice = useCallback((id) => {
+        const target = notices.find(n => String(n.id) === String(id));
+        if (!target) return;
+        if (!security.isOwner(target.author, latestUserRef.current)) {
+            addToast('글을 작성한 본인 계정만 고정할 수 있습니다.');
+            return;
+        }
+        const updated = { ...target, pinned: !target.pinned };
+        setNotices(prev => prev.map(n => String(n.id) === String(id) ? updated : n));
+        if (supabaseClient) {
+            Promise.resolve(
+                supabaseClient.from('notices').upsert([dbMappers.fromNotice(updated, serverId)])
+            ).catch(() => {});
+        }
+        addToast(updated.pinned ? '공지를 상단에 고정했습니다.' : '공지 고정을 해제했습니다.');
     }, [notices, serverId, setNotices, addToast]);
 
     const handleDeleteNotice = useCallback((id) => {
@@ -939,38 +963,40 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         });
     }, [notices, serverId, setNotices, addToast]);
 
-    const handleOpenAddComment = useCallback((noticeId) => {
-        requireAuth('댓글 작성', () => {
-            setTargetNoticeId(noticeId);
-            setActiveModal('comment');
+    const handleAddComment = useCallback((noticeId, rawText, replyTarget, onSuccess) => {
+        const text = security.clampText((rawText || '').trim(), 500);
+        if (!text) return;
+        requireAuth('댓글 작성', (user) => {
+            const newComment = {
+                id: helpers.generateId(),
+                name: user.name,
+                text,
+                time: Date.now(),
+                parentId: replyTarget?.parentId ? String(replyTarget.parentId) : null,
+                replyTo: replyTarget?.replyTo ? security.clampText(replyTarget.replyTo, 30) : ''
+            };
+            let updatedNotice = null;
+            setNotices(prev => prev.map(n => {
+                if (String(n.id) !== String(noticeId)) return n;
+                const nextComments = [...(n.comments || []), newComment];
+                updatedNotice = { ...n, comments: nextComments };
+                return updatedNotice;
+            }));
+            if (updatedNotice && supabaseClient) {
+                Promise.resolve(
+                    supabaseClient.from('notices').upsert([dbMappers.fromNotice(updatedNotice, serverId)])
+                ).catch(() => {});
+            }
+            if (typeof onSuccess === 'function') onSuccess();
+            addToast(replyTarget ? '답글이 등록되었습니다.' : '댓글이 등록되었습니다.');
         });
-    }, [requireAuth]);
+    }, [requireAuth, serverId, setNotices, addToast]);
 
-    const handleAddComment = useCallback((text) => {
-        const user = latestUserRef.current;
-        if (!user || !targetNoticeId) return;
-        let updatedNotice = null;
-        setNotices(prev => prev.map(n => {
-            if (String(n.id) !== String(targetNoticeId)) return n;
-            const nextComments = [...(n.comments || []), { id: helpers.generateId(), name: user.name, text, time: Date.now() }];
-            updatedNotice = { ...n, comments: nextComments };
-            return updatedNotice;
-        }));
-        setActiveModal(null);
-        setTargetNoticeId(null);
-        if (updatedNotice && supabaseClient) {
-            Promise.resolve(
-                supabaseClient.from('notices').upsert([dbMappers.fromNotice(updatedNotice, serverId)])
-            ).catch(() => {});
-        }
-        addToast('댓글이 등록되었습니다.');
-    }, [targetNoticeId, serverId, setNotices, addToast]);
-
-    const handleDeleteComment = useCallback((noticeId, commentIdx) => {
+    const handleDeleteComment = useCallback((noticeId, commentId) => {
         const user = latestUserRef.current;
         const target = notices.find(n => String(n.id) === String(noticeId));
         if (!target) return;
-        const comment = (target.comments || [])[commentIdx];
+        const comment = (target.comments || []).find(c => String(c.id) === String(commentId));
         if (!comment) return;
         if (!security.isOwner(comment.name, user)) {
             addToast('본인이 작성한 댓글만 삭제할 수 있습니다.');
@@ -978,7 +1004,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         }
         const updatedNotice = {
             ...target,
-            comments: (target.comments || []).filter((_, i) => i !== commentIdx)
+            comments: (target.comments || []).filter(c => String(c.id) !== String(commentId) && String(c.parentId || '') !== String(commentId))
         };
         setNotices(prev => prev.map(n => String(n.id) === String(noticeId) ? updatedNotice : n));
         if (supabaseClient) {
@@ -1035,6 +1061,64 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         });
         return true;
     }, [server, serverId, setMessages, requireAuth, addToast]);
+
+    const handleDeleteMessage = useCallback((msgId) => {
+        const user = latestUserRef.current;
+        let deletedMsg = null;
+        let deletedRoomKey = null;
+        Object.entries(messages || {}).forEach(([rk, arr]) => {
+            if (!Array.isArray(arr)) return;
+            const found = arr.find(m => String(m.id) === String(msgId));
+            if (found) {
+                deletedMsg = found;
+                deletedRoomKey = rk;
+            }
+        });
+        if (!deletedMsg) return;
+        if (!security.isOwner(deletedMsg.sender, user)) {
+            addToast('본인이 보낸 메시지만 삭제할 수 있습니다.');
+            return;
+        }
+        setMessages(prev => {
+            const next = {};
+            Object.entries(prev || {}).forEach(([rk, arr]) => {
+                next[rk] = (arr || []).filter(m => String(m.id) !== String(msgId));
+            });
+            return next;
+        });
+        if (supabaseClient) {
+            Promise.resolve(
+                supabaseClient.from('messages').delete().eq('id', String(msgId)).eq('server_id', String(serverId))
+            ).catch(() => {});
+        }
+        addToast('메시지가 삭제되었습니다.', () => {
+            const rk = deletedRoomKey || '1';
+            setMessages(prev => ({
+                ...prev,
+                [rk]: [...(prev[rk] || []), deletedMsg].sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0))
+            }));
+            if (supabaseClient) {
+                Promise.resolve(
+                    supabaseClient.from('messages').insert([{
+                        id: deletedMsg.id,
+                        server_id: String(serverId),
+                        room_id: Number(rk) || 1,
+                        sender: deletedMsg.sender,
+                        text: deletedMsg.text,
+                        time: deletedMsg.time
+                    }])
+                ).catch(() => {});
+            }
+        });
+    }, [messages, serverId, setMessages, addToast]);
+
+    const handleCopyServerLink = useCallback(async () => {
+        const url = typeof window !== 'undefined'
+            ? `${window.location.origin}${helpers.buildServerPath(server, 'home')}`
+            : '';
+        const ok = await helpers.copyText(url);
+        addToast(ok ? '서버 초대 링크가 복사되었습니다.' : '링크 복사에 실패했습니다.');
+    }, [server, addToast]);
 
     const recommendation = useMemo(() => helpers.getRecommendedDates([primarySchedule]), [primarySchedule]);
     const participantsCount = useMemo(() => {
@@ -1106,13 +1190,32 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         return mapped;
     }, [remoteMembers, guestUsers, currentUser?.name, primarySchedule, reservations, songs, notices, onlineMemberNames]);
 
+    useEffect(() => {
+        if (currentView !== 'chat') return;
+        const latestTime = allChatMessages.reduce((max, m) => Math.max(max, Number(m.time) || 0), 0);
+        const nextMark = Math.max(Date.now(), latestTime);
+        if (nextMark > (Number(lastReadChatAt) || 0)) {
+            setLastReadChatAt(nextMark);
+        }
+    }, [currentView, allChatMessages, lastReadChatAt, setLastReadChatAt]);
+
+    const unreadChatCount = useMemo(() => {
+        if (currentView === 'chat') return 0;
+        const cutoff = Number(lastReadChatAt) || 0;
+        if (cutoff === 0) return 0;
+        return allChatMessages.filter(m =>
+            (Number(m.time) || 0) > cutoff && (!currentUser?.name || m.sender !== currentUser.name)
+        ).length;
+    }, [currentView, allChatMessages, lastReadChatAt, currentUser?.name]);
+
     const counts = useMemo(() => ({
         reservations: reservations.length,
         participants: participantsCount,
         songs: songs.length,
         notices: notices.length,
-        messages: allChatMessages.length
-    }), [reservations.length, participantsCount, songs.length, notices.length, allChatMessages.length]);
+        messages: allChatMessages.length,
+        unreadChat: unreadChatCount
+    }), [reservations.length, participantsCount, songs.length, notices.length, allChatMessages.length, unreadChatCount]);
 
     return (
         <div className="min-h-screen flex flex-col bg-[#F5F5F7]">
@@ -1129,6 +1232,8 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                 onLogout={handleLogout}
                 onRequestLogin={() => requireAuth('로그인', () => {})}
                 members={serverMembers}
+                unreadChatCount={unreadChatCount}
+                onCopyServerLink={handleCopyServerLink}
             />
 
             <main id="main-content" tabIndex="-1" className="flex-grow outline-none">
@@ -1136,8 +1241,6 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                 {currentView === 'home' && (
                     <HomeView
                         server={server}
-                        realtimeConnected={realtimeConnected}
-                        onExitServer={onExitServer}
                         onNavigate={(v) => navigateTo(v)}
                         onOpenFeedback={() => onOpenFeedback(currentUser?.name || '')}
                         counts={counts}
@@ -1146,13 +1249,13 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                         currentUser={currentUser}
                         members={serverMembers}
                         onLogin={handleGuestLogin}
-                        onLogout={handleLogout}
                         onAdminAccess={onAdminAccess}
                     />
                 )}
 
                 {currentView === 'schedule' && (
                     <ScheduleSection
+                        server={server}
                         serverName={server.name}
                         reservations={reservations}
                         schedule={primarySchedule}
@@ -1166,6 +1269,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                         onSetMemberTime={handleSetMemberTimeBatch}
                         onRemoveSelf={handleRemoveSelf}
                         onRequireAuth={requireAuth}
+                        addToast={addToast}
                     />
                 )}
 
@@ -1192,10 +1296,11 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                             notices={notices}
                             currentUser={currentUser}
                             onAddNotice={handleOpenAddNotice}
-                            onAddComment={handleOpenAddComment}
+                            onAddComment={handleAddComment}
                             onDeleteComment={handleDeleteComment}
                             onDeleteNotice={handleDeleteNotice}
                             onEditNotice={handleEditNotice}
+                            onTogglePinNotice={handleTogglePinNotice}
                         />
                     </div>
                 )}
@@ -1205,6 +1310,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                         serverName={server.name}
                         messages={allChatMessages}
                         onSendMessage={handleSendMessage}
+                        onDeleteMessage={handleDeleteMessage}
                         currentUserName={currentUser?.name || ''}
                     />
                 )}
@@ -1248,7 +1354,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                 </>
             )}
 
-            <MobileBottomNav server={server} currentView={currentView} onNavigate={(v) => navigateTo(v)} />
+            <MobileBottomNav server={server} currentView={currentView} onNavigate={(v) => navigateTo(v)} unreadChatCount={unreadChatCount} />
 
             {authPrompt && (
                 <AuthRequiredModal
@@ -1278,10 +1384,6 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
 
             {activeModal === 'notice' && (
                 <NoticeModal onSave={handleAddNotice} onClose={() => setActiveModal(null)} />
-            )}
-
-            {activeModal === 'comment' && targetNoticeId && (
-                <CommentModal onSave={handleAddComment} onClose={() => { setActiveModal(null); setTargetNoticeId(null); }} />
             )}
         </div>
     );

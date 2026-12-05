@@ -174,10 +174,10 @@ export const findServerBySlug = (servers, rawSlug) => {
 const mapServerRestToView = (rest, chatRooms = []) => {
     if (!rest || rest.length === 0) return { view: 'home', activeChatId: null };
     const head = rest[0];
-    if (head === 'schedule' || head === 'timeline' || head === 'coordinate') {
+    if (head === 'schedule') {
         return { view: 'schedule', activeChatId: null };
     }
-    if (head === 'songs' || head === 'marketplace') {
+    if (head === 'songs') {
         return { view: 'songs', activeChatId: null };
     }
     if (head === 'notices') {
@@ -209,17 +209,58 @@ export const buildServerPath = (serverOrSlug, view = 'home', activeChatId = null
         : encodeURIComponent(String(serverOrSlug || '').trim());
     if (!slug) return '/';
     const base = `/s/${slug}`;
-    if (view === 'schedule' || view === 'timeline' || view === 'coordinate') return `${base}/schedule`;
+    if (view === 'schedule') return `${base}/schedule`;
     if (view === 'notices') return `${base}/notices`;
-    if (view === 'songs' || view === 'marketplace') return `${base}/songs`;
+    if (view === 'songs') return `${base}/songs`;
     if (view === 'chat' || view === 'chat_list' || view === 'chat_room') return `${base}/chat`;
     return base;
+};
+
+export const formatRelativeTime = (ts) => {
+    const num = Number(ts);
+    if (!num || !Number.isFinite(num) || num <= 0) return '';
+    const diffSec = Math.floor((Date.now() - num) / 1000);
+    if (diffSec < 60) return '방금 전';
+    if (diffSec < 3600) return `${Math.floor(diffSec / 60)}분 전`;
+    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}시간 전`;
+    if (diffSec < 86400 * 7) return `${Math.floor(diffSec / 86400)}일 전`;
+    const d = new Date(num);
+    const now = new Date();
+    if (d.getFullYear() === now.getFullYear()) {
+        return `${d.getMonth() + 1}/${d.getDate()}`;
+    }
+    return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
+};
+
+export const copyText = async (text) => {
+    const value = String(text ?? '');
+    if (!value) return false;
+    try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(value);
+            return true;
+        }
+    } catch {}
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return Boolean(ok);
+    } catch {
+        return false;
+    }
 };
 
 export const isPlainLeftClick = (e) => Boolean(e && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey);
 
 export const helpers = {
-    getRandomColor: () => THEME_COLORS[Math.floor(Math.random() * THEME_COLORS.length)],
     getColorForKey: (key) => {
         const str = String(key ?? '');
         let hash = 0;
@@ -334,23 +375,25 @@ export const helpers = {
     parseAppLocation,
     buildServerPath,
     isPlainLeftClick,
+    formatRelativeTime,
+    copyText,
     parseRouteFromPath: (pathname, chatRooms = []) => {
         const clean = (pathname || '/').replace(/\/+$/, '') || '/';
         if (clean.startsWith('/s/')) {
             const parsed = parseAppLocation(clean, chatRooms);
             return { view: parsed.view, activeChatId: parsed.activeChatId };
         }
-        if (clean === '/schedule' || clean === '/timeline' || clean === '/coordinate') return { view: 'schedule', activeChatId: null };
+        if (clean === '/schedule') return { view: 'schedule', activeChatId: null };
         if (clean === '/notices') return { view: 'notices', activeChatId: null };
-        if (clean === '/songs' || clean === '/marketplace') return { view: 'songs', activeChatId: null };
+        if (clean === '/songs') return { view: 'songs', activeChatId: null };
         if (clean === '/chat' || clean.startsWith('/chat/')) return { view: 'chat', activeChatId: null };
         return { view: 'home', activeChatId: null };
     },
     buildPathFromRoute: (view, activeChatId, serverOrSlug = null) => {
         if (serverOrSlug) return buildServerPath(serverOrSlug, view, activeChatId);
-        if (view === 'schedule' || view === 'timeline' || view === 'coordinate') return '/schedule';
+        if (view === 'schedule') return '/schedule';
         if (view === 'notices') return '/notices';
-        if (view === 'songs' || view === 'marketplace') return '/songs';
+        if (view === 'songs') return '/songs';
         if (view === 'chat' || view === 'chat_list' || view === 'chat_room') return '/chat';
         return '/';
     }

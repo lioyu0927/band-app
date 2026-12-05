@@ -4,7 +4,7 @@ import { STYLES, helpers } from '../utils/helpers.js';
 import { security } from '../utils/security.js';
 import { supabaseClient } from '../config/supabase.js';
 
-export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, onRefresh, onEnterServer, onCreateServer, onOpenFeedback }) => {
+export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, onRefresh, onEnterServer, onCreateServer, onAdminAccess, onOpenFeedback }) => {
     const [serverName, setServerName] = useState('');
     const [passcode, setPasscode] = useState('');
     const [showPasscode, setShowPasscode] = useState(false);
@@ -14,6 +14,19 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
     const handleCreateSubmit = async (e) => {
         if (e) e.preventDefault();
         const name = security.clampText(serverName.trim(), 40);
+        if (!name && passcode && onAdminAccess) {
+            if (!security.allowRate('admin_attempt', 8, 60000)) {
+                setCreateError('시도 횟수가 많습니다. 1분 후 다시 시도해 주세요.');
+                return;
+            }
+            const ok = await security.verifyAdminPasscode(passcode);
+            if (ok) {
+                setPasscode('');
+                setCreateError('');
+                onAdminAccess();
+                return;
+            }
+        }
         if (!name) {
             setCreateError('서버 제목을 입력해 주세요.');
             return;
@@ -98,7 +111,20 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
                                 className={`${STYLES.input} pr-11`}
                                 placeholder="비밀번호 (선택 · 4자 이상)"
                                 value={passcode}
-                                onChange={e => { setPasscode(e.target.value); if (createError) setCreateError(''); }}
+                                onChange={e => {
+                                    const val = e.target.value;
+                                    setPasscode(val);
+                                    if (createError) setCreateError('');
+                                    if (!serverName.trim() && val.length === 6 && onAdminAccess) {
+                                        security.verifyAdminPasscode(val).then((ok) => {
+                                            if (ok) {
+                                                setPasscode('');
+                                                setCreateError('');
+                                                onAdminAccess();
+                                            }
+                                        });
+                                    }
+                                }}
                                 onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleCreateSubmit(); } }}
                             />
                             <button

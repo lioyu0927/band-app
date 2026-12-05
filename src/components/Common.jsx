@@ -39,6 +39,43 @@ export const SectionHeader = React.memo(({ title, subtitle, action }) => (
     </div>
 ));
 
+export const LinkifiedText = React.memo(({ text, className = '' }) => {
+    const raw = String(text ?? '');
+    if (!raw) return null;
+    const parts = raw.split(/(https?:\/\/[^\s<>"']+)/g);
+    return (
+        <span className={className}>
+            {parts.map((part, i) => {
+                if (i % 2 === 1) {
+                    const match = part.match(/^(https?:\/\/[^\s<>"']*?)([.,!?)]*)$/);
+                    const candidate = match ? match[1] : part;
+                    const trailing = match ? match[2] : '';
+                    try {
+                        const parsed = new URL(candidate);
+                        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                            return (
+                                <React.Fragment key={i}>
+                                    <a
+                                        href={parsed.href}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={e => e.stopPropagation()}
+                                        className="text-[#047857] underline underline-offset-2 break-all hover:opacity-80"
+                                    >
+                                        {candidate}
+                                    </a>
+                                    {trailing}
+                                </React.Fragment>
+                            );
+                        }
+                    } catch {}
+                }
+                return <React.Fragment key={i}>{part}</React.Fragment>;
+            })}
+        </span>
+    );
+});
+
 export const ModalLayout = ({ title, description, onClose, children, footer }) => {
     const dialogRef = useRef(null);
     const onCloseRef = useRef(onClose);

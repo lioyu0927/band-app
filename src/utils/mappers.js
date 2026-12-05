@@ -28,28 +28,36 @@ export const dbMappers = {
         passcode_salt: String(s.passcodeSalt || ''),
         passcode_hash: String(s.passcodeHash || '')
     }),
-    toReservation: (row) => ({
-        id: row.id,
-        date: row.date && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : getDateOffsetStr(0),
-        time: security.clampText(row.time || '', 30),
-        title: security.clampText(row.title, 80),
-        name: security.clampText(row.name, 30),
-        createdBy: security.clampText(row.created_by || row.name || '', 30),
-        color: security.sanitizeHexColor(row.color, '#6366f1')
-    }),
-    fromReservation: (r, serverId = 'default') => ({
-        id: String(r.id),
-        server_id: String(serverId),
-        date: r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : getDateOffsetStr(0),
-        time: security.clampText(r.time || '', 30),
-        day: 0,
-        start_idx: 0,
-        end_idx: 0,
-        title: security.clampText(r.title, 80),
-        name: security.clampText(r.name, 30),
-        created_by: security.clampText(r.createdBy || r.name || '', 30),
-        color: security.sanitizeHexColor(r.color, '#6366f1')
-    }),
+    toReservation: (row) => {
+        const [rawTime, ...locParts] = String(row.time || '').split(' || ');
+        return {
+            id: row.id,
+            date: row.date && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : getDateOffsetStr(0),
+            time: security.clampText(rawTime.trim(), 30),
+            location: security.clampText(locParts.join(' || ').trim(), 60),
+            title: security.clampText(row.title, 80),
+            name: security.clampText(row.name, 30),
+            createdBy: security.clampText(row.created_by || row.name || '', 30),
+            color: security.sanitizeHexColor(row.color, '#6366f1')
+        };
+    },
+    fromReservation: (r, serverId = 'default') => {
+        const cleanTime = security.clampText(r.time || '', 30);
+        const cleanLoc = security.clampText(r.location || '', 60);
+        return {
+            id: String(r.id),
+            server_id: String(serverId),
+            date: r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : getDateOffsetStr(0),
+            time: cleanLoc ? `${cleanTime} || ${cleanLoc}` : cleanTime,
+            day: 0,
+            start_idx: 0,
+            end_idx: 0,
+            title: security.clampText(r.title, 80),
+            name: security.clampText(r.name, 30),
+            created_by: security.clampText(r.createdBy || r.name || '', 30),
+            color: security.sanitizeHexColor(r.color, '#6366f1')
+        };
+    },
     toSong: (row) => ({
         id: row.id,
         title: security.clampText(row.title, 100),
@@ -65,7 +73,9 @@ export const dbMappers = {
             id: c?.id || `${c?.time || Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             name: security.clampText(c?.name || '익명', 30),
             text: security.clampText(c?.text || '', 300),
-            time: Number(c?.time) || Date.now()
+            time: Number(c?.time) || Date.now(),
+            parentId: c?.parentId ? String(c.parentId) : null,
+            replyTo: security.clampText(c?.replyTo || '', 30)
         })) : [],
         createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now()
     }),
@@ -86,26 +96,38 @@ export const dbMappers = {
         if (includeComments) base.comments = Array.isArray(s.comments) ? s.comments : [];
         return base;
     },
-    toNotice: (row) => ({
-        id: row.id,
-        title: security.clampText(row.title, 100),
-        content: security.clampText(row.content, 3000),
-        author: security.clampText(row.author || '', 30),
-        comments: Array.isArray(row.comments) ? row.comments.map(c => ({
-            id: c?.id || `${c?.time || Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            name: security.clampText(c?.name || '익명', 30),
-            text: security.clampText(c?.text || '', 500),
-            time: Number(c?.time) || Date.now()
-        })) : []
-    }),
-    fromNotice: (n, serverId = 'default') => ({
-        id: String(n.id),
-        server_id: String(serverId),
-        title: security.clampText(n.title, 100),
-        content: security.clampText(n.content, 3000),
-        author: security.clampText(n.author || '', 30),
-        comments: Array.isArray(n.comments) ? n.comments : []
-    }),
+    toNotice: (row) => {
+        const rawTitle = String(row.title || '');
+        const pinned = rawTitle.startsWith('[📌] ');
+        const cleanTitle = security.clampText(pinned ? rawTitle.slice('[📌] '.length) : rawTitle, 100);
+        return {
+            id: row.id,
+            title: cleanTitle,
+            pinned,
+            content: security.clampText(row.content, 3000),
+            author: security.clampText(row.author || '', 30),
+            createdAt: row.created_at ? new Date(row.created_at).getTime() : 0,
+            comments: Array.isArray(row.comments) ? row.comments.map(c => ({
+                id: c?.id || `${c?.time || Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                name: security.clampText(c?.name || '익명', 30),
+                text: security.clampText(c?.text || '', 500),
+                time: Number(c?.time) || Date.now(),
+                parentId: c?.parentId ? String(c.parentId) : null,
+                replyTo: security.clampText(c?.replyTo || '', 30)
+            })) : []
+        };
+    },
+    fromNotice: (n, serverId = 'default') => {
+        const baseTitle = security.clampText(n.title, 100);
+        return {
+            id: String(n.id),
+            server_id: String(serverId),
+            title: n.pinned ? `[📌] ${baseTitle}` : baseTitle,
+            content: security.clampText(n.content, 3000),
+            author: security.clampText(n.author || '', 30),
+            comments: Array.isArray(n.comments) ? n.comments : []
+        };
+    },
     toCoordination: (row) => ({
         id: row.id,
         name: security.clampText(row.name, 40),

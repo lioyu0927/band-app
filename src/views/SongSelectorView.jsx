@@ -1,9 +1,26 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Icon } from '../components/Icon.jsx';
-import { SectionHeader } from '../components/Common.jsx';
+import { SectionHeader, LinkifiedText } from '../components/Common.jsx';
 import { SongAddModal } from '../components/Modals.jsx';
 import { STYLES, helpers } from '../utils/helpers.js';
 import { security } from '../utils/security.js';
+
+const groupSongComments = (rawComments) => {
+    const list = Array.isArray(rawComments) ? rawComments : [];
+    const topIds = new Set(list.filter(c => !c.parentId).map(c => String(c.id)));
+    const topLevel = [];
+    const repliesByParent = {};
+    list.forEach(c => {
+        if (c.parentId && topIds.has(String(c.parentId))) {
+            const pid = String(c.parentId);
+            if (!repliesByParent[pid]) repliesByParent[pid] = [];
+            repliesByParent[pid].push(c);
+        } else {
+            topLevel.push(c);
+        }
+    });
+    return { topLevel, repliesByParent };
+};
 
 export const SongSelectorView = React.memo(({
     songs,
@@ -22,6 +39,7 @@ export const SongSelectorView = React.memo(({
     const [isAdding, setIsAdding] = useState(false);
     const [openCommentIds, setOpenCommentIds] = useState({});
     const [commentDrafts, setCommentDrafts] = useState({});
+    const [replyTargets, setReplyTargets] = useState({});
     const [activeSongId, setActiveSongId] = useState(null);
     const [isPlaying, setIsPlaying] = useState(false);
     const [isLoadingAudio, setIsLoadingAudio] = useState(false);
@@ -226,8 +244,10 @@ export const SongSelectorView = React.memo(({
     const submitSongComment = (songId) => {
         const raw = (commentDrafts[songId] || '').trim();
         if (!raw || !onAddSongComment) return;
-        onAddSongComment(songId, raw, () => {
+        const replyTarget = replyTargets[songId] || null;
+        onAddSongComment(songId, raw, replyTarget, () => {
             setCommentDrafts(prev => ({ ...prev, [songId]: '' }));
+            setReplyTargets(prev => ({ ...prev, [songId]: null }));
         });
     };
 
@@ -359,77 +379,149 @@ export const SongSelectorView = React.memo(({
                                     </div>
                                 </div>
 
-                                {isCommentsOpen && (
-                                    <div
-                                        onClick={e => e.stopPropagation()}
-                                        onKeyDown={e => e.stopPropagation()}
-                                        className="mt-3 pl-8 sm:pl-9 space-y-2 animate-fade-in cursor-default"
-                                    >
-                                        <div className="flex items-center justify-between text-[11px] text-[#6E6E73]">
-                                            <span className="font-medium">댓글 {songComments.length}개</span>
-                                            <button
-                                                type="button"
-                                                onClick={() => toggleSongComments(song.id)}
-                                                className="text-[#86868B] hover:text-[#1D1D1F] transition-colors"
-                                            >
-                                                숨기기
-                                            </button>
-                                        </div>
-
-                                        {songComments.length === 0 ? (
-                                            <p className="text-xs text-[#86868B] py-0.5">아직 댓글이 없습니다. 의견을 남겨보세요.</p>
-                                        ) : (
-                                            <div className="border-l-2 border-black/[0.08] pl-3 space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar pr-0.5">
-                                                {songComments.map((c, cIdx) => {
-                                                    const canDel = security.isOwner(c.name, currentUser);
-                                                    return (
-                                                        <div key={c.id || `${c.time || 0}-${cIdx}`} className="text-xs flex items-start justify-between gap-2">
-                                                            <div className="min-w-0">
-                                                                <span className="font-semibold text-[#1D1D1F] mr-1.5">{c.name}</span>
-                                                                <span className="text-[#3A3A3C] break-words">{c.text}</span>
-                                                            </div>
-                                                            {canDel && onDeleteSongComment && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => onDeleteSongComment(song.id, cIdx)}
-                                                                    aria-label="댓글 삭제"
-                                                                    className="text-[#86868B] hover:text-[#FF3B30] shrink-0 p-0.5"
-                                                                >
-                                                                    <Icon name="x" className="w-3.5 h-3.5" />
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                    );
-                                                })}
+                                {isCommentsOpen && (() => {
+                                    const { topLevel, repliesByParent } = groupSongComments(songComments);
+                                    const activeReply = replyTargets[song.id] || null;
+                                    return (
+                                        <div
+                                            onClick={e => e.stopPropagation()}
+                                            onKeyDown={e => e.stopPropagation()}
+                                            className="mt-3 pl-8 sm:pl-9 space-y-2 animate-fade-in cursor-default"
+                                        >
+                                            <div className="flex items-center justify-between text-[11px] text-[#6E6E73]">
+                                                <span className="font-medium">댓글 {songComments.length}개</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleSongComments(song.id)}
+                                                    className="text-[#86868B] hover:text-[#1D1D1F] transition-colors"
+                                                >
+                                                    숨기기
+                                                </button>
                                             </div>
-                                        )}
 
-                                        <div className="flex items-center space-x-1.5">
-                                            <input
-                                                type="text"
-                                                maxLength={300}
-                                                aria-label={`${song.title} 댓글 입력`}
-                                                className={`${STYLES.input} py-2 px-3 text-xs min-h-[38px] rounded-lg`}
-                                                placeholder="댓글 남기기..."
-                                                value={commentDrafts[song.id] || ''}
-                                                onChange={e => setCommentDrafts(prev => ({ ...prev, [song.id]: e.target.value }))}
-                                                onKeyDown={e => {
-                                                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                                                        e.preventDefault();
-                                                        submitSongComment(song.id);
-                                                    }
-                                                }}
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() => submitSongComment(song.id)}
-                                                className="px-3 py-2 rounded-lg bg-[#6EE7B7] text-[#052E1E] text-xs font-semibold shrink-0 min-h-[38px] hover:bg-[#5EEAD4] transition-colors"
-                                            >
-                                                등록
-                                            </button>
+                                            {songComments.length === 0 ? (
+                                                <p className="text-xs text-[#86868B] py-0.5">아직 댓글이 없습니다. 의견을 남겨보세요.</p>
+                                            ) : (
+                                                <div className="border-l-2 border-black/[0.08] pl-3 space-y-2 max-h-48 overflow-y-auto custom-scrollbar pr-0.5">
+                                                    {topLevel.map((c, cIdx) => {
+                                                        const canDel = security.isOwner(c.name, currentUser);
+                                                        const replies = repliesByParent[String(c.id)] || [];
+                                                        const cTime = helpers.formatRelativeTime(c.time);
+                                                        return (
+                                                            <div key={c.id || `${c.time || 0}-${cIdx}`} className="space-y-1.5">
+                                                                <div className="text-xs flex items-start justify-between gap-2">
+                                                                    <div className="min-w-0">
+                                                                        <span className="font-semibold text-[#1D1D1F] mr-1.5">{c.name}</span>
+                                                                        <LinkifiedText text={c.text} className="text-[#3A3A3C] break-words" />
+                                                                        <div className="flex items-center space-x-2 mt-0.5 text-[11px] text-[#86868B]">
+                                                                            {cTime && <span>{cTime}</span>}
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => setReplyTargets(prev => ({ ...prev, [song.id]: { parentId: String(c.id), replyTo: c.name } }))}
+                                                                                className="font-medium hover:text-[#1D1D1F]"
+                                                                            >
+                                                                                답글
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
+                                                                    {canDel && onDeleteSongComment && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => onDeleteSongComment(song.id, c.id)}
+                                                                            aria-label="댓글 삭제"
+                                                                            className="text-[#86868B] hover:text-[#FF3B30] shrink-0 p-0.5"
+                                                                        >
+                                                                            <Icon name="x" className="w-3.5 h-3.5" />
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+
+                                                                {replies.length > 0 && (
+                                                                    <div className="pl-3.5 border-l border-black/[0.06] space-y-1.5">
+                                                                        {replies.map((r, rIdx) => {
+                                                                            const canDelReply = security.isOwner(r.name, currentUser);
+                                                                            const rTime = helpers.formatRelativeTime(r.time);
+                                                                            return (
+                                                                                <div key={r.id || `${r.time || 0}-${rIdx}`} className="text-xs flex items-start justify-between gap-2">
+                                                                                    <div className="min-w-0">
+                                                                                        <span className="font-semibold text-[#1D1D1F] mr-1.5">{r.name}</span>
+                                                                                        {r.replyTo && <span className="text-[#047857] font-medium mr-1">@{r.replyTo}</span>}
+                                                                                        <LinkifiedText text={r.text} className="text-[#3A3A3C] break-words" />
+                                                                                        <div className="flex items-center space-x-2 mt-0.5 text-[11px] text-[#86868B]">
+                                                                                            {rTime && <span>{rTime}</span>}
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => setReplyTargets(prev => ({ ...prev, [song.id]: { parentId: String(c.id), replyTo: r.name } }))}
+                                                                                                className="font-medium hover:text-[#1D1D1F]"
+                                                                                            >
+                                                                                                답글
+                                                                                            </button>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                    {canDelReply && onDeleteSongComment && (
+                                                                                        <button
+                                                                                            type="button"
+                                                                                            onClick={() => onDeleteSongComment(song.id, r.id)}
+                                                                                            aria-label="답글 삭제"
+                                                                                            className="text-[#86868B] hover:text-[#FF3B30] shrink-0 p-0.5"
+                                                                                        >
+                                                                                            <Icon name="x" className="w-3.5 h-3.5" />
+                                                                                        </button>
+                                                                                    )}
+                                                                                </div>
+                                                                            );
+                                                                        })}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+
+                                            {activeReply && (
+                                                <div className="flex items-center justify-between text-[11px] text-[#047857] bg-[#6EE7B7]/20 px-2.5 py-1 rounded-lg">
+                                                    <span className="inline-flex items-center space-x-1 truncate">
+                                                        <Icon name="corner-down-right" className="w-3 h-3 shrink-0" />
+                                                        <span>@{activeReply.replyTo}님에게 답글 남기는 중</span>
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setReplyTargets(prev => ({ ...prev, [song.id]: null }))}
+                                                        className="text-[#6E6E73] hover:text-[#1D1D1F] ml-2 shrink-0"
+                                                    >
+                                                        취소
+                                                    </button>
+                                                </div>
+                                            )}
+
+                                            <div className="flex items-center space-x-1.5">
+                                                <input
+                                                    type="text"
+                                                    maxLength={300}
+                                                    aria-label={`${song.title} 댓글 입력`}
+                                                    className={`${STYLES.input} py-2 px-3 text-xs min-h-[38px] rounded-lg`}
+                                                    placeholder={activeReply ? `@${activeReply.replyTo}님에게 답글...` : '댓글 남기기...'}
+                                                    value={commentDrafts[song.id] || ''}
+                                                    onChange={e => setCommentDrafts(prev => ({ ...prev, [song.id]: e.target.value }))}
+                                                    onKeyDown={e => {
+                                                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                                                            e.preventDefault();
+                                                            submitSongComment(song.id);
+                                                        }
+                                                    }}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => submitSongComment(song.id)}
+                                                    className="px-3 py-2 rounded-lg bg-[#6EE7B7] text-[#052E1E] text-xs font-semibold shrink-0 min-h-[38px] hover:bg-[#5EEAD4] transition-colors"
+                                                >
+                                                    등록
+                                                </button>
+                                            </div>
                                         </div>
-                                    </div>
-                                )}
+                                    );
+                                })()}
                             </div>
                         );
                     })}

@@ -177,7 +177,7 @@ export const AuthRequiredModal = ({ actionLabel, onLogin, onAdminAccess, onClose
 };
 
 export const NoticeModal = ({ onSave, onClose }) => {
-    const [form, setForm] = useState({ title: '', content: '' });
+    const [form, setForm] = useState({ title: '', content: '', pinned: false });
     const [error, setError] = useState('');
     const handleSubmit = () => {
         const title = security.clampText(form.title.trim(), 100);
@@ -186,7 +186,7 @@ export const NoticeModal = ({ onSave, onClose }) => {
             setError('제목과 내용을 모두 입력해 주세요.');
             return;
         }
-        onSave({ title, content });
+        onSave({ title, content, pinned: Boolean(form.pinned) });
     };
     return (
         <ModalLayout title="새 소식 작성" description="공지사항이나 게시글을 작성하세요." onClose={onClose} footer={
@@ -204,6 +204,15 @@ export const NoticeModal = ({ onSave, onClose }) => {
                     <label className={STYLES.label} htmlFor="notice-content-input">내용</label>
                     <textarea id="notice-content-input" maxLength={3000} className={`${STYLES.input} h-32 resize-none`} placeholder="내용을 입력하세요." value={form.content} onChange={e => { setForm({ ...form, content: e.target.value }); if (error) setError(''); }}></textarea>
                 </div>
+                <label className="inline-flex items-center space-x-2 text-xs font-medium text-[#1D1D1F] cursor-pointer select-none">
+                    <input
+                        type="checkbox"
+                        checked={form.pinned}
+                        onChange={e => setForm({ ...form, pinned: e.target.checked })}
+                        className="w-4 h-4 rounded accent-[#10B981]"
+                    />
+                    <span>상단 고정 (필독 공지로 맨 위에 표시)</span>
+                </label>
                 {error && <p role="alert" className="text-xs font-normal text-[#FF3B30] ml-1">{error}</p>}
             </div>
         </ModalLayout>
@@ -211,7 +220,7 @@ export const NoticeModal = ({ onSave, onClose }) => {
 };
 
 export const EditNoticeModal = ({ notice, onSave, onClose }) => {
-    const [form, setForm] = useState({ title: notice.title, content: notice.content });
+    const [form, setForm] = useState({ title: notice.title, content: notice.content, pinned: Boolean(notice.pinned) });
     const [error, setError] = useState('');
     const handleSubmit = () => {
         const title = security.clampText(form.title.trim(), 100);
@@ -220,7 +229,7 @@ export const EditNoticeModal = ({ notice, onSave, onClose }) => {
             setError('제목과 내용을 모두 입력해 주세요.');
             return;
         }
-        onSave({ title, content });
+        onSave({ title, content, pinned: Boolean(form.pinned) });
     };
     return (
         <ModalLayout title="소식 수정하기" description="게시글 내용을 수정하세요." onClose={onClose} footer={
@@ -238,31 +247,16 @@ export const EditNoticeModal = ({ notice, onSave, onClose }) => {
                     <label className={STYLES.label} htmlFor="edit-notice-content">내용</label>
                     <textarea id="edit-notice-content" maxLength={3000} className={`${STYLES.input} h-32 resize-none`} placeholder="내용을 입력하세요." value={form.content} onChange={e => { setForm({ ...form, content: e.target.value }); if (error) setError(''); }}></textarea>
                 </div>
+                <label className="inline-flex items-center space-x-2 text-xs font-medium text-[#1D1D1F] cursor-pointer select-none">
+                    <input
+                        type="checkbox"
+                        checked={form.pinned}
+                        onChange={e => setForm({ ...form, pinned: e.target.checked })}
+                        className="w-4 h-4 rounded accent-[#10B981]"
+                    />
+                    <span>상단 고정 (필독 공지로 맨 위에 표시)</span>
+                </label>
                 {error && <p role="alert" className="text-xs font-normal text-[#FF3B30] ml-1">{error}</p>}
-            </div>
-        </ModalLayout>
-    );
-};
-
-export const CommentModal = ({ onSave, onClose }) => {
-    const [text, setText] = useState('');
-    const [error, setError] = useState('');
-    const handleSubmit = () => {
-        const clean = security.clampText(text.trim(), 500);
-        if (!clean) { setError('댓글 내용을 입력해 주세요.'); return; }
-        onSave(clean);
-    };
-    return (
-        <ModalLayout title="댓글 작성" description="의견을 남겨주세요." onClose={onClose} footer={
-            <>
-                <button onClick={onClose} className="flex-1 py-3.5 text-sm font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-3.5 ${STYLES.buttonAccent}`}>댓글 달기</button>
-            </>
-        }>
-            <div>
-                <label className={STYLES.label} htmlFor="comment-input">댓글 내용</label>
-                <textarea id="comment-input" maxLength={500} className={`${STYLES.input} h-24 resize-none`} placeholder="댓글 내용..." value={text} onChange={e => { setText(e.target.value); if (error) setError(''); }} autoFocus></textarea>
-                {error && <p role="alert" className="text-xs font-normal text-[#FF3B30] mt-2 ml-1">{error}</p>}
             </div>
         </ModalLayout>
     );
@@ -284,11 +278,12 @@ export const ReservationModal = ({ tempData, existingReservations = [], isEdit =
         const title = security.clampText((data.title || '').trim(), 80);
         const name = security.clampText((lockedUserName || data.name || '').trim(), 30);
         const time = security.clampText((data.time || '').trim(), 30);
+        const location = security.clampText((data.location || '').trim(), 60);
         if (!helpers.isDateKey(data.date) || !title || !name) {
             setError('날짜, 합주 제목, 예약자 이름을 모두 입력해 주세요.');
             return;
         }
-        onSave({ ...data, time, title, name, createdBy: lockedUserName || data.createdBy || name });
+        onSave({ ...data, time, location, title, name, createdBy: lockedUserName || data.createdBy || name });
     };
 
     return (
@@ -334,6 +329,10 @@ export const ReservationModal = ({ tempData, existingReservations = [], isEdit =
                 <div>
                     <label className={STYLES.label} htmlFor="res-title-input">합주 제목</label>
                     <input id="res-title-input" type="text" maxLength={80} className={STYLES.input} placeholder="예: 정기 합주" value={data.title} onChange={e => { setData({ ...data, title: e.target.value }); if (error) setError(''); }} autoFocus />
+                </div>
+                <div>
+                    <label className={STYLES.label} htmlFor="res-location-input">장소 / 메모 (선택)</label>
+                    <input id="res-location-input" type="text" maxLength={60} className={STYLES.input} placeholder="예: 홍대 A합주실 2번방" value={data.location || ''} onChange={e => setData({ ...data, location: e.target.value })} />
                 </div>
                 <div>
                     <label className={STYLES.label} htmlFor="res-name-input">확정자 (로그인 계정)</label>

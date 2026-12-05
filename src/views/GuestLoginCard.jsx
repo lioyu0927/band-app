@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon.jsx';
 import { STYLES } from '../utils/helpers.js';
 import { security } from '../utils/security.js';
 
-export const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout, onAdminAccess }) => {
+export const GuestLoginCard = React.memo(({ currentUser, onLogin, onAdminAccess }) => {
     const [name, setName] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);

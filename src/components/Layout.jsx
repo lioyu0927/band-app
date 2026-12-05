@@ -20,7 +20,9 @@ export const AppleGlobalNav = React.memo(({
     currentUser,
     onLogout,
     onRequestLogin,
-    members = []
+    members = [],
+    unreadChatCount = 0,
+    onCopyServerLink
 }) => {
     const isActive = (id) => currentView === id;
     const isHomeView = currentView === 'home';
@@ -118,6 +120,11 @@ export const AppleGlobalNav = React.memo(({
                                 }`}
                             >
                                 <span>{item.label}</span>
+                                {item.id === 'chat' && unreadChatCount > 0 && (
+                                    <span className="ml-1.5 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-[#10B981] text-white text-[10px] font-semibold tabular-nums leading-none">
+                                        {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                                    </span>
+                                )}
                                 {active && (
                                     <span className="absolute bottom-0 inset-x-0 h-[2px] rounded-full bg-[#10B981]" aria-hidden="true"></span>
                                 )}
@@ -205,6 +212,19 @@ export const AppleGlobalNav = React.memo(({
                                     ))}
                                 </ul>
                             )}
+                            {onCopyServerLink && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setOpenPopover(null);
+                                        onCopyServerLink();
+                                    }}
+                                    className="w-full mt-2.5 pt-2.5 border-t border-black/[0.06] flex items-center justify-center space-x-1.5 text-xs font-medium text-[#047857] hover:text-[#052E1E] transition-colors"
+                                >
+                                    <Icon name="copy" className="w-3.5 h-3.5" />
+                                    <span>서버 초대 링크 복사</span>
+                                </button>
+                            )}
                         </div>
                     )}
 
@@ -230,7 +250,7 @@ export const AppleGlobalNav = React.memo(({
     );
 });
 
-export const MobileBottomNav = React.memo(({ server, currentView, onNavigate }) => {
+export const MobileBottomNav = React.memo(({ server, currentView, onNavigate, unreadChatCount = 0 }) => {
     const isActive = (id) => currentView === id;
     return (
         <nav
@@ -251,13 +271,18 @@ export const MobileBottomNav = React.memo(({ server, currentView, onNavigate }) 
                             }}
                             aria-current={active ? 'page' : undefined}
                             aria-label={item.label}
-                            className={`flex flex-col items-center justify-center py-1.5 rounded-2xl transition-all min-h-[50px] no-underline ${
+                            className={`relative flex flex-col items-center justify-center py-1.5 rounded-2xl transition-all min-h-[50px] no-underline ${
                                 active
                                     ? 'text-[#047857] bg-[#6EE7B7]/28'
                                     : 'text-[#86868B] hover:text-[#1D1D1F]'
                             }`}
                         >
-                            <Icon name={item.icon} className="w-5 h-5" />
+                            <span className="relative">
+                                <Icon name={item.icon} className="w-5 h-5" />
+                                {item.id === 'chat' && unreadChatCount > 0 && (
+                                    <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#10B981] ring-2 ring-white" aria-label={`안 읽은 메시지 ${unreadChatCount}개`}></span>
+                                )}
+                            </span>
                             <span className={`text-[10px] mt-0.5 leading-none tracking-tight ${active ? 'font-semibold' : 'font-medium'}`}>
                                 {item.shortLabel}
                             </span>

@@ -5,6 +5,7 @@ import { CALENDAR_DAYS, TIME_PRESETS, STYLES, helpers } from '../utils/helpers.j
 import { security } from '../utils/security.js';
 
 export const ScheduleSection = React.memo(({
+    server,
     serverName,
     reservations,
     schedule,
@@ -17,7 +18,8 @@ export const ScheduleSection = React.memo(({
     onToggleSlot,
     onSetMemberTime,
     onRemoveSelf,
-    onRequireAuth
+    onRequireAuth,
+    addToast
 }) => {
     const todayKey = helpers.getDateOffsetStr(0);
     const [isCheckMode, setIsCheckMode] = useState(false);
@@ -343,6 +345,22 @@ export const ScheduleSection = React.memo(({
         });
     };
 
+    const handleShareReservation = async (res) => {
+        const shareUrl = typeof window !== 'undefined'
+            ? `${window.location.origin}${helpers.buildServerPath(server, 'schedule')}`
+            : '';
+        const text = [
+            `[합주 일정] ${res.title}`,
+            `· 일시: ${helpers.formatKoreanDate(res.date)}${res.time ? ` ${res.time}` : ''}`,
+            res.location ? `· 장소: ${res.location}` : '',
+            shareUrl ? `· 바로가기: ${shareUrl}` : ''
+        ].filter(Boolean).join('\n');
+        const ok = await helpers.copyText(text);
+        if (addToast) {
+            addToast(ok ? '합주 일정이 복사되었습니다. 단톡방에 붙여넣어 공유하세요!' : '복사에 실패했습니다.');
+        }
+    };
+
     const shortDateLabel = (dk) => {
         if (!helpers.isDateKey(dk)) return dk;
         const [, m, d] = dk.split('-').map(Number);
@@ -400,6 +418,12 @@ export const ScheduleSection = React.memo(({
                                     <span className="flex items-center space-x-2 min-w-0">
                                         <span className="w-1.5 h-4 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(res.color) }}></span>
                                         <span className="text-xs sm:text-sm truncate">{res.title}</span>
+                                        {res.location && (
+                                            <span className="hidden sm:inline-flex items-center gap-0.5 text-[11px] text-[#86868B] truncate max-w-[140px]">
+                                                <Icon name="map-pin" className="w-3 h-3 shrink-0" />
+                                                <span className="truncate">{res.location}</span>
+                                            </span>
+                                        )}
                                     </span>
                                     <span className={`text-xs tabular-nums whitespace-nowrap shrink-0 ${
                                         selectedDate === res.date ? 'text-[#047857] font-semibold' : 'text-[#6E6E73]'
@@ -862,30 +886,47 @@ export const ScheduleSection = React.memo(({
                                                         <div className="text-[11px] text-[#6E6E73] tabular-nums">
                                                             {res.time ? `${res.time} · ` : ''}{res.name}
                                                         </div>
+                                                        {res.location && (
+                                                            <div className="inline-flex items-center gap-1 text-[11px] text-[#047857] mt-0.5 truncate max-w-full">
+                                                                <Icon name="map-pin" className="w-3 h-3 shrink-0" />
+                                                                <span className="truncate">{res.location}</span>
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 </div>
-                                                {canManage ? (
-                                                    <div className="flex items-center space-x-1 shrink-0">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => onEditReservation(res)}
-                                                            aria-label="일정 수정"
-                                                            className="touch-target p-2 rounded-lg text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.06] transition-colors flex items-center justify-center"
-                                                        >
-                                                            <Icon name="edit-3" className="w-3.5 h-3.5" />
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => onDeleteReservation(res.id)}
-                                                            aria-label="일정 삭제"
-                                                            className="touch-target p-2 rounded-lg text-[#6E6E73] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 transition-colors flex items-center justify-center"
-                                                        >
-                                                            <Icon name="trash-2" className="w-3.5 h-3.5" />
-                                                        </button>
-                                                    </div>
-                                                ) : (
-                                                    <span className="text-[11px] text-[#86868B] shrink-0">작성자 전용</span>
-                                                )}
+                                                <div className="flex items-center space-x-1 shrink-0">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleShareReservation(res)}
+                                                        aria-label="일정 텍스트 복사"
+                                                        title="단톡방 공유용 복사"
+                                                        className="touch-target p-2 rounded-lg text-[#6E6E73] hover:text-[#047857] hover:bg-black/[0.06] transition-colors flex items-center justify-center"
+                                                    >
+                                                        <Icon name="copy" className="w-3.5 h-3.5" />
+                                                    </button>
+                                                    {canManage ? (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => onEditReservation(res)}
+                                                                aria-label="일정 수정"
+                                                                className="touch-target p-2 rounded-lg text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.06] transition-colors flex items-center justify-center"
+                                                            >
+                                                                <Icon name="edit-3" className="w-3.5 h-3.5" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => onDeleteReservation(res.id)}
+                                                                aria-label="일정 삭제"
+                                                                className="touch-target p-2 rounded-lg text-[#6E6E73] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 transition-colors flex items-center justify-center"
+                                                            >
+                                                                <Icon name="trash-2" className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </>
+                                                    ) : (
+                                                        <span className="text-[11px] text-[#86868B] pl-1">작성자 전용</span>
+                                                    )}
+                                                </div>
                                             </div>
                                         );
                                     })}

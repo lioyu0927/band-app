@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon.jsx';
 import { GuestLoginCard } from './GuestLoginCard.jsx';
 import { helpers } from '../utils/helpers.js';
 
-export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts, recommendation, nextConfirmed, currentUser, members = [], onLogin, onLogout, onAdminAccess }) => {
+export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts, recommendation, nextConfirmed, currentUser, members = [], onLogin, onAdminAccess }) => {
     const [showAllMembers, setShowAllMembers] = useState(false);
     const visibleMembers = showAllMembers ? members : members.slice(0, 5);
     const scheduleBadge = nextConfirmed
@@ -31,7 +31,8 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
             id: 'chat',
             title: '팀 실시간 채팅',
             icon: 'message-circle',
-            badge: counts.messages > 0 ? `대화 ${counts.messages}개` : '바로 대화'
+            badge: counts.unreadChat > 0 ? `새 대화 ${counts.unreadChat}개` : (counts.messages > 0 ? `대화 ${counts.messages}개` : '바로 대화'),
+            hasUnread: counts.unreadChat > 0
         },
         {
             id: 'feedback',
@@ -75,7 +76,7 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
                 )}
             </div>
 
-            <GuestLoginCard currentUser={currentUser} onLogin={onLogin} onLogout={onLogout} onAdminAccess={onAdminAccess} />
+            <GuestLoginCard currentUser={currentUser} onLogin={onLogin} onAdminAccess={onAdminAccess} />
 
             {/* Apple Bento 그리드 */}
             <div aria-label="주요 메뉴" className="grid grid-cols-2 lg:grid-cols-12 gap-3 sm:gap-4">
@@ -112,8 +113,9 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
                                 <div className="w-9 h-9 sm:w-10 sm:h-10 bg-[#F5F5F7] group-hover:bg-[#6EE7B7] text-[#1D1D1F] group-hover:text-[#052E1E] rounded-xl flex items-center justify-center transition-colors">
                                     <Icon name={block.icon} className="w-4 h-4 sm:w-5 sm:h-5" />
                                 </div>
-                                <span className="text-xs font-medium text-[#86868B] tabular-nums">
-                                    {block.badge}
+                                <span className={`inline-flex items-center gap-1 text-xs font-medium tabular-nums ${block.hasUnread ? 'text-[#047857] font-semibold' : 'text-[#86868B]'}`}>
+                                    {block.hasUnread && <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" aria-hidden="true"></span>}
+                                    <span>{block.badge}</span>
                                 </span>
                             </div>
                             <div className="flex items-center justify-between gap-1.5">
