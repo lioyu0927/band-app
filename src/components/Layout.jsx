@@ -23,6 +23,8 @@ export const AppleGlobalNav = React.memo(({
     members = []
 }) => {
     const isActive = (id) => currentView === id;
+    const isHomeView = currentView === 'home';
+    const backHref = isHomeView ? '/' : helpers.buildServerPath(server, 'home');
     const [openPopover, setOpenPopover] = useState(null);
     const popoverRef = useRef(null);
 
@@ -57,18 +59,19 @@ export const AppleGlobalNav = React.memo(({
                 <div className="flex items-center gap-1 sm:gap-2 min-w-0">
                     {server && (
                         <a
-                            href="/"
+                            href={backHref}
                             onClick={e => {
                                 if (!helpers.isPlainLeftClick(e)) return;
                                 e.preventDefault();
-                                onExitServer();
+                                if (isHomeView) onExitServer();
+                                else onNavigate('home');
                             }}
                             className="inline-flex items-center justify-center w-7 h-7 sm:w-auto sm:h-auto sm:px-2 sm:py-1 rounded-full text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.05] transition-colors shrink-0 no-underline"
-                            title="서버 선택 페이지로 이동"
-                            aria-label="서버 목록으로 이동"
+                            title={isHomeView ? '서버 선택 페이지로 이동' : '서버 홈으로 이동'}
+                            aria-label={isHomeView ? '서버 목록으로 이동' : '서버 홈으로 이동'}
                         >
                             <Icon name="chevron-left" className="w-4 h-4 sm:w-3 sm:h-3" />
-                            <span className="hidden sm:inline ml-0.5">서버 목록</span>
+                            <span className="hidden sm:inline ml-0.5">{isHomeView ? '서버 목록' : '서버 홈'}</span>
                         </a>
                     )}
 
