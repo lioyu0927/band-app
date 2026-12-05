@@ -48,6 +48,10 @@ export const ScheduleSection = React.memo(({
 
     const slots = schedule?.slots || {};
     const cells = useMemo(() => helpers.getMonthCells(viewDate.year, viewDate.month), [viewDate.year, viewDate.month]);
+    const paddedCells = useMemo(() => {
+        const rem = cells.length % 7;
+        return rem === 0 ? cells : [...cells, ...Array(7 - rem).fill(null)];
+    }, [cells]);
 
     useEffect(() => {
         if (!currentUser && isCheckMode) setIsCheckMode(false);
@@ -637,22 +641,22 @@ export const ScheduleSection = React.memo(({
                             </button>
                         </div>
 
-                        <div className="p-2.5 sm:p-5">
-                            <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-1.5 sm:mb-2">
+                        <div>
+                            <div className="grid grid-cols-7 border-b border-[#E5E5EA] bg-[#FAFAFC]">
                                 {CALENDAR_DAYS.map((d, i) => (
-                                    <div key={d} className={`text-center text-xs font-medium py-1 ${i === 0 ? 'text-[#FF3B30]' : 'text-[#86868B]'}`}>
+                                    <div key={d} className={`text-center text-[11px] sm:text-xs font-medium py-2 ${i === 0 ? 'text-[#FF3B30]' : 'text-[#86868B]'}`}>
                                         {d}
                                     </div>
                                 ))}
                             </div>
-                            <div className={`grid grid-cols-7 gap-1 sm:gap-2 ${isCheckMode ? 'touch-none select-none' : ''}`}>
-                                {cells.map((cell, idx) => {
-                                    if (!cell) return <div key={`empty-${idx}`} className="min-h-[68px] sm:min-h-[90px] rounded-xl sm:rounded-2xl bg-[#F5F5F7]/55"></div>;
+                            <div className={`grid grid-cols-7 gap-px bg-[#E5E5EA] ${isCheckMode ? 'touch-none select-none' : ''}`}>
+                                {paddedCells.map((cell, idx) => {
+                                    if (!cell) return <div key={`empty-${idx}`} className="min-h-[72px] sm:min-h-[94px] bg-[#FAFAFC]"></div>;
                                     const dayRes = reservationsByDate[cell.dateKey] || [];
                                     const membersAtDate = Array.isArray(slots[cell.dateKey]) ? slots[cell.dateKey] : [];
                                     const availCount = membersAtDate.length;
-                                    const totalMembers = Math.max(1, participants.length);
                                     const isToday = cell.dateKey === todayKey;
+                                    const isSunday = idx % 7 === 0;
                                     const isSelected = cell.dateKey === selectedDate;
                                     const isTopVoted = !isCheckMode && !filterMember && topInfo.topDates.includes(cell.dateKey);
                                     const isInDragStroke = Boolean(dragPreview && dragPreview.dates.includes(cell.dateKey));
@@ -683,31 +687,33 @@ export const ScheduleSection = React.memo(({
                                             aria-pressed={isCheckMode ? isCheckedByMe : isSelected}
                                             aria-label={`${helpers.formatKoreanDate(cell.dateKey)}, 가능 ${availCount}명, 확정 ${dayRes.length}건`}
                                             style={heatBg ? { backgroundColor: heatBg } : undefined}
-                                            className={`min-h-[68px] sm:min-h-[90px] p-1 sm:p-2 rounded-xl sm:rounded-2xl border text-left flex flex-col justify-between transition-all relative overflow-hidden ${isCheckMode ? 'touch-none select-none' : 'touch-manipulation'} ${
+                                            className={`min-h-[72px] sm:min-h-[94px] px-1.5 py-1.5 sm:p-2.5 text-left flex flex-col justify-between transition-colors relative overflow-hidden ${isCheckMode ? 'touch-none select-none' : 'touch-manipulation'} ${
                                                 isCheckMode
                                                     ? (isInDragStroke
                                                         ? (dragPreview.action === 'add'
-                                                            ? 'bg-[#6EE7B7]/55 border-[#10B981] ring-2 ring-[#6EE7B7] scale-[1.02]'
-                                                            : 'bg-[#FF3B30]/10 border-[#FF3B30]/50 scale-[0.98]')
+                                                            ? 'bg-[#6EE7B7]/50 ring-2 ring-inset ring-[#10B981]'
+                                                            : 'bg-[#FF3B30]/10 ring-2 ring-inset ring-[#FF3B30]/45')
                                                         : isCheckedByMe
-                                                            ? (isInActiveBatch
-                                                                ? 'bg-[#6EE7B7]/45 border-[#10B981] ring-2 ring-[#6EE7B7]'
-                                                                : 'bg-[#6EE7B7]/32 border-[#10B981]/60')
+                                                            ? (isInActiveBatch || isSelected
+                                                                ? 'bg-[#6EE7B7]/32 ring-2 ring-inset ring-[#10B981]'
+                                                                : 'bg-[#6EE7B7]/25 hover:bg-[#6EE7B7]/35')
                                                             : isSelected
-                                                                ? 'bg-[#F5F5F7] border-[#1D1D1F]/40'
-                                                                : 'bg-[#FAFAFC] border-black/[0.06] hover:border-[#10B981]/50')
+                                                                ? 'bg-[#F5F5F7] ring-1 ring-inset ring-[#1D1D1F]/40'
+                                                                : 'bg-white hover:bg-[#FAFAFC]')
                                                     : isSelected
-                                                        ? 'bg-white border-[#1D1D1F] ring-1 ring-[#1D1D1F]/15 shadow-sm'
+                                                        ? 'bg-[#F5F5F7]/80 ring-2 ring-inset ring-[#1D1D1F]'
                                                         : isFilteredMemberHere
-                                                            ? 'bg-white border-[#1D1D1F]/30'
-                                                            : availCount > 0
-                                                                ? 'bg-white border-black/[0.07] hover:border-black/[0.18]'
-                                                                : 'bg-[#FAFAFC] border-black/[0.04] hover:border-black/[0.14]'
+                                                            ? 'bg-white ring-1 ring-inset ring-[#1D1D1F]/25'
+                                                            : 'bg-white hover:bg-[#FAFAFC]'
                                             }`}
                                         >
                                             <div className="flex items-center justify-between gap-0.5 w-full min-w-0">
-                                                <span className={`text-[11px] sm:text-xs font-medium tabular-nums w-4 h-4 sm:w-6 sm:h-6 rounded-full flex items-center justify-center shrink-0 ${
-                                                    isToday ? 'bg-[#1D1D1F] text-white font-semibold' : 'text-[#1D1D1F]'
+                                                <span className={`text-xs sm:text-[13px] font-medium tabular-nums w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center shrink-0 ${
+                                                    isToday
+                                                        ? 'bg-[#1D1D1F] text-white font-semibold'
+                                                        : isSunday
+                                                            ? 'text-[#FF3B30]'
+                                                            : 'text-[#1D1D1F]'
                                                 }`}>
                                                     {cell.day}
                                                 </span>
@@ -726,7 +732,7 @@ export const ScheduleSection = React.memo(({
 
                                             <div className="space-y-0.5 mt-0.5 w-full overflow-hidden">
                                                 {cellPrefLabel && (
-                                                    <div className="text-[9px] sm:text-[10px] font-semibold text-[#047857] truncate">
+                                                    <div className="text-[10px] font-semibold text-[#047857] truncate">
                                                         {cellPrefLabel}
                                                     </div>
                                                 )}
@@ -743,14 +749,14 @@ export const ScheduleSection = React.memo(({
                                                                 ></span>
                                                             ))}
                                                         </div>
-                                                        <span className="text-[9px] sm:text-[11px] font-medium text-[#6E6E73] tabular-nums shrink-0">
+                                                        <span className="text-[10px] sm:text-[11px] font-medium text-[#6E6E73] tabular-nums shrink-0">
                                                             {availCount}명
                                                         </span>
                                                     </div>
                                                 )}
 
                                                 {dayRes.slice(0, 1).map(r => (
-                                                    <div key={r.id} style={{ backgroundColor: security.sanitizeHexColor(r.color) }} className="text-[9px] sm:text-[10px] font-medium text-white px-1 py-0.5 rounded-md truncate tabular-nums">
+                                                    <div key={r.id} style={{ backgroundColor: security.sanitizeHexColor(r.color) }} className="text-[9px] sm:text-[10px] font-medium text-white px-1 py-0.5 rounded truncate tabular-nums">
                                                         {r.title}
                                                     </div>
                                                 ))}
