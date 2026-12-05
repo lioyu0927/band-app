@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Icon } from './Icon.jsx';
+import { ServerAvatar } from './ServerAvatar.jsx';
+import { NotificationCenter } from './NotificationCenter.jsx';
 import { helpers } from '../utils/helpers.js';
 
 export const NAV_ITEMS = [
@@ -22,7 +24,14 @@ export const AppleGlobalNav = React.memo(({
     onRequestLogin,
     members = [],
     unreadChatCount = 0,
-    onCopyServerLink
+    onCopyServerLink,
+    onOpenShareModal,
+    notifications = [],
+    unreadNotifCount = 0,
+    joinedServers = [],
+    onSelectNotification,
+    onMarkAllNotifsRead,
+    onToggleMuteServer
 }) => {
     const isActive = (id) => currentView === id;
     const isHomeView = currentView === 'home';
@@ -87,10 +96,10 @@ export const AppleGlobalNav = React.memo(({
                         className="flex items-center space-x-1.5 sm:space-x-2 min-w-0 group no-underline"
                         title="서버 홈으로 이동"
                     >
-                        <span className="hidden sm:flex w-6 h-6 rounded-lg bg-[#6EE7B7] text-[#052E1E] items-center justify-center shrink-0 transition-transform group-hover:scale-105">
-                            <Icon name="mic-2" className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline-flex shrink-0 transition-transform group-hover:scale-105">
+                            <ServerAvatar server={server} size="xs" />
                         </span>
-                        <span className="text-[13px] font-semibold text-[#1D1D1F] tracking-tight truncate max-w-[96px] sm:max-w-[160px]">
+                        <span className="text-[13px] font-semibold text-[#1D1D1F] tracking-tight truncate max-w-[92px] sm:max-w-[150px]">
                             {server?.name || 'SYNC ON'}
                         </span>
                         {realtimeConnected && (
@@ -133,15 +142,37 @@ export const AppleGlobalNav = React.memo(({
                     })}
                 </nav>
 
-                {/* 우측: 참여자 목록, 내 아이디, 의견함 */}
-                <div ref={popoverRef} className="relative flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {/* 우측: 알림, 링크 공유, 참여자 목록, 내 아이디, 의견함 */}
+                <div ref={popoverRef} className="relative flex items-center gap-1 sm:gap-1.5 shrink-0">
+                    <NotificationCenter
+                        notifications={notifications}
+                        unreadCount={unreadNotifCount}
+                        joinedServers={joinedServers}
+                        onSelectNotification={onSelectNotification}
+                        onMarkAllRead={onMarkAllNotifsRead}
+                        onToggleMuteServer={onToggleMuteServer}
+                    />
+
+                    {onOpenShareModal && (
+                        <button
+                            type="button"
+                            onClick={onOpenShareModal}
+                            aria-label="서버 링크 공유"
+                            title="서버 링크 공유"
+                            className="inline-flex items-center justify-center w-8 h-8 sm:w-auto sm:px-2.5 sm:py-1 rounded-lg bg-black/[0.04] hover:bg-black/[0.08] text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors active:scale-95"
+                        >
+                            <Icon name="share-2" className="w-3.5 h-3.5" />
+                            <span className="hidden lg:inline ml-1">공유</span>
+                        </button>
+                    )}
+
                     <button
                         type="button"
                         onClick={() => setOpenPopover(p => (p === 'members' ? null : 'members'))}
                         aria-expanded={openPopover === 'members'}
                         aria-label="서버 참여자 목록"
                         title="서버 참여자 목록"
-                        className="inline-flex items-center space-x-1 px-2 py-1 rounded-lg bg-black/[0.04] hover:bg-black/[0.08] text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
+                        className="inline-flex items-center space-x-1 px-2 py-1 h-8 rounded-lg bg-black/[0.04] hover:bg-black/[0.08] text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
                     >
                         <Icon name="users" className="w-3.5 h-3.5" />
                         <span className="tabular-nums">{members.length}</span>

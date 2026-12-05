@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Icon } from '../components/Icon.jsx';
-import { STYLES } from '../utils/helpers.js';
+import { ServerAvatar } from '../components/ServerAvatar.jsx';
+import { STYLES, CALENDAR_DAYS } from '../utils/helpers.js';
 
 export const ADMIN_TABLES = [
     { id: 'servers', label: '서버', color: '#10B981' },
@@ -10,6 +11,7 @@ export const ADMIN_TABLES = [
     { id: 'songs', label: '추천곡', color: '#EC4899' },
     { id: 'notices', label: '소식통', color: '#F59E0B' },
     { id: 'messages', label: '채팅', color: '#06B6D4' },
+    { id: 'notifications', label: '활동 알림', color: '#F97316' },
     { id: 'traffic_logs', label: '트래픽 로그', color: '#8B5CF6' },
     { id: 'feedback', label: '사용자 의견함', color: '#14B8A6' }
 ];
@@ -32,6 +34,10 @@ export const EVENT_TYPE_META = {
     comment_add: { label: '댓글 등록', color: '#CA8A04' },
     chat_send: { label: '채팅 전송', color: '#0891B2' },
     user_feedback: { label: '사용자 의견', color: '#047857' },
+    server_profile_update: { label: '서버 프로필 수정', color: '#059669' },
+    server_share: { label: '링크 공유', color: '#0284C7' },
+    notification_click: { label: '알림 이동', color: '#F97316' },
+    pull_refresh: { label: '당겨서 새로고침', color: '#10B981' },
     admin_open: { label: '어드민 접속', color: '#7C3AED' },
     admin_ping: { label: '어드민 핑', color: '#7C3AED' }
 };
@@ -395,6 +401,493 @@ export const RouteBreakdownBars = React.memo(({ trafficLogs }) => {
                     ))}
                 </div>
             )}
+        </div>
+    );
+});
+
+const MiniBarList = ({ items, emptyText = '기록된 데이터가 없습니다.' }) => {
+    const max = Math.max(1, ...items.map(i => i.count || 0));
+    if (!items || items.length === 0) {
+        return <p className="text-xs text-[#86868B] py-5 text-center">{emptyText}</p>;
+    }
+    return (
+        <div className="space-y-2">
+            {items.map((it, idx) => (
+                <div key={it.key || idx} className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] gap-2">
+                        <span className="text-[#1D1D1F] font-medium truncate">{it.label}</span>
+                        <span className="text-[#6E6E73] tabular-nums shrink-0">{it.valueText ?? `${it.count}건`}</span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-[#F5F5F7] overflow-hidden">
+                        <div
+                            style={{ width: `${it.count > 0 ? Math.max(5, Math.round((it.count / max) * 100)) : 0}%`, backgroundColor: it.color || '#10B981' }}
+                            className="h-full rounded-full transition-all duration-300"
+                        ></div>
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+};
+
+export const AllTablesVisualizationBoard = React.memo(({
+    tableData,
+    tableHealth,
+    servers,
+    serverFilter = 'all',
+    onChangeServerFilter,
+    onInspectTable
+}) => {
+    const serverNameMap = useMemo(() => {
+        const m = {};
+        (tableData.servers || []).forEach(s => { m[String(s.id)] = s.name; });
+        (servers || []).forEach(s => { if (!m[String(s.id)]) m[String(s.id)] = s.name; });
+        return m;
+    }, [tableData.servers, servers]);
+
+    const scoped = useMemo(() => {
+        const filterByServer = (rows, tblId) => {
+            const list = Array.isArray(rows) ? rows : [];
+            if (serverFilter === 'all') return list;
+            if (tblId === 'servers') return list.filter(r => String(r.id) === String(serverFilter));
+            return list.filter(r => String(r.server_id || '') === String(serverFilter));
+        };
+        const out = {};
+        ADMIN_TABLES.forEach(t => {
+            out[t.id] = filterByServer(tableData[t.id], t.id);
+        });
+        return out;
+    }, [tableData, serverFilter]);
+
+    const totalRecords = useMemo(
+        () => ADMIN_TABLES.reduce((sum, t) => sum + (scoped[t.id] || []).length, 0),
+        [scoped]
+    );
+
+    const serverStats = useMemo(() => {
+        const list = scoped.servers || [];
+        const locked = list.filter(s => Boolean(s.isLocked || s.passcodeHash || s.passcode_hash)).length;
+        const withAvatar = list.filter(s => Boolean(s.avatarUrl || s.avatar_url)).length;
+        const withDesc = list.filter(s => Boolean(s.description)).length;
+        return {
+            total: list.length,
+            locked,
+            publicCnt: list.length - locked,
+            withAvatar,
+            withDesc,
+            bars: [
+                { key: 'pub', label: '공개 서버', count: list.length - locked, color: '#10B981' },
+                { key: 'lock', label: '비밀번호 잠금', count: locked, color: '#6366F1' },
+                { key: 'av', label: '프로필 사진 설정', count: withAvatar, color: '#0EA5E9' },
+                { key: 'desc', label: '한 줄 소개 설정', count: withDesc, color: '#F59E0B' }
+            ]
+        };
+    }, [scoped.servers]);
+
+    const memberBars = useMemo(() => {
+        const counts = {};
+        (scoped.server_members || []).forEach(m => {
+            const sid = String(m.server_id || 'unknown');
+            counts[sid] = (counts[sid] || 0) + 1;
+        });
+        return Object.entries(counts)
+            .map(([sid, count]) => ({ key: sid, label: serverNameMap[sid] || sid, count, valueText: `${count}명`, color: '#6366F1' }))
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 5);
+    }, [scoped.server_members, serverNameMap]);
+
+    const reservationStats = useMemo(() => {
+        const list = scoped.reservations || [];
+        const today = new Date().toISOString().slice(0, 10);
+        const upcoming = list.filter(r => r.date && r.date >= today).length;
+        const weekdayCounts = [0, 0, 0, 0, 0, 0, 0];
+        list.forEach(r => {
+            if (!r.date || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return;
+            const [y, m, d] = r.date.split('-').map(Number);
+            const day = new Date(y, m - 1, d).getDay();
+            weekdayCounts[day] += 1;
+        });
+        const maxDay = Math.max(1, ...weekdayCounts);
+        return { total: list.length, upcoming, past: list.length - upcoming, weekdayCounts, maxDay };
+    }, [scoped.reservations]);
+
+    const coordStats = useMemo(() => {
+        const list = scoped.coordinations || [];
+        const timeDist = { all: 0, morning: 0, afternoon: 0, evening: 0, custom: 0 };
+        let totalChecks = 0;
+        const memberSet = new Set();
+        list.forEach(c => {
+            const slots = c.slots || {};
+            Object.entries(slots).forEach(([k, arr]) => {
+                if (k === '__times' || !Array.isArray(arr)) return;
+                totalChecks += arr.length;
+                arr.forEach(n => memberSet.add(n));
+            });
+            const times = slots.__times || {};
+            Object.values(times).forEach(perDay => {
+                if (!perDay || typeof perDay !== 'object') return;
+                Object.values(perDay).forEach(pref => {
+                    if (!pref) return;
+                    if (pref.custom) timeDist.custom += 1;
+                    (pref.presets || []).forEach(p => {
+                        if (timeDist[p] !== undefined) timeDist[p] += 1;
+                    });
+                });
+            });
+        });
+        return {
+            boards: list.length,
+            totalChecks,
+            uniqueMembers: memberSet.size,
+            bars: [
+                { key: 'all', label: '종일 가능', count: timeDist.all, color: '#059669' },
+                { key: 'evening', label: '저녁 (18~23시)', count: timeDist.evening, color: '#10B981' },
+                { key: 'afternoon', label: '오후 (13~18시)', count: timeDist.afternoon, color: '#34D399' },
+                { key: 'morning', label: '오전 (09~12시)', count: timeDist.morning, color: '#6EE7B7' },
+                { key: 'custom', label: '직접 입력', count: timeDist.custom, color: '#0EA5E9' }
+            ]
+        };
+    }, [scoped.coordinations]);
+
+    const songStats = useMemo(() => {
+        const list = scoped.songs || [];
+        const totalLikes = list.reduce((s, r) => s + (Number(r.likes) || 0), 0);
+        const totalComments = list.reduce((s, r) => s + (Array.isArray(r.comments) ? r.comments.length : 0), 0);
+        const topSongs = [...list]
+            .sort((a, b) => (Number(b.likes) || 0) - (Number(a.likes) || 0))
+            .slice(0, 4)
+            .map((s, idx) => ({
+                key: s.id || idx,
+                label: `${s.title} · ${s.artist}`,
+                count: Number(s.likes) || 0,
+                valueText: `♥ ${Number(s.likes) || 0}`,
+                color: '#EC4899'
+            }));
+        return { total: list.length, totalLikes, totalComments, topSongs };
+    }, [scoped.songs]);
+
+    const noticeStats = useMemo(() => {
+        const list = scoped.notices || [];
+        const pinned = list.filter(n => Boolean(n.pinned) || String(n.title || '').startsWith('[📌] ')).length;
+        const totalComments = list.reduce((s, n) => s + (Array.isArray(n.comments) ? n.comments.length : 0), 0);
+        const topNotices = [...list]
+            .sort((a, b) => (Array.isArray(b.comments) ? b.comments.length : 0) - (Array.isArray(a.comments) ? a.comments.length : 0))
+            .slice(0, 4)
+            .map((n, idx) => ({
+                key: n.id || idx,
+                label: String(n.title || '').replace(/^\[📌\]\s*/, ''),
+                count: Array.isArray(n.comments) ? n.comments.length : 0,
+                valueText: `댓글 ${Array.isArray(n.comments) ? n.comments.length : 0}`,
+                color: '#F59E0B'
+            }));
+        return { total: list.length, pinned, totalComments, topNotices };
+    }, [scoped.notices]);
+
+    const messageStats = useMemo(() => {
+        const list = scoped.messages || [];
+        const bySender = {};
+        list.forEach(m => {
+            const k = m.sender || '익명';
+            bySender[k] = (bySender[k] || 0) + 1;
+        });
+        const topSenders = Object.entries(bySender)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 4)
+            .map(([sender, count]) => ({ key: sender, label: sender, count, valueText: `${count}건`, color: '#06B6D4' }));
+        return { total: list.length, senderCount: Object.keys(bySender).length, topSenders };
+    }, [scoped.messages]);
+
+    const notifStats = useMemo(() => {
+        const list = scoped.notifications || [];
+        const typeLabels = {
+            notice_post: { label: '새 게시글', color: '#10B981' },
+            notice_comment: { label: '게시글 댓글', color: '#3B82F6' },
+            notice_reply: { label: '게시글 답글', color: '#6366F1' },
+            song_comment: { label: '추천곡 댓글', color: '#EC4899' },
+            song_reply: { label: '추천곡 답글', color: '#8B5CF6' }
+        };
+        const counts = {};
+        list.forEach(n => {
+            const t = n.type || 'notice_post';
+            counts[t] = (counts[t] || 0) + 1;
+        });
+        const bars = Object.entries(typeLabels).map(([k, meta]) => ({
+            key: k,
+            label: meta.label,
+            count: counts[k] || 0,
+            color: meta.color
+        }));
+        return { total: list.length, bars };
+    }, [scoped.notifications]);
+
+    const trafficBars = useMemo(() => {
+        const counts = {};
+        (scoped.traffic_logs || []).forEach(l => {
+            const k = l.event_type || 'page_view';
+            counts[k] = (counts[k] || 0) + 1;
+        });
+        return Object.entries(counts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 5)
+            .map(([type, count]) => ({
+                key: type,
+                label: EVENT_TYPE_META[type]?.label || type,
+                count,
+                color: EVENT_TYPE_META[type]?.color || '#8B5CF6'
+            }));
+    }, [scoped.traffic_logs]);
+
+    const feedbackStats = useMemo(() => {
+        const list = scoped.feedback || [];
+        const done = list.filter(f => f.status === 'done').length;
+        const cats = { feature: '기능 제안', bug: '불편·오류', ux: '화면·UX', etc: '기타 의견' };
+        const colors = { feature: '#047857', bug: '#DC2626', ux: '#2563EB', etc: '#7C3AED' };
+        const bars = Object.entries(cats).map(([k, label]) => ({
+            key: k,
+            label,
+            count: list.filter(f => f.category === k).length,
+            color: colors[k]
+        }));
+        return { total: list.length, done, pct: list.length > 0 ? Math.round((done / list.length) * 100) : 0, bars };
+    }, [scoped.feedback]);
+
+    const renderTableCardHeader = (tblId, subtitle) => {
+        const meta = ADMIN_TABLES.find(t => t.id === tblId) || { id: tblId, label: tblId, color: '#10B981' };
+        const count = (scoped[tblId] || []).length;
+        const h = tableHealth[tblId] || { status: 'local', latency: 0 };
+        const share = totalRecords > 0 ? Math.round((count / totalRecords) * 100) : 0;
+        return (
+            <div className="flex items-start justify-between gap-3 mb-4">
+                <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: meta.color }}></span>
+                        <h4 className="text-sm sm:text-base font-semibold text-[#1D1D1F] truncate">{meta.label}</h4>
+                        <code className="text-[10px] font-mono text-[#86868B] bg-[#F5F5F7] px-1.5 py-0.5 rounded">{meta.id}</code>
+                    </div>
+                    <p className="text-[11px] text-[#6E6E73] mt-0.5">{subtitle}</p>
+                </div>
+                <div className="text-right shrink-0">
+                    <div className="text-lg font-semibold text-[#1D1D1F] tabular-nums leading-tight">{count}건</div>
+                    <div className="text-[10px] text-[#86868B] tabular-nums">
+                        비중 {share}% · {h.status === 'connected' ? `${h.latency}ms` : h.status === 'local' ? '로컬' : 'SQL 대기'}
+                    </div>
+                </div>
+            </div>
+        );
+    };
+
+    const renderFooterLink = (tblId) => (
+        onInspectTable && (
+            <div className="pt-3 mt-3 border-t border-black/[0.05] flex justify-end">
+                <button
+                    type="button"
+                    onClick={() => onInspectTable(tblId)}
+                    className="text-[11px] font-semibold text-[#047857] hover:underline inline-flex items-center space-x-1"
+                >
+                    <span>DB 탐색기에서 레코드 보기</span>
+                    <Icon name="arrow-right" className="w-3 h-3" />
+                </button>
+            </div>
+        )
+    );
+
+    return (
+        <div className="space-y-5 animate-fade-in">
+            {/* 상단 전체 테이블 비율 리본 + 서버 필터 */}
+            <div className={`${STYLES.card} p-5 sm:p-6 space-y-4`}>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 className="text-base sm:text-lg font-semibold text-[#1D1D1F] tracking-tight">
+                            전체 {ADMIN_TABLES.length}개 DB 테이블 통합 시각화
+                        </h3>
+                        <p className="text-xs text-[#6E6E73] mt-0.5">
+                            모든 데이터베이스 테이블의 레코드 분포와 세부 지표를 한눈에 확인합니다. (총 {totalRecords}건)
+                        </p>
+                    </div>
+                    {onChangeServerFilter && (
+                        <select
+                            aria-label="시각화 서버 범위 선택"
+                            className={`${STYLES.input} sm:w-52 py-2`}
+                            value={serverFilter}
+                            onChange={e => onChangeServerFilter(e.target.value)}
+                        >
+                            <option value="all">전체 서버 ({(tableData.servers || []).length}개)</option>
+                            {(tableData.servers || []).map(s => (
+                                <option key={s.id} value={s.id}>{s.name}</option>
+                            ))}
+                        </select>
+                    )}
+                </div>
+
+                <div className="w-full h-3.5 rounded-full bg-[#F5F5F7] overflow-hidden flex">
+                    {totalRecords === 0 ? (
+                        <div className="w-full h-full bg-black/[0.04]"></div>
+                    ) : (
+                        ADMIN_TABLES.map(t => {
+                            const cnt = (scoped[t.id] || []).length;
+                            if (cnt === 0) return null;
+                            return (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    onClick={() => onInspectTable && onInspectTable(t.id)}
+                                    title={`${t.label} (${t.id}): ${cnt}건`}
+                                    style={{ width: `${(cnt / totalRecords) * 100}%`, backgroundColor: t.color }}
+                                    className="h-full transition-all duration-300 hover:opacity-80"
+                                />
+                            );
+                        })
+                    )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    {ADMIN_TABLES.map(t => {
+                        const cnt = (scoped[t.id] || []).length;
+                        const h = tableHealth[t.id]?.status;
+                        return (
+                            <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => onInspectTable && onInspectTable(t.id)}
+                                className="px-3 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#E8E8ED] text-left transition-colors flex items-center justify-between gap-2"
+                            >
+                                <span className="flex items-center space-x-1.5 min-w-0">
+                                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: t.color }}></span>
+                                    <span className="text-xs font-medium text-[#1D1D1F] truncate">{t.label}</span>
+                                </span>
+                                <span className={`text-xs font-semibold tabular-nums shrink-0 ${h === 'setup_needed' ? 'text-amber-700' : 'text-[#6E6E73]'}`}>
+                                    {cnt}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {/* 10개 테이블 개별 시각화 카드 그리드 */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {/* 1. servers */}
+                <div className={`${STYLES.card} p-5 flex flex-col justify-between`}>
+                    <div>
+                        {renderTableCardHeader('servers', '잠금 상태 · 프로필 사진 및 소개 설정 현황')}
+                        <MiniBarList items={serverStats.bars} />
+                        {(scoped.servers || []).length > 0 && (
+                            <div className="mt-3 pt-3 border-t border-black/[0.05] flex items-center gap-2 overflow-x-auto custom-scrollbar">
+                                {(scoped.servers || []).slice(0, 6).map(s => (
+                                    <div key={s.id} className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-[#F5F5F7] shrink-0">
+                                        <ServerAvatar server={s} size="xs" />
+                                        <span className="text-[11px] font-medium text-[#1D1D1F] max-w-[80px] truncate">{s.name}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                    {renderFooterLink('servers')}
+                </div>
+
+                {/* 2. server_members */}
+                <div className={`${STYLES.card} p-5 flex flex-col justify-between`}>
+                    <div>
+                        {renderTableCardHeader('server_members', '서버별 가입 게스트 계정 분포')}
+                        <MiniBarList items={memberBars} emptyText="가입된 멤버 계정이 없습니다." />
+                    </div>
+                    {renderFooterLink('server_members')}
+                </div>
+
+                {/* 3. reservations */}
+                <div className={`${STYLES.card} p-5 flex flex-col justify-between`}>
+                    <div>
+                        {renderTableCardHeader('reservations', `예정 ${reservationStats.upcoming}건 · 지난 합주 ${reservationStats.past}건 · 요일별 분포`)}
+                        <div className="h-28 flex items-end justify-between gap-2 pt-3">
+                            {CALENDAR_DAYS.map((dayLabel, idx) => {
+                                const val = reservationStats.weekdayCounts[idx] || 0;
+                                const pct = val > 0 ? Math.max(12, Math.round((val / reservationStats.maxDay) * 100)) : 6;
+                                return (
+                                    <div key={dayLabel} className="flex-1 flex flex-col items-center justify-end h-full">
+                                        <span className="text-[10px] text-[#6E6E73] tabular-nums mb-1">{val}</span>
+                                        <div className="w-full flex-1 flex items-end">
+                                            <div
+                                                style={{ height: `${pct}%` }}
+                                                className={`w-full rounded-t-lg transition-all ${val > 0 ? 'bg-[#3B82F6]' : 'bg-[#F5F5F7]'}`}
+                                            ></div>
+                                        </div>
+                                        <span className={`text-[10px] mt-1.5 ${idx === 0 ? 'text-[#FF3B30]' : 'text-[#86868B]'}`}>{dayLabel}</span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                    {renderFooterLink('reservations')}
+                </div>
+
+                {/* 4. coordinations */}
+                <div className={`${STYLES.card} p-5 flex flex-col justify-between`}>
+                    <div>
+                        {renderTableCardHeader('coordinations', `누적 날짜 체크 ${coordStats.totalChecks}회 · 참여자 ${coordStats.uniqueMembers}명`)}
+                        <MiniBarList items={coordStats.bars} />
+                    </div>
+                    {renderFooterLink('coordinations')}
+                </div>
+
+                {/* 5. songs */}
+                <div className={`${STYLES.card} p-5 flex flex-col justify-between`}>
+                    <div>
+                        {renderTableCardHeader('songs', `누적 좋아요 ${songStats.totalLikes}개 · 곡 댓글 ${songStats.totalComments}개`)}
+                        <MiniBarList items={songStats.topSongs} emptyText="등록된 추천곡이 없습니다." />
+                    </div>
+                    {renderFooterLink('songs')}
+                </div>
+
+                {/* 6. notices */}
+                <div className={`${STYLES.card} p-5 flex flex-col justify-between`}>
+                    <div>
+                        {renderTableCardHeader('notices', `고정 공지 ${noticeStats.pinned}건 · 누적 댓글·답글 ${noticeStats.totalComments}개`)}
+                        <MiniBarList items={noticeStats.topNotices} emptyText="등록된 게시글이 없습니다." />
+                    </div>
+                    {renderFooterLink('notices')}
+                </div>
+
+                {/* 7. messages */}
+                <div className={`${STYLES.card} p-5 flex flex-col justify-between`}>
+                    <div>
+                        {renderTableCardHeader('messages', `참여 발신자 ${messageStats.senderCount}명 · 대화 활성도 상위`)}
+                        <MiniBarList items={messageStats.topSenders} emptyText="채팅 메시지가 없습니다." />
+                    </div>
+                    {renderFooterLink('messages')}
+                </div>
+
+                {/* 8. notifications */}
+                <div className={`${STYLES.card} p-5 flex flex-col justify-between`}>
+                    <div>
+                        {renderTableCardHeader('notifications', '참여 서버 게시글 · 댓글 · 답글 알림 분포')}
+                        <MiniBarList items={notifStats.bars} />
+                    </div>
+                    {renderFooterLink('notifications')}
+                </div>
+
+                {/* 9. traffic_logs */}
+                <div className={`${STYLES.card} p-5 flex flex-col justify-between`}>
+                    <div>
+                        {renderTableCardHeader('traffic_logs', '주요 이벤트 유형별 누적 트래픽')}
+                        <MiniBarList items={trafficBars} emptyText="트래픽 로그가 없습니다." />
+                    </div>
+                    {renderFooterLink('traffic_logs')}
+                </div>
+
+                {/* 10. feedback */}
+                <div className={`${STYLES.card} p-5 flex flex-col justify-between`}>
+                    <div>
+                        {renderTableCardHeader('feedback', `반영 완료 ${feedbackStats.done} / ${feedbackStats.total}건 (${feedbackStats.pct}%)`)}
+                        <div className="mb-3">
+                            <div className="w-full h-2 rounded-full bg-[#F5F5F7] overflow-hidden">
+                                <div style={{ width: `${feedbackStats.pct}%` }} className="h-full rounded-full bg-[#14B8A6] transition-all duration-300"></div>
+                            </div>
+                        </div>
+                        <MiniBarList items={feedbackStats.bars} />
+                    </div>
+                    {renderFooterLink('feedback')}
+                </div>
+            </div>
         </div>
     );
 });

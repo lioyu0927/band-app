@@ -26,6 +26,7 @@ export const SongSelectorView = React.memo(({
     songs,
     likedSongIds,
     currentUser,
+    focusTarget = null,
     externalAddTrigger = 0,
     onRequestAddSong,
     onAddSong,
@@ -40,6 +41,8 @@ export const SongSelectorView = React.memo(({
     const [openCommentIds, setOpenCommentIds] = useState({});
     const [commentDrafts, setCommentDrafts] = useState({});
     const [replyTargets, setReplyTargets] = useState({});
+    const [highlightedId, setHighlightedId] = useState(null);
+    const [heartPopId, setHeartPopId] = useState(null);
     const [activeSongId, setActiveSongId] = useState(null);
     const [isPlaying, setIsPlaying] = useState(false);
     const [isLoadingAudio, setIsLoadingAudio] = useState(false);
@@ -237,6 +240,22 @@ export const SongSelectorView = React.memo(({
         if (externalAddTrigger > 0) openAddModal();
     }, [externalAddTrigger]);
 
+    useEffect(() => {
+        if (!focusTarget || focusTarget.view !== 'songs' || !focusTarget.targetId) return;
+        const tid = String(focusTarget.targetId);
+        setOpenCommentIds(prev => ({ ...prev, [tid]: true }));
+        setHighlightedId(tid);
+        const scrollTimer = setTimeout(() => {
+            const el = document.getElementById(`song-row-${tid}`);
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 80);
+        const clearTimer = setTimeout(() => setHighlightedId(null), 3200);
+        return () => {
+            clearTimeout(scrollTimer);
+            clearTimeout(clearTimer);
+        };
+    }, [focusTarget]);
+
     const toggleSongComments = (songId) => {
         setOpenCommentIds(prev => ({ ...prev, [songId]: !prev[songId] }));
     };
@@ -294,10 +313,12 @@ export const SongSelectorView = React.memo(({
                         const safeArtwork = security.sanitizeHttpsUrl(song.artworkUrl);
                         const songComments = Array.isArray(song.comments) ? song.comments : [];
                         const isCommentsOpen = Boolean(openCommentIds[song.id]);
+                        const isHighlighted = highlightedId === String(song.id);
                         return (
                             <div
                                 key={song.id}
-                                className={`px-4 sm:px-5 py-3.5 transition-colors ${isSelected ? 'bg-[#6EE7B7]/12' : 'hover:bg-[#FAFAFC]'}`}
+                                id={`song-row-${song.id}`}
+                                className={`px-4 sm:px-5 py-3.5 transition-colors ${isSelected ? 'bg-[#6EE7B7]/12' : 'hover:bg-[#FAFAFC]'} ${isHighlighted ? 'animate-highlight-pulse' : ''}`}
                             >
                                 <div
                                     role="button"
@@ -326,7 +347,16 @@ export const SongSelectorView = React.memo(({
                                             </div>
                                         </div>
                                         <div className="min-w-0">
-                                            <h3 className="text-sm sm:text-base font-semibold text-[#1D1D1F] truncate tracking-tight">{song.title}</h3>
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                <h3 className="text-sm sm:text-base font-semibold text-[#1D1D1F] truncate tracking-tight">{song.title}</h3>
+                                                {isSelected && isPlaying && (
+                                                    <span className="inline-flex items-end gap-[2px] h-3.5 shrink-0" aria-label="재생 중">
+                                                        <span className="eq-bar eq-bar-1"></span>
+                                                        <span className="eq-bar eq-bar-2"></span>
+                                                        <span className="eq-bar eq-bar-3"></span>
+                                                    </span>
+                                                )}
+                                            </div>
                                             <p className="text-xs text-[#6E6E73] font-normal truncate mt-0.5">
                                                 {song.artist} · {song.recommendedBy}님 추천{song.memo ? ` · “${song.memo}”` : ''}
                                             </p>
@@ -336,7 +366,11 @@ export const SongSelectorView = React.memo(({
                                     <div className="flex items-center gap-1 sm:gap-1.5 shrink-0" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
                                         <button
                                             type="button"
-                                            onClick={() => onToggleLike(song.id)}
+                                            onClick={() => {
+                                                setHeartPopId(song.id);
+                                                setTimeout(() => setHeartPopId(null), 400);
+                                                onToggleLike(song.id);
+                                            }}
                                             aria-pressed={isLiked}
                                             aria-label={isLiked ? '좋아요 취소' : '좋아요'}
                                             className={`touch-target flex items-center space-x-1 px-2 py-1.5 rounded-lg text-xs tabular-nums transition-colors hover:bg-[#F5F5F7] ${
@@ -349,7 +383,7 @@ export const SongSelectorView = React.memo(({
                                                 name="heart"
                                                 className={`w-4 h-4 transition-transform ${
                                                     isLiked ? 'fill-[#10B981] text-[#10B981] scale-110' : ''
-                                                }`}
+                                                } ${heartPopId === song.id ? 'animate-heart-pop' : ''}`}
                                             />
                                             <span>{song.likes || 0}</span>
                                         </button>

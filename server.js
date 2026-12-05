@@ -15,7 +15,7 @@ const CSP_HEADER = [
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
     "font-src 'self' https://cdn.jsdelivr.net data:",
-    "img-src 'self' data: blob: https://*.mzstatic.com https://*.apple.com https://*.dzcdn.net",
+    "img-src 'self' data: blob: https:",
     "media-src 'self' https://*.itunes.apple.com https://*.apple.com https://*.dzcdn.net",
     "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://itunes.apple.com",
     "object-src 'none'",

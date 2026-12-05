@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Icon } from '../components/Icon.jsx';
 import { SectionHeader, LinkifiedText } from '../components/Common.jsx';
 import { EditNoticeModal } from '../components/Modals.jsx';
@@ -25,6 +25,7 @@ const groupComments = (rawComments) => {
 export const NoticeSection = React.memo(({
     notices,
     currentUser,
+    focusTarget = null,
     onAddNotice,
     onAddComment,
     onDeleteComment,
@@ -36,6 +37,23 @@ export const NoticeSection = React.memo(({
     const [openCommentIds, setOpenCommentIds] = useState({});
     const [commentDrafts, setCommentDrafts] = useState({});
     const [replyTargets, setReplyTargets] = useState({});
+    const [highlightedId, setHighlightedId] = useState(null);
+
+    useEffect(() => {
+        if (!focusTarget || focusTarget.view !== 'notices' || !focusTarget.targetId) return;
+        const tid = String(focusTarget.targetId);
+        setOpenCommentIds(prev => ({ ...prev, [tid]: true }));
+        setHighlightedId(tid);
+        const scrollTimer = setTimeout(() => {
+            const el = document.getElementById(`notice-card-${tid}`);
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 80);
+        const clearTimer = setTimeout(() => setHighlightedId(null), 3200);
+        return () => {
+            clearTimeout(scrollTimer);
+            clearTimeout(clearTimer);
+        };
+    }, [focusTarget]);
 
     const sortedNotices = useMemo(() => {
         return [...(notices || [])].sort((a, b) => {
@@ -76,7 +94,7 @@ export const NoticeSection = React.memo(({
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    {sortedNotices.map(n => {
+                    {sortedNotices.map((n, nIdx) => {
                         const rawComments = Array.isArray(n.comments) ? n.comments : [];
                         const commentCount = rawComments.length;
                         const isOpen = Boolean(openCommentIds[n.id]);
@@ -84,11 +102,14 @@ export const NoticeSection = React.memo(({
                         const { topLevel, repliesByParent } = groupComments(rawComments);
                         const activeReply = replyTargets[n.id] || null;
                         const timeLabel = helpers.formatRelativeTime(n.createdAt);
+                        const isHighlighted = highlightedId === String(n.id);
 
                         return (
                             <div
                                 key={n.id}
-                                className={`${STYLES.card} p-5 sm:p-7 flex flex-col justify-between ${n.pinned ? 'border-[#10B981]/35' : ''}`}
+                                id={`notice-card-${n.id}`}
+                                style={{ '--stagger': nIdx }}
+                                className={`${STYLES.card} stagger-item p-5 sm:p-7 flex flex-col justify-between ${n.pinned ? 'border-[#10B981]/35' : ''} ${isHighlighted ? 'animate-highlight-pulse' : ''}`}
                             >
                                 <div>
                                     {n.pinned && (

@@ -6,12 +6,16 @@ import { isDbSetupError, dbMappers } from './utils/mappers.js';
 import { trafficTracker } from './utils/traffic.js';
 import { useStorage } from './utils/useStorage.js';
 import { Icon } from './components/Icon.jsx';
-import { AppleGlobalNav, MobileBottomNav, MobileActionFab } from './components/Layout.jsx';
+import { AppleGlobalNav, MobileBottomNav, MobileActionFab, NAV_ITEMS } from './components/Layout.jsx';
+import { PullToRefresh } from './components/PullToRefresh.jsx';
 import {
     AuthRequiredModal,
     NoticeModal,
-    ReservationModal
+    ReservationModal,
+    ServerProfileModal,
+    ServerShareModal
 } from './components/Modals.jsx';
+import { emitServerNotification, registerServerParticipation } from './utils/notifications.js';
 import { HomeView } from './views/HomeView.jsx';
 import { ScheduleSection } from './views/ScheduleSection.jsx';
 import { SongSelectorView } from './views/SongSelectorView.jsx';
@@ -26,7 +30,24 @@ const VIEW_LABELS = {
     chat: '팀 실시간 채팅'
 };
 
-export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, onAdminAccess, onOpenFeedback, addToast }) => {
+export const BandWorkspace = ({
+    server,
+    pathname,
+    onNavigatePath,
+    onExitServer,
+    onAdminAccess,
+    onOpenFeedback,
+    onUpdateServerProfile,
+    onRefreshGlobal,
+    notifications = [],
+    unreadNotifCount = 0,
+    joinedServers = [],
+    onSelectNotification,
+    onMarkAllNotifsRead,
+    onToggleMuteServer,
+    focusTarget = null,
+    addToast
+}) => {
     const serverId = server.id;
     const prefix = `band_s_${serverId}_`;
 
@@ -63,6 +84,23 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
     const membersDbDisabledRef = useRef(false);
     const songsCommentsMissingRef = useRef(false);
     const prevViewRef = useRef(null);
+    const prevViewIdxRef = useRef(NAV_ITEMS.findIndex(i => i.id === currentView));
+    const [viewAnimClass, setViewAnimClass] = useState('animate-fade-in');
+
+    useEffect(() => {
+        const nextIdx = NAV_ITEMS.findIndex(i => i.id === currentView);
+        const prevIdx = prevViewIdxRef.current;
+        if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
+            setViewAnimClass(nextIdx > prevIdx ? 'animate-view-slide-right' : 'animate-view-slide-left');
+        } else {
+            setViewAnimClass('animate-fade-in');
+        }
+        prevViewIdxRef.current = nextIdx;
+    }, [currentView]);
+
+    useEffect(() => {
+        registerServerParticipation(server, currentUser?.name || '');
+    }, [server?.id, server?.name, server?.code, currentUser?.name]);
 
     const persistSongRow = useCallback((songObj) => {
         if (!supabaseClient || !songObj) return;
@@ -98,66 +136,77 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         }
     }, [currentView, server, serverId]);
 
-    // 초기 DB 동기화 (5개 워크스페이스 테이블)
-    useEffect(() => {
+    // 초기 DB 동기화 + 당겨서 새로고침 (6개 워크스페이스 테이블)
+    const loadWorkspaceData = useCallback(async () => {
         if (!supabaseClient) return;
-        let cancelled = false;
-        const loadWorkspaceData = async () => {
-            try {
-                const [resQ, coordQ, songQ, noticeQ, msgQ, memberQ] = await Promise.all([
-                    supabaseClient.from('reservations').select('*').eq('server_id', String(serverId)),
-                    supabaseClient.from('coordinations').select('*').eq('server_id', String(serverId)),
-                    supabaseClient.from('songs').select('*').eq('server_id', String(serverId)),
-                    supabaseClient.from('notices').select('*').eq('server_id', String(serverId)).order('created_at', { ascending: false }),
-                    supabaseClient.from('messages').select('*').eq('server_id', String(serverId)).order('time', { ascending: true }),
-                    supabaseClient
-                        .from('server_members')
-                        .select('id, name, created_at')
-                        .eq('server_id', String(serverId))
-                        .order('created_at', { ascending: true })
-                        .then(r => r)
-                        .catch(() => ({ data: null, error: true }))
-                ]);
-                if (cancelled) return;
-                if (!resQ.error && Array.isArray(resQ.data)) {
-                    setReservations(resQ.data.map(dbMappers.toReservation));
-                }
-                if (!coordQ.error && Array.isArray(coordQ.data)) {
-                    setCoordinations(coordQ.data.map(dbMappers.toCoordination));
-                }
-                if (!songQ.error && Array.isArray(songQ.data)) {
-                    setSongs(prev => {
-                        const prevCommentMap = new Map((prev || []).map(s => [String(s.id), s.comments || []]));
-                        return songQ.data.map(row => {
-                            const mapped = dbMappers.toSong(row);
-                            if (row.comments === undefined && prevCommentMap.has(String(mapped.id))) {
-                                mapped.comments = prevCommentMap.get(String(mapped.id));
-                            }
-                            return mapped;
-                        });
+        try {
+            const [resQ, coordQ, songQ, noticeQ, msgQ, memberQ] = await Promise.all([
+                supabaseClient.from('reservations').select('*').eq('server_id', String(serverId)),
+                supabaseClient.from('coordinations').select('*').eq('server_id', String(serverId)),
+                supabaseClient.from('songs').select('*').eq('server_id', String(serverId)),
+                supabaseClient.from('notices').select('*').eq('server_id', String(serverId)).order('created_at', { ascending: false }),
+                supabaseClient.from('messages').select('*').eq('server_id', String(serverId)).order('time', { ascending: true }),
+                supabaseClient
+                    .from('server_members')
+                    .select('id, name, created_at')
+                    .eq('server_id', String(serverId))
+                    .order('created_at', { ascending: true })
+                    .then(r => r)
+                    .catch(() => ({ data: null, error: true }))
+            ]);
+            if (!resQ.error && Array.isArray(resQ.data)) {
+                setReservations(resQ.data.map(dbMappers.toReservation));
+            }
+            if (!coordQ.error && Array.isArray(coordQ.data)) {
+                setCoordinations(coordQ.data.map(dbMappers.toCoordination));
+            }
+            if (!songQ.error && Array.isArray(songQ.data)) {
+                setSongs(prev => {
+                    const prevCommentMap = new Map((prev || []).map(s => [String(s.id), s.comments || []]));
+                    return songQ.data.map(row => {
+                        const mapped = dbMappers.toSong(row);
+                        if (row.comments === undefined && prevCommentMap.has(String(mapped.id))) {
+                            mapped.comments = prevCommentMap.get(String(mapped.id));
+                        }
+                        return mapped;
                     });
-                }
-                if (!noticeQ.error && Array.isArray(noticeQ.data)) {
-                    setNotices(noticeQ.data.map(dbMappers.toNotice));
-                }
-                if (!msgQ.error && Array.isArray(msgQ.data)) {
-                    setMessages(dbMappers.toMessagesMap(msgQ.data));
-                }
-                if (memberQ && !memberQ.error && Array.isArray(memberQ.data)) {
-                    const mappedMembers = memberQ.data
-                        .map(r => ({
-                            id: String(r.id || r.name || ''),
-                            name: security.clampText(r.name || '', 24),
-                            createdAt: r.created_at ? new Date(r.created_at).getTime() : 0
-                        }))
-                        .filter(m => m.name);
-                    setRemoteMembers(mappedMembers);
-                }
-            } catch {}
-        };
+                });
+            }
+            if (!noticeQ.error && Array.isArray(noticeQ.data)) {
+                setNotices(noticeQ.data.map(dbMappers.toNotice));
+            }
+            if (!msgQ.error && Array.isArray(msgQ.data)) {
+                setMessages(dbMappers.toMessagesMap(msgQ.data));
+            }
+            if (memberQ && !memberQ.error && Array.isArray(memberQ.data)) {
+                const mappedMembers = memberQ.data
+                    .map(r => ({
+                        id: String(r.id || r.name || ''),
+                        name: security.clampText(r.name || '', 24),
+                        createdAt: r.created_at ? new Date(r.created_at).getTime() : 0
+                    }))
+                    .filter(m => m.name);
+                setRemoteMembers(mappedMembers);
+            }
+        } catch {}
+    }, [serverId, setReservations, setCoordinations, setSongs, setNotices, setMessages, setRemoteMembers]);
+
+    useEffect(() => {
         loadWorkspaceData();
-        return () => { cancelled = true; };
-    }, [serverId]);
+    }, [loadWorkspaceData]);
+
+    const handlePullRefresh = useCallback(async () => {
+        await Promise.all([
+            loadWorkspaceData(),
+            onRefreshGlobal ? onRefreshGlobal() : Promise.resolve()
+        ]);
+        trafficTracker.track('pull_refresh', {
+            serverId,
+            path: pathname,
+            actor: latestUserRef.current?.name || 'guest',
+            detail: `${server.name} 당겨서 새로고침`
+        });
+    }, [loadWorkspaceData, onRefreshGlobal, serverId, pathname, server.name]);
 
     // 5개 워크스페이스 테이블 전체 Supabase Realtime 구독
     useEffect(() => {
@@ -373,9 +422,10 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
             }
         }
 
-        const finishLogin = (userObj, isNew) => {
+            const finishLogin = (userObj, isNew) => {
             latestUserRef.current = userObj;
             setCurrentUser(userObj);
+            registerServerParticipation(server, userObj.name);
             setRemoteMembers(prev => {
                 if (prev.some(m => m.name === userObj.name)) return prev;
                 return [...prev, { id: userObj.name, name: userObj.name, createdAt: Date.now() }];
@@ -808,11 +858,26 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                 updatedSong = { ...s, comments: nextComments };
                 return updatedSong;
             }));
-            if (updatedSong) persistSongRow(updatedSong);
+            if (updatedSong) {
+                persistSongRow(updatedSong);
+                emitServerNotification({
+                    id: `sc:${updatedSong.id}:${newComment.id}`,
+                    serverId,
+                    serverName: server.name,
+                    type: replyTarget ? 'song_reply' : 'song_comment',
+                    actor: user.name,
+                    targetUser: replyTarget?.replyTo || updatedSong.recommendedBy || '',
+                    targetView: 'songs',
+                    targetId: String(updatedSong.id),
+                    title: updatedSong.artist ? `${updatedSong.title} - ${updatedSong.artist}` : updatedSong.title,
+                    preview: text,
+                    createdAt: newComment.time
+                });
+            }
             if (typeof onSuccess === 'function') onSuccess();
             addToast(replyTarget ? '답글이 등록되었습니다.' : '곡에 댓글이 등록되었습니다.');
         });
-    }, [requireAuth, serverId, setSongs, persistSongRow, addToast]);
+    }, [requireAuth, serverId, server.name, setSongs, persistSongRow, addToast]);
 
     const handleDeleteSongComment = useCallback((songId, commentId) => {
         const user = latestUserRef.current;
@@ -903,8 +968,21 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
             actor: user.name,
             detail: title
         });
+        emitServerNotification({
+            id: `np:${newNotice.id}`,
+            serverId,
+            serverName: server.name,
+            type: 'notice_post',
+            actor: user.name,
+            targetUser: '',
+            targetView: 'notices',
+            targetId: String(newNotice.id),
+            title,
+            preview: content,
+            createdAt: newNotice.createdAt
+        });
         addToast('새 소식이 등록되었습니다.');
-    }, [serverId, setNotices, addToast]);
+    }, [serverId, server.name, setNotices, addToast]);
 
     const handleEditNotice = useCallback((id, { title, content, pinned }) => {
         const target = notices.find(n => String(n.id) === String(id));
@@ -987,10 +1065,25 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                     supabaseClient.from('notices').upsert([dbMappers.fromNotice(updatedNotice, serverId)])
                 ).catch(() => {});
             }
+            if (updatedNotice) {
+                emitServerNotification({
+                    id: `nc:${updatedNotice.id}:${newComment.id}`,
+                    serverId,
+                    serverName: server.name,
+                    type: replyTarget ? 'notice_reply' : 'notice_comment',
+                    actor: user.name,
+                    targetUser: replyTarget?.replyTo || updatedNotice.author || '',
+                    targetView: 'notices',
+                    targetId: String(updatedNotice.id),
+                    title: updatedNotice.title,
+                    preview: text,
+                    createdAt: newComment.time
+                });
+            }
             if (typeof onSuccess === 'function') onSuccess();
             addToast(replyTarget ? '답글이 등록되었습니다.' : '댓글이 등록되었습니다.');
         });
-    }, [requireAuth, serverId, setNotices, addToast]);
+    }, [requireAuth, serverId, server.name, setNotices, addToast]);
 
     const handleDeleteComment = useCallback((noticeId, commentId) => {
         const user = latestUserRef.current;
@@ -1208,16 +1301,24 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         ).length;
     }, [currentView, allChatMessages, lastReadChatAt, currentUser?.name]);
 
+    const unreadNoticeCount = useMemo(() => {
+        return (notifications || []).filter(n =>
+            n.isUnread && String(n.serverId) === String(serverId) && n.targetView === 'notices'
+        ).length;
+    }, [notifications, serverId]);
+
     const counts = useMemo(() => ({
         reservations: reservations.length,
         participants: participantsCount,
         songs: songs.length,
         notices: notices.length,
         messages: allChatMessages.length,
-        unreadChat: unreadChatCount
-    }), [reservations.length, participantsCount, songs.length, notices.length, allChatMessages.length, unreadChatCount]);
+        unreadChat: unreadChatCount,
+        unreadNotice: unreadNoticeCount
+    }), [reservations.length, participantsCount, songs.length, notices.length, allChatMessages.length, unreadChatCount, unreadNoticeCount]);
 
     return (
+        <PullToRefresh onRefresh={handlePullRefresh}>
         <div className="min-h-screen flex flex-col bg-[#F5F5F7]">
             <a href="#main-content" className="skip-link">본문으로 바로가기</a>
 
@@ -1234,15 +1335,25 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                 members={serverMembers}
                 unreadChatCount={unreadChatCount}
                 onCopyServerLink={handleCopyServerLink}
+                onOpenShareModal={() => setActiveModal('server_share')}
+                notifications={notifications}
+                unreadNotifCount={unreadNotifCount}
+                joinedServers={joinedServers}
+                onSelectNotification={onSelectNotification}
+                onMarkAllNotifsRead={onMarkAllNotifsRead}
+                onToggleMuteServer={onToggleMuteServer}
             />
 
             <main id="main-content" tabIndex="-1" className="flex-grow outline-none">
-                <div key={currentView} className="animate-fade-in">
+                <div key={currentView} className={viewAnimClass}>
                 {currentView === 'home' && (
                     <HomeView
                         server={server}
                         onNavigate={(v) => navigateTo(v)}
                         onOpenFeedback={() => onOpenFeedback(currentUser?.name || '')}
+                        onOpenServerSettings={onUpdateServerProfile ? () => setActiveModal('server_profile') : null}
+                        onOpenShareModal={() => setActiveModal('server_share')}
+                        onQuickCopyLink={handleCopyServerLink}
                         counts={counts}
                         recommendation={recommendation}
                         nextConfirmed={nextConfirmed}
@@ -1278,6 +1389,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                         songs={songs}
                         likedSongIds={likedSongIds}
                         currentUser={currentUser}
+                        focusTarget={focusTarget}
                         externalAddTrigger={songAddTrigger}
                         onRequestAddSong={(openFn) => requireAuth('곡 추천 올리기', openFn)}
                         onAddSong={handleAddSong}
@@ -1295,6 +1407,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                         <NoticeSection
                             notices={notices}
                             currentUser={currentUser}
+                            focusTarget={focusTarget}
                             onAddNotice={handleOpenAddNotice}
                             onAddComment={handleAddComment}
                             onDeleteComment={handleDeleteComment}
@@ -1385,6 +1498,36 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
             {activeModal === 'notice' && (
                 <NoticeModal onSave={handleAddNotice} onClose={() => setActiveModal(null)} />
             )}
+
+            {activeModal === 'server_profile' && onUpdateServerProfile && (
+                <ServerProfileModal
+                    server={server}
+                    onSave={(payload) => onUpdateServerProfile(serverId, payload)}
+                    onClose={() => setActiveModal(null)}
+                />
+            )}
+
+            {activeModal === 'server_share' && (
+                <ServerShareModal
+                    server={server}
+                    currentView={currentView}
+                    onClose={() => setActiveModal(null)}
+                    onCopied={(ok, type) => {
+                        if (ok) {
+                            trafficTracker.track('server_share', {
+                                serverId,
+                                path: pathname,
+                                actor: latestUserRef.current?.name || 'guest',
+                                detail: type === 'invite' ? '단톡방 초대 문구 복사' : '서버 링크 복사'
+                            });
+                            addToast(type === 'invite' ? '단톡방 초대 문구가 복사되었습니다.' : '서버 링크가 복사되었습니다.');
+                        } else {
+                            addToast('복사에 실패했습니다.');
+                        }
+                    }}
+                />
+            )}
         </div>
+        </PullToRefresh>
     );
 };

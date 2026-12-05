@@ -6,6 +6,22 @@ import { isDbSetupError, dbMappers } from './utils/mappers.js';
 import { trafficTracker } from './utils/traffic.js';
 import { submitUserFeedback } from './utils/feedback.js';
 import { useStorage } from './utils/useStorage.js';
+import {
+    syncJoinedServersFromStorage,
+    registerServerParticipation,
+    readJoinedServersMap,
+    toggleJoinedServerMute,
+    readReadNotifIds,
+    writeReadNotifIds,
+    readNotifBaselineMap,
+    readLocalNotifications,
+    deriveNotificationsFromWorkspace,
+    mergeAndDecorateNotifications,
+    getNotificationMeta,
+    maybeTriggerBrowserNotification,
+    JOINED_SERVERS_KEY
+} from './utils/notifications.js';
+import { PullToRefresh } from './components/PullToRefresh.jsx';
 import { ServerPasscodeModal, FeedbackModal } from './components/Modals.jsx';
 import { ServerLobbyView } from './views/ServerLobbyView.jsx';
 import { BandWorkspace } from './BandWorkspace.jsx';
@@ -59,6 +75,7 @@ const mergeServerLists = (remoteList, localList) => {
 
 export const App = () => {
     const [servers, setServers] = useStorage('band_servers', []);
+    const [serverProfiles, setServerProfiles] = useStorage('band_server_profiles', {});
     const [pathname, setPathname] = useState(() => window.location.pathname || '/');
     const [unlockedIds, setUnlockedIds] = useState(readUnlockedServerIds);
     const [isAdminOpen, setIsAdminOpen] = useState(false);
@@ -68,10 +85,17 @@ export const App = () => {
     const [pendingPasscodeTarget, setPendingPasscodeTarget] = useState(null);
     const [feedbackModalUser, setFeedbackModalUser] = useState(null); // null = closed, string = default author name
     const [toasts, setToasts] = useState([]);
+    const [joinedMap, setJoinedMap] = useState(() => readJoinedServersMap());
+    const [readNotifIds, setReadNotifIds] = useState(() => readReadNotifIds());
+    const [rawNotifItems, setRawNotifItems] = useState(() => readLocalNotifications());
+    const [focusTarget, setFocusTarget] = useState(null);
 
     const toastTimersRef = useRef({});
     const serversRef = useRef(servers);
     serversRef.current = servers;
+    const serverProfilesRef = useRef(serverProfiles);
+    serverProfilesRef.current = serverProfiles;
+    const serverColsMissingRef = useRef(false);
 
     const markServerUnlocked = useCallback((serverId) => {
         const idStr = String(serverId);
@@ -156,14 +180,43 @@ export const App = () => {
         }
         if (!silent) setIsRefreshingServers(true);
         try {
-            const { data, error } = await supabaseClient
-                .from('servers')
-                .select('*')
-                .order('created_at', { ascending: false });
-            if (error) {
-                setServerDbStatus(isDbSetupError(error) ? 'setup_needed' : 'error');
+            const [srvRes, metaRes] = await Promise.all([
+                supabaseClient.from('servers').select('*').order('created_at', { ascending: false }),
+                supabaseClient
+                    .from('coordinations')
+                    .select('id, name, slots')
+                    .eq('server_id', '__server_meta__')
+                    .then(r => r)
+                    .catch(() => ({ data: null, error: true }))
+            ]);
+            if (srvRes.error) {
+                setServerDbStatus(isDbSetupError(srvRes.error) ? 'setup_needed' : 'error');
             } else {
-                const remote = (Array.isArray(data) ? data : []).map(dbMappers.toServer);
+                const remoteMetaProfiles = {};
+                if (metaRes && !metaRes.error && Array.isArray(metaRes.data)) {
+                    metaRes.data.forEach(m => {
+                        const sid = String(m?.slots?.serverId || String(m?.id || '').replace(/^srvmeta-/, ''));
+                        if (!sid) return;
+                        remoteMetaProfiles[sid] = {
+                            avatarUrl: security.sanitizeAvatarUrl(m?.slots?.avatarUrl || ''),
+                            description: security.clampText(m?.slots?.description || '', 160)
+                        };
+                    });
+                }
+                const localProfiles = serverProfilesRef.current || {};
+                const mergedProfiles = { ...localProfiles };
+                Object.entries(remoteMetaProfiles).forEach(([sid, prof]) => {
+                    mergedProfiles[sid] = {
+                        avatarUrl: prof.avatarUrl || localProfiles[sid]?.avatarUrl || '',
+                        description: prof.description || localProfiles[sid]?.description || ''
+                    };
+                });
+                setServerProfiles(mergedProfiles);
+
+                const remote = (Array.isArray(srvRes.data) ? srvRes.data : []).map(row => {
+                    const fallback = mergedProfiles[String(row.id)] || null;
+                    return dbMappers.toServer(row, fallback);
+                });
                 setServers(remote);
                 setServerDbStatus('connected');
             }
@@ -172,7 +225,7 @@ export const App = () => {
         } finally {
             if (!silent) setIsRefreshingServers(false);
         }
-    }, [setServers]);
+    }, [setServers, setServerProfiles]);
 
     useEffect(() => {
         fetchGlobalServers(true);
@@ -192,11 +245,23 @@ export const App = () => {
                     return;
                 }
                 if (payload.new) {
-                    const mapped = dbMappers.toServer(payload.new);
+                    const mapped = dbMappers.toServer(payload.new, serverProfilesRef.current?.[String(payload.new.id)] || null);
                     setServers(prev => {
                         const filtered = prev.filter(s => String(s.id) !== String(mapped.id));
                         return [mapped, ...filtered].sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
                     });
+                }
+            })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'coordinations', filter: 'server_id=eq.__server_meta__' }, (payload) => {
+                if (payload.new && payload.new.slots) {
+                    const sid = String(payload.new.slots.serverId || String(payload.new.id || '').replace(/^srvmeta-/, ''));
+                    if (!sid) return;
+                    const prof = {
+                        avatarUrl: security.sanitizeAvatarUrl(payload.new.slots.avatarUrl || ''),
+                        description: security.clampText(payload.new.slots.description || '', 160)
+                    };
+                    setServerProfiles(prev => ({ ...prev, [sid]: prof }));
+                    setServers(prev => prev.map(s => String(s.id) === sid ? { ...s, ...prof } : s));
                 }
             })
             .subscribe();
@@ -221,7 +286,177 @@ export const App = () => {
             supabaseClient.removeChannel(srvChannel);
             supabaseClient.removeChannel(presenceChannel);
         };
-    }, [setServers]);
+    }, [setServers, setServerProfiles]);
+
+    // 참여 서버 목록 동기화 및 알림(게시글·댓글·답글) 수집
+    useEffect(() => {
+        const synced = syncJoinedServersFromStorage(servers);
+        setJoinedMap(synced);
+    }, [servers]);
+
+    const loadJoinedNotifications = useCallback(async () => {
+        const currentJoined = syncJoinedServersFromStorage(serversRef.current);
+        setJoinedMap(currentJoined);
+        const joinedIds = Object.keys(currentJoined);
+        if (joinedIds.length === 0) return;
+
+        const srvMap = Object.fromEntries((serversRef.current || []).map(s => [String(s.id), s]));
+        const collected = [...readLocalNotifications()];
+
+        // 로컬 캐시에서도 파싱
+        joinedIds.forEach(sid => {
+            try {
+                const nRaw = JSON.parse(localStorage.getItem(`band_s_${sid}_notices`) || '[]');
+                const sRaw = JSON.parse(localStorage.getItem(`band_s_${sid}_songs`) || '[]');
+                const srv = srvMap[sid] || { id: sid, name: currentJoined[sid]?.serverName || '' };
+                collected.push(...deriveNotificationsFromWorkspace({ server: srv, notices: nRaw, songs: sRaw }));
+            } catch {}
+        });
+
+        if (supabaseClient) {
+            try {
+                const [nRes, sRes, notifRes] = await Promise.all([
+                    supabaseClient.from('notices').select('*').in('server_id', joinedIds).order('created_at', { ascending: false }).limit(80),
+                    supabaseClient.from('songs').select('*').in('server_id', joinedIds).order('created_at', { ascending: false }).limit(80),
+                    supabaseClient.from('notifications').select('*').in('server_id', joinedIds).order('created_at', { ascending: false }).limit(100).then(r => r).catch(() => ({ data: null, error: true }))
+                ]);
+                if (notifRes && !notifRes.error && Array.isArray(notifRes.data)) {
+                    collected.push(...notifRes.data);
+                }
+                const noticesByServer = {};
+                if (!nRes.error && Array.isArray(nRes.data)) {
+                    nRes.data.forEach(row => {
+                        const sid = String(row.server_id || '');
+                        if (!noticesByServer[sid]) noticesByServer[sid] = [];
+                        noticesByServer[sid].push(row);
+                    });
+                }
+                const songsByServer = {};
+                if (!sRes.error && Array.isArray(sRes.data)) {
+                    sRes.data.forEach(row => {
+                        const sid = String(row.server_id || '');
+                        if (!songsByServer[sid]) songsByServer[sid] = [];
+                        songsByServer[sid].push(row);
+                    });
+                }
+                joinedIds.forEach(sid => {
+                    const srv = srvMap[sid] || { id: sid, name: currentJoined[sid]?.serverName || '' };
+                    collected.push(...deriveNotificationsFromWorkspace({
+                        server: srv,
+                        notices: noticesByServer[sid] || [],
+                        songs: songsByServer[sid] || []
+                    }));
+                });
+            } catch {}
+        }
+
+        setRawNotifItems(collected);
+    }, []);
+
+    useEffect(() => {
+        loadJoinedNotifications();
+    }, [servers.length, loadJoinedNotifications]);
+
+    useEffect(() => {
+        const onJoinedUpdated = () => {
+            setJoinedMap(readJoinedServersMap());
+            loadJoinedNotifications();
+        };
+        const onLocalNotif = (e) => {
+            if (e?.detail) {
+                setRawNotifItems(prev => [e.detail, ...prev]);
+            }
+        };
+        const onStorage = (e) => {
+            if (e.key === JOINED_SERVERS_KEY) setJoinedMap(readJoinedServersMap());
+        };
+        window.addEventListener('band-joined-servers-updated', onJoinedUpdated);
+        window.addEventListener('band-notification-event', onLocalNotif);
+        window.addEventListener('storage', onStorage);
+        return () => {
+            window.removeEventListener('band-joined-servers-updated', onJoinedUpdated);
+            window.removeEventListener('band-notification-event', onLocalNotif);
+            window.removeEventListener('storage', onStorage);
+        };
+    }, [loadJoinedNotifications]);
+
+    useEffect(() => {
+        if (!supabaseClient) return;
+        const joinedIds = Object.keys(joinedMap || {});
+        if (joinedIds.length === 0) return;
+        const joinedSet = new Set(joinedIds);
+
+        const notifChannel = supabaseClient
+            .channel('band-joined-notifications-live')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'notices' }, (payload) => {
+                const row = payload.new;
+                if (!row || !joinedSet.has(String(row.server_id || ''))) return;
+                const srv = (serversRef.current || []).find(s => String(s.id) === String(row.server_id)) || { id: row.server_id, name: '' };
+                const derived = deriveNotificationsFromWorkspace({ server: srv, notices: [row], songs: [] });
+                if (derived.length > 0) {
+                    setRawNotifItems(prev => [...derived, ...prev]);
+                    const latest = [...derived].sort((a, b) => b.createdAt - a.createdAt)[0];
+                    const jInfo = readJoinedServersMap()[String(row.server_id)];
+                    if (latest && jInfo && !jInfo.muted && latest.actor && latest.actor !== jInfo.userName) {
+                        const meta = getNotificationMeta(latest.type);
+                        addToast(`[${srv.name || jInfo.serverName}] ${latest.actor}: ${meta.label}`);
+                        maybeTriggerBrowserNotification({ ...latest, serverName: srv.name || jInfo.serverName });
+                    }
+                }
+            })
+            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'songs' }, (payload) => {
+                const row = payload.new;
+                if (!row || !joinedSet.has(String(row.server_id || ''))) return;
+                const srv = (serversRef.current || []).find(s => String(s.id) === String(row.server_id)) || { id: row.server_id, name: '' };
+                const derived = deriveNotificationsFromWorkspace({ server: srv, notices: [], songs: [row] });
+                if (derived.length > 0) {
+                    setRawNotifItems(prev => [...derived, ...prev]);
+                }
+            })
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications' }, (payload) => {
+                const row = payload.new;
+                if (!row || !joinedSet.has(String(row.server_id || ''))) return;
+                setRawNotifItems(prev => [row, ...prev]);
+            })
+            .subscribe();
+
+        return () => {
+            supabaseClient.removeChannel(notifChannel);
+        };
+    }, [Object.keys(joinedMap || {}).join(','), addToast]);
+
+    const notifications = useMemo(() => {
+        const srvMap = Object.fromEntries((servers || []).map(s => [String(s.id), s]));
+        return mergeAndDecorateNotifications({
+            rawItems: rawNotifItems,
+            joinedMap,
+            readIds: readNotifIds,
+            baselineMap: readNotifBaselineMap(),
+            serversMap: srvMap
+        });
+    }, [rawNotifItems, joinedMap, readNotifIds, servers]);
+
+    const unreadNotifCount = useMemo(
+        () => notifications.filter(n => n.isUnread).length,
+        [notifications]
+    );
+
+    const joinedServersList = useMemo(
+        () => Object.values(joinedMap || {}).sort((a, b) => (b.joinedAt || 0) - (a.joinedAt || 0)),
+        [joinedMap]
+    );
+
+    const handleMarkAllNotifsRead = useCallback(() => {
+        const allIds = notifications.map(n => n.id);
+        const merged = Array.from(new Set([...readNotifIds, ...allIds]));
+        setReadNotifIds(merged);
+        writeReadNotifIds(merged);
+    }, [notifications, readNotifIds]);
+
+    const handleToggleMuteServer = useCallback((sid) => {
+        const next = toggleJoinedServerMute(sid);
+        setJoinedMap({ ...next });
+    }, []);
 
     const route = useMemo(() => helpers.parseAppLocation(pathname), [pathname]);
     const matchedServer = useMemo(
@@ -254,7 +489,25 @@ export const App = () => {
         }
     }, [isAdminOpen, activeServer]);
 
-    const handleCreateServer = useCallback(async (rawName, { passcode = '', stayInAdmin = false } = {}) => {
+    const persistServerMetaFallback = useCallback(async (srv) => {
+        if (!supabaseClient || !srv?.id) return;
+        try {
+            await supabaseClient.from('coordinations').upsert([{
+                id: `srvmeta-${srv.id}`,
+                server_id: '__server_meta__',
+                name: security.clampText(srv.name || '', 40),
+                created_by: '',
+                members: [],
+                slots: {
+                    serverId: String(srv.id),
+                    avatarUrl: security.sanitizeAvatarUrl(srv.avatarUrl || ''),
+                    description: security.clampText(srv.description || '', 160)
+                }
+            }]);
+        } catch {}
+    }, []);
+
+    const handleCreateServer = useCallback(async (rawName, { passcode = '', avatarUrl = '', description = '', stayInAdmin = false } = {}) => {
         if (!security.allowRate('create_server', 8, 60000)) {
             return { error: '잠시 후 다시 시도해 주세요. (1분에 최대 8개 생성 가능)' };
         }
@@ -274,10 +527,15 @@ export const App = () => {
             passcodeHash = await security.hashServerPasscode(passcode, passcodeSalt);
         }
 
+        const cleanAvatar = security.sanitizeAvatarUrl(avatarUrl);
+        const cleanDesc = security.clampText((description || '').trim(), 160);
+
         const newServer = {
             id: helpers.generateId(),
             code: generateUniqueServerCode(serversRef.current),
             name,
+            avatarUrl: cleanAvatar,
+            description: cleanDesc,
             passcodeSalt,
             passcodeHash,
             isLocked: Boolean(passcodeHash),
@@ -285,13 +543,31 @@ export const App = () => {
         };
 
         setServers(prev => mergeServerLists([newServer], prev));
+        if (cleanAvatar || cleanDesc) {
+            setServerProfiles(prev => ({
+                ...prev,
+                [newServer.id]: { avatarUrl: cleanAvatar, description: cleanDesc }
+            }));
+        }
         if (newServer.isLocked) markServerUnlocked(newServer.id);
+        if (!stayInAdmin) registerServerParticipation(newServer, '');
 
         if (supabaseClient) {
             try {
-                const { error } = await supabaseClient.from('servers').insert([dbMappers.fromServer(newServer)]);
-                if (!error) setServerDbStatus('connected');
-                else if (isDbSetupError(error)) setServerDbStatus('setup_needed');
+                const includeProfile = !serverColsMissingRef.current;
+                const { error } = await supabaseClient.from('servers').insert([dbMappers.fromServer(newServer, includeProfile)]);
+                if (error && includeProfile && isDbSetupError(error)) {
+                    serverColsMissingRef.current = true;
+                    const retry = await supabaseClient.from('servers').insert([dbMappers.fromServer(newServer, false)]);
+                    if (!retry.error) setServerDbStatus('connected');
+                } else if (!error) {
+                    setServerDbStatus('connected');
+                } else if (isDbSetupError(error)) {
+                    setServerDbStatus('setup_needed');
+                }
+                if (cleanAvatar || cleanDesc) {
+                    persistServerMetaFallback(newServer);
+                }
             } catch {}
         }
 
@@ -310,7 +586,7 @@ export const App = () => {
             addToast(`어드민에서 '${newServer.name}' 서버를 생성했습니다.`);
         }
         return { ok: true, server: newServer };
-    }, [setServers, markServerUnlocked, navigatePath, addToast]);
+    }, [setServers, setServerProfiles, markServerUnlocked, navigatePath, addToast, persistServerMetaFallback]);
 
     const handleEnterServer = useCallback((srv, { bypassPasscode = false } = {}) => {
         if (!srv) return;
@@ -323,6 +599,7 @@ export const App = () => {
         if (locked && bypassPasscode) {
             markServerUnlocked(srv.id);
         }
+        registerServerParticipation(srv, '');
         setIsAdminOpen(false);
         navigatePath(targetPath);
         trafficTracker.track('server_enter', {
@@ -372,6 +649,73 @@ export const App = () => {
         }
         addToast(`서버 이름이 '${name}'으로 변경되었습니다.`);
     }, [setServers, addToast]);
+
+    const handleUpdateServerProfile = useCallback(async (serverId, { name, avatarUrl, description }) => {
+        const cleanName = security.clampText((name || '').trim(), 40);
+        if (!cleanName) return { error: '서버 이름을 입력해 주세요.' };
+        const cleanAvatar = security.sanitizeAvatarUrl(avatarUrl || '');
+        const cleanDesc = security.clampText((description || '').trim(), 160);
+        const sid = String(serverId);
+
+        setServers(prev => prev.map(s => String(s.id) === sid ? { ...s, name: cleanName, avatarUrl: cleanAvatar, description: cleanDesc } : s));
+        setServerProfiles(prev => ({ ...prev, [sid]: { avatarUrl: cleanAvatar, description: cleanDesc } }));
+
+        if (supabaseClient) {
+            try {
+                if (!serverColsMissingRef.current) {
+                    const { error } = await supabaseClient
+                        .from('servers')
+                        .update({ name: cleanName, avatar_url: cleanAvatar, description: cleanDesc })
+                        .eq('id', sid);
+                    if (error && isDbSetupError(error)) {
+                        serverColsMissingRef.current = true;
+                        await supabaseClient.from('servers').update({ name: cleanName }).eq('id', sid);
+                    }
+                } else {
+                    await supabaseClient.from('servers').update({ name: cleanName }).eq('id', sid);
+                }
+                await persistServerMetaFallback({ id: sid, name: cleanName, avatarUrl: cleanAvatar, description: cleanDesc });
+            } catch {}
+        }
+
+        trafficTracker.track('server_profile_update', {
+            serverId: sid,
+            path: pathname,
+            actor: 'user',
+            detail: `${cleanName} 프로필 업데이트`
+        });
+        addToast('서버 프로필이 저장되었습니다.');
+        return { ok: true };
+    }, [setServers, setServerProfiles, persistServerMetaFallback, pathname, addToast]);
+
+    const handleSelectNotification = useCallback((item) => {
+        if (!item) return;
+        const mergedRead = Array.from(new Set([...readNotifIds, item.id]));
+        setReadNotifIds(mergedRead);
+        writeReadNotifIds(mergedRead);
+
+        const targetSrv = (serversRef.current || []).find(s => String(s.id) === String(item.serverId));
+        if (!targetSrv) {
+            addToast('해당 서버를 찾을 수 없습니다.');
+            return;
+        }
+        const view = item.targetView === 'songs' ? 'songs' : 'notices';
+        const targetPath = helpers.buildServerPath(targetSrv, view);
+        const locked = Boolean(targetSrv.isLocked || targetSrv.passcodeHash);
+        if (locked && !isServerUnlocked(targetSrv.id)) {
+            setPendingPasscodeTarget({ server: targetSrv, targetPath });
+            return;
+        }
+        setIsAdminOpen(false);
+        navigatePath(targetPath);
+        setFocusTarget({ view, targetId: item.targetId, commentId: item.commentId || '', ts: Date.now() });
+        trafficTracker.track('notification_click', {
+            serverId: targetSrv.id,
+            path: targetPath,
+            actor: 'user',
+            detail: item.title || '알림 이동'
+        });
+    }, [readNotifIds, isServerUnlocked, navigatePath, addToast]);
 
     const handlePurgeServer = useCallback(async (serverId, serverName = '') => {
         setServers(prev => prev.filter(s => String(s.id) !== String(serverId)));
@@ -450,6 +794,7 @@ export const App = () => {
                     onEnterServer={handleEnterServer}
                     onCreateServer={handleCreateServer}
                     onRenameServer={handleRenameServer}
+                    onUpdateServerProfile={handleUpdateServerProfile}
                     onPurgeServer={handlePurgeServer}
                     onRefreshGlobalServers={() => fetchGlobalServers(false)}
                     addToast={addToast}
@@ -468,19 +813,42 @@ export const App = () => {
                     onExitServer={handleExitServer}
                     onAdminAccess={handleOpenAdmin}
                     onOpenFeedback={handleOpenFeedback}
+                    onUpdateServerProfile={handleUpdateServerProfile}
+                    onRefreshGlobal={async () => {
+                        await fetchGlobalServers(true);
+                        await loadJoinedNotifications();
+                    }}
+                    notifications={notifications}
+                    unreadNotifCount={unreadNotifCount}
+                    joinedServers={joinedServersList}
+                    onSelectNotification={handleSelectNotification}
+                    onMarkAllNotifsRead={handleMarkAllNotifsRead}
+                    onToggleMuteServer={handleToggleMuteServer}
+                    focusTarget={focusTarget}
                     addToast={addToast}
                 />
             ) : (
-                <ServerLobbyView
-                    servers={servers}
-                    dbStatus={serverDbStatus}
-                    isRefreshing={isRefreshingServers}
-                    onRefresh={() => fetchGlobalServers(false)}
-                    onEnterServer={handleEnterServer}
-                    onCreateServer={handleCreateServer}
-                    onAdminAccess={handleOpenAdmin}
-                    onOpenFeedback={() => handleOpenFeedback('')}
-                />
+                <PullToRefresh onRefresh={async () => {
+                    await fetchGlobalServers(true);
+                    await loadJoinedNotifications();
+                }}>
+                    <ServerLobbyView
+                        servers={servers}
+                        dbStatus={serverDbStatus}
+                        isRefreshing={isRefreshingServers}
+                        onRefresh={() => fetchGlobalServers(false)}
+                        onEnterServer={handleEnterServer}
+                        onCreateServer={handleCreateServer}
+                        onAdminAccess={handleOpenAdmin}
+                        onOpenFeedback={() => handleOpenFeedback('')}
+                        notifications={notifications}
+                        unreadNotifCount={unreadNotifCount}
+                        joinedServers={joinedServersList}
+                        onSelectNotification={handleSelectNotification}
+                        onMarkAllNotifsRead={handleMarkAllNotifsRead}
+                        onToggleMuteServer={handleToggleMuteServer}
+                    />
+                </PullToRefresh>
             )}
 
             {activePasscodeServer && (

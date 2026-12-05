@@ -7,7 +7,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https://*.mzstatic.com https://*.apple.com https://*.dzcdn.net; media-src 'self' https://*.itunes.apple.com https://*.apple.com https://*.dzcdn.net; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://itunes.apple.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; media-src 'self' https://*.itunes.apple.com https://*.apple.com https://*.dzcdn.net; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://itunes.apple.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
         },
         {
           "key": "X-Content-Type-Options",

@@ -3,15 +3,19 @@
 -- 사용 방법: Supabase 대시보드 > SQL Editor > New query 에 붙여넣고 Run 클릭
 -- ============================================================
 
--- 0. 밴드 서버(방) 테이블 (밴드별 독립 공간 + 선택적 입장 비밀번호 해시)
+-- 0. 밴드 서버(방) 테이블 (밴드별 독립 공간 + 선택적 입장 비밀번호 해시 + 프로필 사진/소개)
 create table if not exists public.servers (
     id text primary key,
     code text not null unique,
     name text not null,
+    avatar_url text not null default '',
+    description text not null default '',
     passcode_salt text not null default '',
     passcode_hash text not null default '',
     created_at timestamptz default now()
 );
+alter table public.servers add column if not exists avatar_url text not null default '';
+alter table public.servers add column if not exists description text not null default '';
 alter table public.servers add column if not exists passcode_salt text not null default '';
 alter table public.servers add column if not exists passcode_hash text not null default '';
 
@@ -140,6 +144,21 @@ create table if not exists public.feedback (
     created_at timestamptz default now()
 );
 
+-- 9. 참여 서버 활동 알림 (게시글·댓글·답글) 테이블
+create table if not exists public.notifications (
+    id text primary key,
+    server_id text not null,
+    server_name text not null default '',
+    type text not null,
+    actor text not null default '',
+    target_user text not null default '',
+    target_view text not null default 'notices',
+    target_id text not null default '',
+    title text not null default '',
+    preview text not null default '',
+    created_at timestamptz default now()
+);
+
 create index if not exists idx_reservations_server_id on public.reservations(server_id);
 create index if not exists idx_notices_server_id on public.notices(server_id);
 create index if not exists idx_coordinations_server_id on public.coordinations(server_id);
@@ -147,6 +166,8 @@ create index if not exists idx_messages_server_id on public.messages(server_id);
 create index if not exists idx_songs_server_id on public.songs(server_id);
 create index if not exists idx_traffic_logs_created_at on public.traffic_logs(created_at desc);
 create index if not exists idx_feedback_created_at on public.feedback(created_at desc);
+create index if not exists idx_notifications_server_id on public.notifications(server_id);
+create index if not exists idx_notifications_created_at on public.notifications(created_at desc);
 
 -- ============================================================
 -- 곡 좋아요 동시성 안전 원자적 증감 RPC
@@ -181,6 +202,7 @@ grant select, insert, update, delete on table public.messages to anon, authentic
 grant select, insert, update, delete on table public.songs to anon, authenticated;
 grant select, insert, update, delete on table public.traffic_logs to anon, authenticated;
 grant select, insert, update, delete on table public.feedback to anon, authenticated;
+grant select, insert, update, delete on table public.notifications to anon, authenticated;
 grant execute on function public.adjust_song_likes(text, text, integer) to anon, authenticated;
 
 alter table public.servers enable row level security;
@@ -193,6 +215,7 @@ alter table public.messages enable row level security;
 alter table public.songs enable row level security;
 alter table public.traffic_logs enable row level security;
 alter table public.feedback enable row level security;
+alter table public.notifications enable row level security;
 
 drop policy if exists "public_all_servers" on public.servers;
 create policy "public_all_servers" on public.servers for all using (true) with check (true);
@@ -223,10 +246,15 @@ create policy "public_all_traffic_logs" on public.traffic_logs for all using (tr
 drop policy if exists "public_all_feedback" on public.feedback;
 create policy "public_all_feedback" on public.feedback for all using (true) with check (true);
 
+drop policy if exists "public_all_notifications" on public.notifications;
+create policy "public_all_notifications" on public.notifications for all using (true) with check (true);
+
 -- ============================================================
 -- 입력값 무결성 및 보안 제약조건 (악성 URL / 초대용량 DoS 차단)
 -- ============================================================
 do $$ begin alter table public.servers add constraint chk_servers_name_len check (char_length(name) between 1 and 60); exception when duplicate_object then null; end $$;
+do $$ begin alter table public.servers add constraint chk_servers_avatar_len check (char_length(avatar_url) <= 120000); exception when duplicate_object then null; end $$;
+do $$ begin alter table public.servers add constraint chk_servers_desc_len check (char_length(description) <= 200); exception when duplicate_object then null; end $$;
 do $$ begin alter table public.server_members add constraint chk_members_name_len check (char_length(name) between 1 and 40); exception when duplicate_object then null; end $$;
 do $$ begin alter table public.reservations add constraint chk_res_title_len check (char_length(title) between 1 and 100); exception when duplicate_object then null; end $$;
 do $$ begin alter table public.reservations add constraint chk_res_color_hex check (color ~ '^#[0-9a-fA-F]{6}$'); exception when duplicate_object then null; end $$;
@@ -253,5 +281,6 @@ do $$ begin alter publication supabase_realtime add table public.notices; except
 do $$ begin alter publication supabase_realtime add table public.messages; exception when duplicate_object then null; when undefined_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.traffic_logs; exception when duplicate_object then null; when undefined_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.feedback; exception when duplicate_object then null; when undefined_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table public.notifications; exception when duplicate_object then null; when undefined_object then null; end $$;
 
 notify pgrst, 'reload schema';

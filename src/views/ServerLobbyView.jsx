@@ -1,15 +1,53 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Icon } from '../components/Icon.jsx';
+import { ServerAvatar } from '../components/ServerAvatar.jsx';
+import { NotificationCenter } from '../components/NotificationCenter.jsx';
 import { STYLES, helpers } from '../utils/helpers.js';
 import { security } from '../utils/security.js';
 import { supabaseClient } from '../config/supabase.js';
 
-export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, onRefresh, onEnterServer, onCreateServer, onAdminAccess, onOpenFeedback }) => {
+export const ServerLobbyView = React.memo(({
+    servers,
+    dbStatus,
+    isRefreshing,
+    onRefresh,
+    onEnterServer,
+    onCreateServer,
+    onAdminAccess,
+    onOpenFeedback,
+    notifications = [],
+    unreadNotifCount = 0,
+    joinedServers = [],
+    onSelectNotification,
+    onMarkAllNotifsRead,
+    onToggleMuteServer
+}) => {
     const [serverName, setServerName] = useState('');
     const [passcode, setPasscode] = useState('');
+    const [avatarUrl, setAvatarUrl] = useState('');
+    const [description, setDescription] = useState('');
     const [showPasscode, setShowPasscode] = useState(false);
     const [createError, setCreateError] = useState('');
     const [isCreating, setIsCreating] = useState(false);
+    const fileInputRef = useRef(null);
+
+    const handleAvatarPick = async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        try {
+            const compressed = await helpers.compressImageFile(file, 240, 0.82);
+            const clean = security.sanitizeAvatarUrl(compressed);
+            if (!clean) {
+                setCreateError('이미지 용량이 너무 크거나 지원하지 않는 형식입니다.');
+                return;
+            }
+            setAvatarUrl(clean);
+            setCreateError('');
+        } catch (err) {
+            setCreateError(err?.message || '이미지를 불러오지 못했습니다.');
+        }
+    };
 
     const handleCreateSubmit = async (e) => {
         if (e) e.preventDefault();
@@ -38,12 +76,14 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
         setIsCreating(true);
         setCreateError('');
         try {
-            const res = await onCreateServer(name, { passcode });
+            const res = await onCreateServer(name, { passcode, avatarUrl, description });
             if (res && res.error) {
                 setCreateError(res.error);
             } else {
                 setServerName('');
                 setPasscode('');
+                setAvatarUrl('');
+                setDescription('');
             }
         } finally {
             setIsCreating(false);
@@ -61,16 +101,26 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
                         </span>
                         <span className="text-[13px] font-semibold text-[#1D1D1F] tracking-tight">SYNC ON</span>
                     </div>
-                    {onOpenFeedback && (
-                        <button
-                            type="button"
-                            onClick={onOpenFeedback}
-                            className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-[#6EE7B7] hover:bg-[#5EEAD4] text-[#052E1E] text-[12px] font-semibold transition-all"
-                        >
-                            <Icon name="message-square-plus" className="w-3.5 h-3.5" />
-                            <span>의견함</span>
-                        </button>
-                    )}
+                    <div className="flex items-center space-x-2">
+                        <NotificationCenter
+                            notifications={notifications}
+                            unreadCount={unreadNotifCount}
+                            joinedServers={joinedServers}
+                            onSelectNotification={onSelectNotification}
+                            onMarkAllRead={onMarkAllNotifsRead}
+                            onToggleMuteServer={onToggleMuteServer}
+                        />
+                        {onOpenFeedback && (
+                            <button
+                                type="button"
+                                onClick={onOpenFeedback}
+                                className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-[#6EE7B7] hover:bg-[#5EEAD4] text-[#052E1E] text-[12px] font-semibold transition-all active:scale-95"
+                            >
+                                <Icon name="message-square-plus" className="w-3.5 h-3.5" />
+                                <span>의견함</span>
+                            </button>
+                        )}
+                    </div>
                 </div>
             </header>
 
@@ -87,61 +137,98 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
 
                 {/* 새 서버 만들기 (심플 화이트 카드) */}
                 <section aria-labelledby="create-server-heading" className="apple-glass rounded-2xl p-5 sm:p-7 mb-10">
-                    <h2 id="create-server-heading" className="text-xs font-semibold text-[#6E6E73] tracking-tight mb-3">새 서버 만들기</h2>
-                    <form onSubmit={handleCreateSubmit} noValidate className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-                        <div className="md:col-span-5">
-                            <input
-                                id="create-server-name"
-                                type="text"
-                                aria-label="새 서버 제목"
-                                maxLength={40}
-                                className={STYLES.input}
-                                placeholder="서버 제목 (예: 홍대 직장인 밴드)"
-                                value={serverName}
-                                onChange={e => { setServerName(e.target.value); if (createError) setCreateError(''); }}
-                                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleCreateSubmit(); } }}
-                            />
-                        </div>
-                        <div className="md:col-span-4 relative">
-                            <input
-                                id="create-server-passcode"
-                                type={showPasscode ? 'text' : 'password'}
-                                aria-label="입장 비밀번호 (선택)"
-                                maxLength={64}
-                                className={`${STYLES.input} pr-11`}
-                                placeholder="비밀번호 (선택 · 4자 이상)"
-                                value={passcode}
-                                onChange={e => {
-                                    const val = e.target.value;
-                                    setPasscode(val);
-                                    if (createError) setCreateError('');
-                                    if (!serverName.trim() && val.length === 6 && onAdminAccess) {
-                                        security.verifyAdminPasscode(val).then((ok) => {
-                                            if (ok) {
-                                                setPasscode('');
-                                                setCreateError('');
-                                                onAdminAccess();
-                                            }
-                                        });
-                                    }
-                                }}
-                                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleCreateSubmit(); } }}
-                            />
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                        <h2 id="create-server-heading" className="text-xs font-semibold text-[#6E6E73] tracking-tight">새 서버 만들기</h2>
+                        {avatarUrl && (
                             <button
                                 type="button"
-                                onClick={() => setShowPasscode(p => !p)}
-                                aria-label={showPasscode ? '비밀번호 숨기기' : '비밀번호 보기'}
-                                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 text-[#86868B] hover:text-[#1D1D1F]"
+                                onClick={() => setAvatarUrl('')}
+                                className="text-[11px] text-[#86868B] hover:text-[#FF3B30] transition-colors"
                             >
-                                <Icon name={showPasscode ? 'eye-off' : 'eye'} className="w-4 h-4" />
+                                사진 제거
                             </button>
+                        )}
+                    </div>
+                    <form onSubmit={handleCreateSubmit} noValidate className="space-y-2.5">
+                        <div className="flex items-center gap-3">
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept="image/*"
+                                onChange={handleAvatarPick}
+                                className="hidden"
+                            />
+                            <ServerAvatar
+                                server={{ id: 'new', name: serverName || '+', avatarUrl }}
+                                size="md"
+                                editable
+                                onClick={() => fileInputRef.current?.click()}
+                            />
+                            <div className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                                <div className="md:col-span-5">
+                                    <input
+                                        id="create-server-name"
+                                        type="text"
+                                        aria-label="새 서버 제목"
+                                        maxLength={40}
+                                        className={STYLES.input}
+                                        placeholder="서버 제목 (예: 홍대 직장인 밴드)"
+                                        value={serverName}
+                                        onChange={e => { setServerName(e.target.value); if (createError) setCreateError(''); }}
+                                        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleCreateSubmit(); } }}
+                                    />
+                                </div>
+                                <div className="md:col-span-4 relative">
+                                    <input
+                                        id="create-server-passcode"
+                                        type={showPasscode ? 'text' : 'password'}
+                                        aria-label="입장 비밀번호 (선택)"
+                                        maxLength={64}
+                                        className={`${STYLES.input} pr-11`}
+                                        placeholder="비밀번호 (선택 · 4자 이상)"
+                                        value={passcode}
+                                        onChange={e => {
+                                            const val = e.target.value;
+                                            setPasscode(val);
+                                            if (createError) setCreateError('');
+                                            if (!serverName.trim() && val.length === 6 && onAdminAccess) {
+                                                security.verifyAdminPasscode(val).then((ok) => {
+                                                    if (ok) {
+                                                        setPasscode('');
+                                                        setCreateError('');
+                                                        onAdminAccess();
+                                                    }
+                                                });
+                                            }
+                                        }}
+                                        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleCreateSubmit(); } }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPasscode(p => !p)}
+                                        aria-label={showPasscode ? '비밀번호 숨기기' : '비밀번호 보기'}
+                                        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 text-[#86868B] hover:text-[#1D1D1F]"
+                                    >
+                                        <Icon name={showPasscode ? 'eye-off' : 'eye'} className="w-4 h-4" />
+                                    </button>
+                                </div>
+                                <div className="md:col-span-3">
+                                    <button type="submit" disabled={isCreating} className={`w-full ${STYLES.buttonAccent} px-5 py-3 flex items-center justify-center space-x-1.5`}>
+                                        <Icon name="plus" className="w-4 h-4" />
+                                        <span>{isCreating ? '생성 중...' : '서버 만들기'}</span>
+                                    </button>
+                                </div>
+                            </div>
                         </div>
-                        <div className="md:col-span-3">
-                            <button type="submit" disabled={isCreating} className={`w-full ${STYLES.buttonAccent} px-5 py-3 flex items-center justify-center space-x-1.5`}>
-                                <Icon name="plus" className="w-4 h-4" />
-                                <span>{isCreating ? '생성 중...' : '서버 만들기'}</span>
-                            </button>
-                        </div>
+                        <input
+                            type="text"
+                            aria-label="서버 소개 (선택)"
+                            maxLength={120}
+                            className={`${STYLES.input} py-2 text-xs min-h-[38px]`}
+                            placeholder="서버 한 줄 소개 (선택 · 예: 매주 토요일 합주 · 인디/모던록)"
+                            value={description}
+                            onChange={e => setDescription(e.target.value)}
+                        />
                     </form>
                     {createError && <p role="alert" className="text-xs text-[#FF3B30] mt-2 ml-0.5">{createError}</p>}
                 </section>
@@ -183,24 +270,28 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
                         </div>
                     ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {servers.map(srv => {
+                            {servers.map((srv, idx) => {
                                 const locked = Boolean(srv.isLocked || srv.passcodeHash);
                                 const href = helpers.buildServerPath(srv, 'home');
                                 return (
                                     <a
                                         key={srv.id}
                                         href={href}
+                                        style={{ '--stagger': idx }}
+                                        onMouseMove={e => {
+                                            const rect = e.currentTarget.getBoundingClientRect();
+                                            e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+                                            e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
+                                        }}
                                         onClick={e => {
                                             if (!helpers.isPlainLeftClick(e)) return;
                                             e.preventDefault();
                                             onEnterServer(srv);
                                         }}
-                                        className="group apple-bento-card rounded-2xl p-5 flex items-center justify-between gap-3 cursor-pointer text-left no-underline"
+                                        className="group apple-bento-card interactive-card stagger-item rounded-2xl p-5 flex items-center justify-between gap-3 cursor-pointer text-left no-underline"
                                     >
                                         <div className="flex items-center space-x-3.5 min-w-0">
-                                            <div className="w-11 h-11 rounded-xl bg-[#6EE7B7]/35 text-[#052E1E] flex items-center justify-center font-semibold text-base shrink-0">
-                                                {(srv.name || '?').slice(0, 1)}
-                                            </div>
+                                            <ServerAvatar server={srv} size="md" />
                                             <div className="min-w-0">
                                                 <div className="flex items-center space-x-1.5">
                                                     <span className="text-base font-semibold text-[#1D1D1F] truncate">{srv.name}</span>
@@ -210,8 +301,8 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
                                                         </span>
                                                     )}
                                                 </div>
-                                                <div className="text-xs text-[#86868B] mt-0.5">
-                                                    {locked ? '비밀번호 입력 후 입장' : '입장하기'}
+                                                <div className="text-xs text-[#86868B] mt-0.5 truncate">
+                                                    {srv.description || (locked ? '비밀번호 입력 후 입장' : '입장하기')}
                                                 </div>
                                             </div>
                                         </div>

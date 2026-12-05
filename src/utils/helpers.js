@@ -258,6 +258,52 @@ export const copyText = async (text) => {
     }
 };
 
+export const compressImageFile = (file, maxSize = 240, quality = 0.82) => new Promise((resolve, reject) => {
+    if (!file || !String(file.type || '').startsWith('image/')) {
+        reject(new Error('이미지 파일만 업로드할 수 있습니다.'));
+        return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('이미지를 읽지 못했습니다.'));
+    reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('지원하지 않는 이미지 형식입니다.'));
+        img.onload = () => {
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = maxSize;
+                canvas.height = maxSize;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) {
+                    reject(new Error('이미지 처리에 실패했습니다.'));
+                    return;
+                }
+                const sw = img.naturalWidth || img.width || maxSize;
+                const sh = img.naturalHeight || img.height || maxSize;
+                const side = Math.min(sw, sh);
+                const sx = Math.max(0, (sw - side) / 2);
+                const sy = Math.max(0, (sh - side) / 2);
+                ctx.drawImage(img, sx, sy, side, side, 0, 0, maxSize, maxSize);
+                let out = '';
+                try {
+                    out = canvas.toDataURL('image/webp', quality);
+                } catch {}
+                if (!out || !out.startsWith('data:image/webp') || out.length > 100000) {
+                    out = canvas.toDataURL('image/jpeg', Math.min(quality, 0.8));
+                }
+                if (out.length > 110000) {
+                    out = canvas.toDataURL('image/jpeg', 0.62);
+                }
+                resolve(out);
+            } catch (err) {
+                reject(err);
+            }
+        };
+        img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+});
+
 export const isPlainLeftClick = (e) => Boolean(e && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey);
 
 export const helpers = {
@@ -375,6 +421,7 @@ export const helpers = {
     parseAppLocation,
     buildServerPath,
     isPlainLeftClick,
+    compressImageFile,
     formatRelativeTime,
     copyText,
     parseRouteFromPath: (pathname, chatRooms = []) => {

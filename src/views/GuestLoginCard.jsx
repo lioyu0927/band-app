@@ -54,84 +54,86 @@ export const GuestLoginCard = React.memo(({ currentUser, onLogin, onAdminAccess 
     };
 
     return (
-        <section aria-labelledby="guest-login-heading" className="mb-7 apple-glass rounded-2xl p-5 sm:p-7 animate-fade-in">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-                <div className="md:max-w-xs space-y-1">
-                    <h2 id="guest-login-heading" className="text-lg font-semibold text-[#1D1D1F] tracking-tight">
-                        간편 로그인
-                    </h2>
-                    <p id="guest-login-help" className="text-xs sm:text-sm text-[#6E6E73] font-normal leading-relaxed">
-                        이름과 비밀번호(4자 이상)만 입력하면 다른 기기에서도 내 계정으로 이어집니다.
-                    </p>
+        <section aria-labelledby="guest-login-heading" className="mb-4 sm:mb-5 apple-glass rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 animate-fade-in">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mb-2">
+                <h2 id="guest-login-heading" className="text-xs sm:text-sm font-semibold text-[#1D1D1F] tracking-tight shrink-0">
+                    간편 로그인
+                </h2>
+                <p id="guest-login-help" className="text-[11px] text-[#86868B] font-normal leading-snug">
+                    이름과 비밀번호(4자 이상) 입력 시 다른 기기에서도 계정이 이어집니다.
+                </p>
+            </div>
+
+            <form onSubmit={handleSubmit} noValidate>
+                <div className="grid grid-cols-12 gap-1.5 sm:gap-2 items-center">
+                    <div className="col-span-4 sm:col-span-4">
+                        <label htmlFor="guest-name-input" className="sr-only">이름 (닉네임)</label>
+                        <input
+                            id="guest-name-input"
+                            type="text"
+                            autoComplete="username"
+                            maxLength={24}
+                            aria-required="true"
+                            aria-invalid={Boolean(error)}
+                            className={`${STYLES.input} py-1.5 px-3 text-xs sm:text-sm min-h-[36px] sm:min-h-[38px] rounded-lg`}
+                            placeholder="이름"
+                            value={name}
+                            onChange={e => { setName(e.target.value); if (error) setError(''); }}
+                        />
+                    </div>
+                    <div className="col-span-5 sm:col-span-5 relative">
+                        <label htmlFor="guest-password-input" className="sr-only">비밀번호 (4자 이상)</label>
+                        <input
+                            id="guest-password-input"
+                            type={showPassword ? 'text' : 'password'}
+                            autoComplete="current-password"
+                            maxLength={64}
+                            aria-required="true"
+                            aria-invalid={Boolean(error)}
+                            className={`${STYLES.input} py-1.5 px-3 pr-8 text-xs sm:text-sm min-h-[36px] sm:min-h-[38px] rounded-lg`}
+                            placeholder="비밀번호 (4자+)"
+                            value={password}
+                            onChange={e => {
+                                const val = e.target.value;
+                                setPassword(val);
+                                if (error) setError('');
+                                if (!name.trim() && val.length === 6 && onAdminAccess) {
+                                    security.verifyAdminPasscode(val).then((ok) => {
+                                        if (ok) {
+                                            setPassword('');
+                                            onAdminAccess();
+                                        }
+                                    });
+                                }
+                            }}
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setShowPassword(prev => !prev)}
+                            aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
+                            aria-pressed={showPassword}
+                            className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 text-[#86868B] hover:text-[#1D1D1F] rounded-md transition-colors"
+                        >
+                            <Icon name={showPassword ? 'eye-off' : 'eye'} className="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+                    <div className="col-span-3 sm:col-span-3">
+                        <button
+                            type="submit"
+                            disabled={isBusy}
+                            className={`w-full px-2 sm:px-3 py-1.5 min-h-[36px] sm:min-h-[38px] rounded-lg text-xs sm:text-sm ${STYLES.buttonAccent}`}
+                        >
+                            {isBusy ? '확인 중' : '시작하기'}
+                        </button>
+                    </div>
                 </div>
 
-                <form onSubmit={handleSubmit} noValidate className="flex-1 md:max-w-lg">
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start">
-                        <div className="sm:col-span-4">
-                            <label htmlFor="guest-name-input" className="sr-only">이름 (닉네임)</label>
-                            <input
-                                id="guest-name-input"
-                                type="text"
-                                autoComplete="username"
-                                maxLength={24}
-                                aria-required="true"
-                                aria-invalid={Boolean(error)}
-                                className={STYLES.input}
-                                placeholder="이름 (예: 김기타)"
-                                value={name}
-                                onChange={e => { setName(e.target.value); if (error) setError(''); }}
-                            />
-                        </div>
-                        <div className="sm:col-span-5 relative">
-                            <label htmlFor="guest-password-input" className="sr-only">비밀번호 (4자 이상)</label>
-                            <input
-                                id="guest-password-input"
-                                type={showPassword ? 'text' : 'password'}
-                                autoComplete="current-password"
-                                maxLength={64}
-                                aria-required="true"
-                                aria-invalid={Boolean(error)}
-                                className={`${STYLES.input} pr-10`}
-                                placeholder="비밀번호 (4자 이상)"
-                                value={password}
-                                onChange={e => {
-                                    const val = e.target.value;
-                                    setPassword(val);
-                                    if (error) setError('');
-                                    if (!name.trim() && val.length === 6 && onAdminAccess) {
-                                        security.verifyAdminPasscode(val).then((ok) => {
-                                            if (ok) {
-                                                setPassword('');
-                                                onAdminAccess();
-                                            }
-                                        });
-                                    }
-                                }}
-                            />
-                            <button
-                                type="button"
-                                onClick={() => setShowPassword(prev => !prev)}
-                                aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
-                                aria-pressed={showPassword}
-                                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 text-[#86868B] hover:text-[#1D1D1F] rounded-lg transition-colors"
-                            >
-                                <Icon name={showPassword ? 'eye-off' : 'eye'} className="w-4 h-4" />
-                            </button>
-                        </div>
-                        <div className="sm:col-span-3">
-                            <button type="submit" disabled={isBusy} className={`w-full px-4 py-3 ${STYLES.buttonAccent}`}>
-                                {isBusy ? '확인 중' : '시작하기'}
-                            </button>
-                        </div>
-                    </div>
-
-                    {error && (
-                        <p id="guest-login-error" role="alert" aria-live="assertive" className="text-xs font-medium text-[#FF3B30] mt-2 ml-0.5">
-                            {error}
-                        </p>
-                    )}
-                </form>
-            </div>
+                {error && (
+                    <p id="guest-login-error" role="alert" aria-live="assertive" className="text-[11px] font-medium text-[#FF3B30] mt-1.5 ml-0.5">
+                        {error}
+                    </p>
+                )}
+            </form>
         </section>
     );
 });

@@ -19,6 +19,16 @@ export const sanitizeHttpsUrl = (raw) => {
     }
 };
 
+export const sanitizeAvatarUrl = (raw) => {
+    const str = String(raw ?? '').trim();
+    if (!str) return '';
+    if (str.startsWith('data:')) {
+        if (str.length > 120000) return '';
+        return /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(str) ? str : '';
+    }
+    return sanitizeHttpsUrl(str);
+};
+
 export const sanitizeHexColor = (raw, fallback = '#6366f1') => {
     const str = String(raw ?? '').trim();
     return /^#[0-9a-fA-F]{6}$/.test(str) ? str : fallback;
@@ -87,6 +97,7 @@ export const isOwner = (ownerName, currentUser) => {
 export const security = {
     clampText,
     sanitizeHttpsUrl,
+    sanitizeAvatarUrl,
     sanitizeHexColor,
     timingSafeEqual,
     sha256Hex,

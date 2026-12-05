@@ -51,7 +51,7 @@ export const ChatRoomView = React.memo(({ serverName, messages, onSendMessage, o
                                     </span>
                                 </div>
                             )}
-                            <div className={`flex flex-col ${isMineMsg ? 'items-end' : 'items-start'}`}>
+                            <div className={`flex flex-col animate-msg-pop ${isMineMsg ? 'items-end' : 'items-start'}`}>
                                 {!isMineMsg && <div className="text-[11px] font-medium text-[#6E6E73] mb-1 ml-2">{m.sender}</div>}
                                 <div className={`flex items-end gap-1.5 max-w-[85%] sm:max-w-[75%] ${isMineMsg ? 'flex-row-reverse' : 'flex-row'}`}>
                                     <div className={`px-3.5 py-2 rounded-2xl ${

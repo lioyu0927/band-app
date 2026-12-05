@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Icon } from '../components/Icon.jsx';
 import { ModalLayout } from '../components/Common.jsx';
+import { ServerAvatar } from '../components/ServerAvatar.jsx';
+import { ServerProfileModal } from '../components/Modals.jsx';
 import { STYLES, helpers } from '../utils/helpers.js';
 import { supabaseClient } from '../config/supabase.js';
 import { isDbSetupError } from '../utils/mappers.js';
 import { trafficTracker, TRAFFIC_STORAGE_KEY } from '../utils/traffic.js';
+import { deriveNotificationsFromWorkspace, readLocalNotifications } from '../utils/notifications.js';
 import {
     FEEDBACK_CATEGORIES,
     FEEDBACK_MOODS,
@@ -20,18 +23,21 @@ import {
     HourlyTrafficBarChart,
     DbDistributionDonutChart,
     ServerActivityChart,
-    RouteBreakdownBars
+    RouteBreakdownBars,
+    AllTablesVisualizationBoard
 } from './AdminCharts.jsx';
 
-export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServer, onCreateServer, onRenameServer, onPurgeServer, onRefreshGlobalServers, addToast }) => {
+export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServer, onCreateServer, onRenameServer, onUpdateServerProfile, onPurgeServer, onRefreshGlobalServers, addToast }) => {
     const [activeTab, setActiveTab] = useState('overview');
     const [selectedTable, setSelectedTable] = useState('servers');
+    const [dbViewMode, setDbViewMode] = useState('all'); // 'all' | 'single'
     const [serverFilter, setServerFilter] = useState('all');
     const [searchQuery, setSearchQuery] = useState('');
     const [inspectedRow, setInspectedRow] = useState(null);
     const [newServerName, setNewServerName] = useState('');
     const [editingServerId, setEditingServerId] = useState(null);
     const [editingServerName, setEditingServerName] = useState('');
+    const [profileEditServer, setProfileEditServer] = useState(null);
     const [isLoadingSnapshot, setIsLoadingSnapshot] = useState(false);
     const [isLive, setIsLive] = useState(true);
     const [confirmDeleteKey, setConfirmDeleteKey] = useState(null);
@@ -45,6 +51,7 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
         songs: [],
         notices: [],
         messages: [],
+        notifications: [],
         traffic_logs: [],
         feedback: []
     });
@@ -122,7 +129,9 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                 });
             }
             (safeRead(`${p}reservations`, []) || []).forEach(r => reservations.push({ ...r, server_id: srv.id }));
-            (safeRead(`${p}coordinations`, []) || []).forEach(c => coordinations.push({ ...c, server_id: srv.id }));
+            (safeRead(`${p}coordinations`, []) || [])
+                .filter(c => String(c.server_id || srv.id) !== '__server_meta__')
+                .forEach(c => coordinations.push({ ...c, server_id: srv.id }));
             (safeRead(`${p}songs`, []) || []).forEach(s => songs.push({ ...s, server_id: srv.id }));
             (safeRead(`${p}notices`, []) || []).forEach(n => notices.push({ ...n, server_id: srv.id }));
             const msgMap = safeRead(`${p}messages`, {});
@@ -133,6 +142,28 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
             }
         });
 
+        const derivedNotifs = [];
+        list.forEach(srv => {
+            const srvNotices = notices.filter(n => String(n.server_id) === String(srv.id));
+            const srvSongs = songs.filter(s => String(s.server_id) === String(srv.id));
+            derivedNotifs.push(
+                ...deriveNotificationsFromWorkspace({ server: srv, notices: srvNotices, songs: srvSongs }).map(n => ({
+                    ...n,
+                    server_id: n.serverId,
+                    server_name: n.serverName,
+                    target_user: n.targetUser,
+                    target_view: n.targetView,
+                    target_id: n.targetId,
+                    created_at: new Date(n.createdAt).toISOString()
+                }))
+            );
+        });
+        const localNotifs = readLocalNotifications();
+        const notifMap = new Map();
+        [...localNotifs, ...derivedNotifs].forEach(n => {
+            if (n && n.id && !notifMap.has(String(n.id))) notifMap.set(String(n.id), n);
+        });
+
         return {
             servers: list,
             server_members,
@@ -141,6 +172,7 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
             songs,
             notices,
             messages,
+            notifications: Array.from(notifMap.values()),
             traffic_logs: trafficTracker.getLocalLogs(),
             feedback: readLocalFeedback()
         };
@@ -188,13 +220,45 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                         ? [...rows, ...localSnap.traffic_logs.filter(l => !rows.some(r => r.id === l.id))].slice(0, 400)
                         : tbl.id === 'feedback'
                             ? [...rows, ...localSnap.feedback.filter(f => !rows.some(r => r.id === f.id))].slice(0, 300)
-                            : rows;
+                            : tbl.id === 'coordinations'
+                                ? rows.filter(r => String(r.server_id || '') !== '__server_meta__')
+                                : tbl.id === 'notifications'
+                                    ? [...rows, ...localSnap.notifications.filter(n => !rows.some(r => r.id === n.id))].slice(0, 300)
+                                    : rows;
                     nextHealth[tbl.id] = { status: 'connected', count: nextData[tbl.id].length, latency: ms };
                 }
             } catch (e) {
                 nextHealth[tbl.id] = { status: 'error', count: (localSnap[tbl.id] || []).length, latency: 0, message: e?.message || '연결 오류' };
             }
         }));
+
+        // Supabase notices/songs 기반 notifications 보강
+        const srvById = Object.fromEntries((nextData.servers || []).map(s => [String(s.id), s]));
+        const derivedRemoteNotifs = [];
+        (nextData.servers || []).forEach(srv => {
+            const sn = (nextData.notices || []).filter(n => String(n.server_id || '') === String(srv.id));
+            const ss = (nextData.songs || []).filter(s => String(s.server_id || '') === String(srv.id));
+            derivedRemoteNotifs.push(
+                ...deriveNotificationsFromWorkspace({ server: srv, notices: sn, songs: ss }).map(n => ({
+                    ...n,
+                    server_id: n.serverId,
+                    server_name: n.serverName || srvById[n.serverId]?.name || '',
+                    target_user: n.targetUser,
+                    target_view: n.targetView,
+                    target_id: n.targetId,
+                    created_at: new Date(n.createdAt).toISOString()
+                }))
+            );
+        });
+        const mergedNotifMap = new Map();
+        [...(nextData.notifications || []), ...derivedRemoteNotifs].forEach(n => {
+            if (n && n.id && !mergedNotifMap.has(String(n.id))) mergedNotifMap.set(String(n.id), n);
+        });
+        nextData.notifications = Array.from(mergedNotifMap.values())
+            .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+        if (nextHealth.notifications) {
+            nextHealth.notifications = { ...nextHealth.notifications, count: nextData.notifications.length };
+        }
 
         const totalLatency = Math.max(1, Math.round(performance.now() - startAll));
         setTableData(nextData);
@@ -505,6 +569,7 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
 
     const tabs = [
         { id: 'overview', label: '실시간 모니터링', icon: 'activity' },
+        { id: 'tables_viz', label: '전체 테이블 시각화', icon: 'bar-chart-3' },
         { id: 'feedback', label: '사용자 의견함', icon: 'inbox', badge: openFeedbackCount },
         { id: 'servers', label: '서버 관리', icon: 'server' },
         { id: 'database', label: 'DB 탐색기', icon: 'database' },
@@ -646,6 +711,21 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                             )}
                         </div>
                     </div>
+                )}
+
+                {activeTab === 'tables_viz' && (
+                    <AllTablesVisualizationBoard
+                        tableData={tableData}
+                        tableHealth={tableHealth}
+                        servers={servers}
+                        serverFilter={serverFilter}
+                        onChangeServerFilter={setServerFilter}
+                        onInspectTable={(tblId) => {
+                            setSelectedTable(tblId);
+                            setDbViewMode('single');
+                            setActiveTab('database');
+                        }}
+                    />
                 )}
 
                 {activeTab === 'feedback' && (
@@ -799,27 +879,39 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                                             <button type="button" onClick={() => setEditingServerId(null)} className="px-3 py-2 text-xs text-[#6E6E73] hover:text-[#1D1D1F]">취소</button>
                                                         </div>
                                                     ) : (
-                                                        <div>
-                                                            <div className="flex items-center space-x-2">
-                                                                <span className="w-2 h-2 rounded-full bg-[#10B981]"></span>
-                                                                <span className="text-base font-semibold text-[#1D1D1F] truncate">{srv.name}</span>
-                                                                {(srv.isLocked || srv.passcodeHash || srv.passcode_hash) && (
-                                                                    <span className="inline-flex items-center text-[#86868B]" title="비밀번호 보호 서버"><Icon name="lock" className="w-3.5 h-3.5" /></span>
+                                                        <div className="flex items-center gap-3.5 min-w-0">
+                                                            <ServerAvatar server={{ ...srv, avatarUrl: srv.avatarUrl || srv.avatar_url }} size="md" />
+                                                            <div className="min-w-0 flex-1">
+                                                                <div className="flex items-center space-x-2">
+                                                                    <span className="w-2 h-2 rounded-full bg-[#10B981] shrink-0"></span>
+                                                                    <span className="text-base font-semibold text-[#1D1D1F] truncate">{srv.name}</span>
+                                                                    {(srv.isLocked || srv.passcodeHash || srv.passcode_hash) && (
+                                                                        <span className="inline-flex items-center text-[#86868B]" title="비밀번호 보호 서버"><Icon name="lock" className="w-3.5 h-3.5" /></span>
+                                                                    )}
+                                                                </div>
+                                                                {srv.description && (
+                                                                    <p className="text-xs text-[#6E6E73] truncate mt-0.5">{srv.description}</p>
                                                                 )}
-                                                            </div>
-                                                            <div className="flex flex-wrap gap-2 mt-2 text-[11px] text-[#6E6E73] tabular-nums">
-                                                                <span className="px-2 py-0.5 rounded-full bg-white">계정 {countOf('server_members')}</span>
-                                                                <span className="px-2 py-0.5 rounded-full bg-white">예약 {countOf('reservations')}</span>
-                                                                <span className="px-2 py-0.5 rounded-full bg-white">조율 {countOf('coordinations')}</span>
-                                                                <span className="px-2 py-0.5 rounded-full bg-white">추천곡 {countOf('songs')}</span>
-                                                                <span className="px-2 py-0.5 rounded-full bg-white">소식 {countOf('notices')}</span>
-                                                                <span className="px-2 py-0.5 rounded-full bg-white">채팅 {countOf('messages')}</span>
+                                                                <div className="flex flex-wrap gap-2 mt-2 text-[11px] text-[#6E6E73] tabular-nums">
+                                                                    <span className="px-2 py-0.5 rounded-full bg-white">계정 {countOf('server_members')}</span>
+                                                                    <span className="px-2 py-0.5 rounded-full bg-white">예약 {countOf('reservations')}</span>
+                                                                    <span className="px-2 py-0.5 rounded-full bg-white">조율 {countOf('coordinations')}</span>
+                                                                    <span className="px-2 py-0.5 rounded-full bg-white">추천곡 {countOf('songs')}</span>
+                                                                    <span className="px-2 py-0.5 rounded-full bg-white">소식 {countOf('notices')}</span>
+                                                                    <span className="px-2 py-0.5 rounded-full bg-white">채팅 {countOf('messages')}</span>
+                                                                </div>
                                                             </div>
                                                         </div>
                                                     )}
                                                 </div>
                                                 {!isEditing && (
-                                                    <div className="flex items-center space-x-2 shrink-0">
+                                                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                                        {onUpdateServerProfile && (
+                                                            <button type="button" onClick={() => setProfileEditServer({ ...srv, avatarUrl: srv.avatarUrl || srv.avatar_url })} className="px-3 py-2 rounded-full bg-white hover:bg-[#E8E8ED] text-xs font-medium text-[#1D1D1F] inline-flex items-center space-x-1">
+                                                                <Icon name="camera" className="w-3.5 h-3.5" />
+                                                                <span>프로필</span>
+                                                            </button>
+                                                        )}
                                                         <button type="button" onClick={() => { setEditingServerId(srv.id); setEditingServerName(srv.name); }} className="px-3 py-2 rounded-full bg-white hover:bg-[#E8E8ED] text-xs font-medium text-[#1D1D1F] inline-flex items-center space-x-1">
                                                             <Icon name="edit-3" className="w-3.5 h-3.5" />
                                                             <span>이름 변경</span>
@@ -857,6 +949,91 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
 
                 {activeTab === 'database' && (
                     <div className="space-y-5 animate-fade-in">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="inline-flex p-1 rounded-full bg-white border border-black/[0.06]">
+                                <button
+                                    type="button"
+                                    onClick={() => setDbViewMode('all')}
+                                    className={`px-3.5 py-1.5 rounded-full text-xs font-medium inline-flex items-center space-x-1.5 transition-all ${dbViewMode === 'all' ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold' : 'text-[#6E6E73] hover:text-[#1D1D1F]'}`}
+                                >
+                                    <Icon name="layout-grid" className="w-3.5 h-3.5" />
+                                    <span>전체 테이블 한눈에 보기 ({ADMIN_TABLES.length})</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setDbViewMode('single')}
+                                    className={`px-3.5 py-1.5 rounded-full text-xs font-medium inline-flex items-center space-x-1.5 transition-all ${dbViewMode === 'single' ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold' : 'text-[#6E6E73] hover:text-[#1D1D1F]'}`}
+                                >
+                                    <Icon name="table-2" className="w-3.5 h-3.5" />
+                                    <span>개별 테이블 상세</span>
+                                </button>
+                            </div>
+                            <select aria-label="서버별 필터" className={`${STYLES.input} sm:w-52 py-2`} value={serverFilter} onChange={e => setServerFilter(e.target.value)}>
+                                <option value="all">전체 서버</option>
+                                {(tableData.servers || []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                            </select>
+                        </div>
+
+                        {dbViewMode === 'all' ? (
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                {ADMIN_TABLES.map(tbl => {
+                                    const rawList = tableData[tbl.id] || [];
+                                    const scopedList = serverFilter === 'all' || tbl.id === 'servers'
+                                        ? (serverFilter !== 'all' && tbl.id === 'servers' ? rawList.filter(r => String(r.id) === String(serverFilter)) : rawList)
+                                        : rawList.filter(r => String(r.server_id || '') === String(serverFilter));
+                                    return (
+                                        <div key={tbl.id} className={`${STYLES.card} p-4 sm:p-5 flex flex-col justify-between`}>
+                                            <div>
+                                                <div className="flex items-center justify-between gap-2 mb-3">
+                                                    <div className="flex items-center space-x-2 min-w-0">
+                                                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: tbl.color }}></span>
+                                                        <h4 className="text-sm font-semibold text-[#1D1D1F] truncate">{tbl.label}</h4>
+                                                        <code className="text-[10px] font-mono text-[#86868B] bg-[#F5F5F7] px-1.5 py-0.5 rounded">{tbl.id}</code>
+                                                    </div>
+                                                    <div className="flex items-center space-x-2 shrink-0">
+                                                        <span className="text-xs font-semibold text-[#1D1D1F] tabular-nums">{scopedList.length}건</span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { setSelectedTable(tbl.id); setDbViewMode('single'); }}
+                                                            className="text-[11px] font-medium text-[#047857] hover:underline"
+                                                        >
+                                                            전체 보기 →
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                {scopedList.length === 0 ? (
+                                                    <p className="text-xs text-[#86868B] py-5 text-center bg-[#F5F5F7] rounded-xl">레코드 없음</p>
+                                                ) : (
+                                                    <div className="divide-y divide-black/[0.05] rounded-xl bg-[#F5F5F7] px-3">
+                                                        {scopedList.slice(0, 4).map((row, rIdx) => {
+                                                            const primary = row.title || row.name || row.text || row.event_type || row.content || row.id || '-';
+                                                            const secondary = row.server_id ? (serverNameMap[row.server_id] || row.server_id) : (row.code || '');
+                                                            return (
+                                                                <div key={row.id || rIdx} className="py-2 flex items-center justify-between gap-2 text-xs">
+                                                                    <div className="min-w-0 flex items-center gap-2">
+                                                                        {secondary && <span className="text-[10px] text-[#86868B] shrink-0">[{secondary}]</span>}
+                                                                        <span className="text-[#1D1D1F] font-medium truncate">{String(primary)}</span>
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setInspectedRow({ table: tbl.id, row })}
+                                                                        className="text-[11px] text-[#6E6E73] hover:text-[#1D1D1F] shrink-0"
+                                                                    >
+                                                                        상세
+                                                                    </button>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                        <>
                         <div className="flex flex-wrap gap-2">
                             {ADMIN_TABLES.map(tbl => {
                                 const active = selectedTable === tbl.id;
@@ -879,12 +1056,6 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                         <Icon name="search" className="w-4 h-4" />
                                     </span>
                                 </div>
-                                {selectedTable !== 'servers' && (
-                                    <select aria-label="서버별 필터" className={`${STYLES.input} sm:w-52`} value={serverFilter} onChange={e => setServerFilter(e.target.value)}>
-                                        <option value="all">전체 서버</option>
-                                        {(tableData.servers || []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                    </select>
-                                )}
                                 {selectedTable === 'traffic_logs' && (
                                     <button type="button" onClick={handleClearTrafficLogs} className="px-4 py-2 rounded-full bg-[#FF3B30]/10 hover:bg-[#FF3B30]/20 text-xs font-medium text-[#FF3B30] shrink-0">
                                         트래픽 로그 비우기
@@ -940,6 +1111,8 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                 )}
                             </div>
                         </div>
+                        </>
+                        )}
                     </div>
                 )}
 
@@ -1015,6 +1188,18 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                     </div>
                 )}
             </main>
+
+            {profileEditServer && onUpdateServerProfile && (
+                <ServerProfileModal
+                    server={profileEditServer}
+                    onSave={async (payload) => {
+                        const res = await onUpdateServerProfile(profileEditServer.id, payload);
+                        fetchAllTables(true);
+                        return res;
+                    }}
+                    onClose={() => setProfileEditServer(null)}
+                />
+            )}
 
             {inspectedRow && (
                 <ModalLayout

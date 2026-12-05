@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Icon } from './Icon.jsx';
 import { ModalLayout } from './Common.jsx';
+import { ServerAvatar } from './ServerAvatar.jsx';
 import { STYLES, helpers } from '../utils/helpers.js';
 import { security } from '../utils/security.js';
 import { FEEDBACK_CATEGORIES, FEEDBACK_MOODS } from '../utils/feedback.js';
@@ -784,6 +785,375 @@ export const FeedbackModal = ({ currentUserName = '', server = null, onSubmitFee
 
                 {error && <p role="alert" className="text-xs font-medium text-[#FF3B30] ml-0.5">{error}</p>}
             </form>
+        </ModalLayout>
+    );
+};
+
+const AVATAR_PRESETS = [
+    { id: 'rock', label: '록/밴드', emoji: '🎸', from: '#10B981', to: '#047857' },
+    { id: 'drum', label: '드럼/리듬', emoji: '🥁', from: '#6366F1', to: '#4338CA' },
+    { id: 'keys', label: '건반/재즈', emoji: '🎹', from: '#0EA5E9', to: '#0369A1' },
+    { id: 'vocal', label: '어쿠스틱', emoji: '🎤', from: '#EC4899', to: '#BE185D' },
+    { id: 'fire', label: '들불/인디', emoji: '🔥', from: '#F59E0B', to: '#D97706' },
+    { id: 'night', label: '나이트합주', emoji: '🌙', from: '#1D1D1F', to: '#3F3F46' }
+];
+
+const buildPresetAvatarDataUrl = (preset) => {
+    try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 160;
+        canvas.height = 160;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return '';
+        const grad = ctx.createLinearGradient(0, 0, 160, 160);
+        grad.addColorStop(0, preset.from);
+        grad.addColorStop(1, preset.to);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 160, 160);
+        ctx.font = '72px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(preset.emoji, 80, 86);
+        return canvas.toDataURL('image/png');
+    } catch {
+        return '';
+    }
+};
+
+export const ServerProfileModal = ({ server, onSave, onClose }) => {
+    const [name, setName] = useState(server?.name || '');
+    const [description, setDescription] = useState(server?.description || '');
+    const [avatarUrl, setAvatarUrl] = useState(server?.avatarUrl || '');
+    const [urlDraft, setUrlDraft] = useState(() => (server?.avatarUrl && !server.avatarUrl.startsWith('data:') ? server.avatarUrl : ''));
+    const [isUploading, setIsUploading] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
+    const [error, setError] = useState('');
+    const fileInputRef = useRef(null);
+
+    const previewServer = useMemo(() => ({
+        ...server,
+        name: name.trim() || server?.name || '밴드 서버',
+        avatarUrl
+    }), [server, name, avatarUrl]);
+
+    const handleFileChange = async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+        setIsUploading(true);
+        setError('');
+        try {
+            const compressed = await helpers.compressImageFile(file, 240, 0.82);
+            const clean = security.sanitizeAvatarUrl(compressed);
+            if (!clean) {
+                setError('이미지 용량이 너무 크거나 지원하지 않는 형식입니다.');
+                return;
+            }
+            setAvatarUrl(clean);
+            setUrlDraft('');
+        } catch (err) {
+            setError(err?.message || '이미지를 불러오지 못했습니다.');
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
+    const handleApplyUrl = () => {
+        const clean = security.sanitizeHttpsUrl(urlDraft);
+        if (!clean) {
+            setError('https:// 로 시작하는 올바른 이미지 주소를 입력해 주세요.');
+            return;
+        }
+        setError('');
+        setAvatarUrl(clean);
+    };
+
+    const handleSubmit = async (e) => {
+        if (e) e.preventDefault();
+        const cleanName = security.clampText(name.trim(), 40);
+        if (!cleanName) {
+            setError('서버 이름을 입력해 주세요.');
+            return;
+        }
+        setIsSaving(true);
+        setError('');
+        try {
+            const res = await onSave({
+                name: cleanName,
+                avatarUrl: security.sanitizeAvatarUrl(avatarUrl),
+                description: security.clampText(description.trim(), 160)
+            });
+            if (res && res.error) {
+                setError(res.error);
+                return;
+            }
+            onClose();
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    return (
+        <ModalLayout
+            title="서버 프로필 설정"
+            description="서버 목록과 상단 프로필에 표시될 사진, 이름, 소개를 설정합니다."
+            onClose={onClose}
+            footer={
+                <>
+                    <button type="button" onClick={onClose} className="flex-1 py-3.5 text-sm font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors">취소</button>
+                    <button type="button" onClick={handleSubmit} disabled={isSaving || isUploading} className={`flex-[2] py-3.5 ${STYLES.buttonAccent}`}>
+                        {isSaving ? '저장 중...' : '저장하기'}
+                    </button>
+                </>
+            }
+        >
+            <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="flex items-center gap-4 p-3.5 rounded-2xl bg-[#F5F5F7]">
+                    <ServerAvatar server={previewServer} size="lg" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept="image/*"
+                                onChange={handleFileChange}
+                                className="hidden"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                disabled={isUploading}
+                                className="px-3 py-1.5 rounded-xl bg-[#1D1D1F] text-white text-xs font-medium hover:bg-[#333336] transition-colors inline-flex items-center space-x-1.5"
+                            >
+                                <Icon name="image" className="w-3.5 h-3.5" />
+                                <span>{isUploading ? '처리 중...' : '사진 업로드'}</span>
+                            </button>
+                            {avatarUrl && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setAvatarUrl(''); setUrlDraft(''); }}
+                                    className="px-2.5 py-1.5 rounded-xl bg-white text-[#6E6E73] hover:text-[#FF3B30] text-xs font-medium transition-colors"
+                                >
+                                    사진 제거
+                                </button>
+                            )}
+                        </div>
+                        <p className="text-[11px] text-[#86868B]">정사각형으로 자동 맞춤·압축됩니다.</p>
+                    </div>
+                </div>
+
+                <div>
+                    <span className={STYLES.label}>기본 아이콘 프리셋</span>
+                    <div className="grid grid-cols-6 gap-2">
+                        {AVATAR_PRESETS.map(p => (
+                            <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => {
+                                    const dataUrl = buildPresetAvatarDataUrl(p);
+                                    if (dataUrl) {
+                                        setAvatarUrl(dataUrl);
+                                        setUrlDraft('');
+                                        setError('');
+                                    }
+                                }}
+                                title={p.label}
+                                aria-label={`${p.label} 아이콘 선택`}
+                                className="h-11 rounded-xl flex items-center justify-center text-lg shadow-sm hover:scale-105 active:scale-95 transition-transform border border-black/[0.06]"
+                                style={{ background: `linear-gradient(135deg, ${p.from}, ${p.to})` }}
+                            >
+                                <span>{p.emoji}</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div>
+                    <label htmlFor="server-avatar-url-input" className={STYLES.label}>이미지 URL 직접 입력 (선택)</label>
+                    <div className="flex gap-2">
+                        <input
+                            id="server-avatar-url-input"
+                            type="url"
+                            className={`${STYLES.input} py-2.5 text-xs`}
+                            placeholder="https://example.com/band-photo.jpg"
+                            value={urlDraft}
+                            onChange={e => setUrlDraft(e.target.value)}
+                        />
+                        <button
+                            type="button"
+                            onClick={handleApplyUrl}
+                            className="px-3.5 py-2 rounded-xl bg-[#E8E8ED] hover:bg-[#DCDCE2] text-xs font-medium text-[#1D1D1F] shrink-0"
+                        >
+                            적용
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label htmlFor="server-profile-name" className={STYLES.label}>서버 이름</label>
+                    <input
+                        id="server-profile-name"
+                        type="text"
+                        maxLength={40}
+                        className={STYLES.input}
+                        placeholder="서버 이름을 입력하세요"
+                        value={name}
+                        onChange={e => { setName(e.target.value); if (error) setError(''); }}
+                    />
+                </div>
+
+                <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                        <label htmlFor="server-profile-desc" className="text-xs font-medium text-[#6E6E73] ml-0.5">서버 한 줄 소개 / 기타 정보 (선택)</label>
+                        <span className="text-[11px] text-[#86868B] tabular-nums">{description.length} / 160</span>
+                    </div>
+                    <textarea
+                        id="server-profile-desc"
+                        maxLength={160}
+                        className={`${STYLES.input} h-20 resize-none`}
+                        placeholder="예: 매주 토요일 오후 4시 홍대 합주 · 인디/모던록 밴드"
+                        value={description}
+                        onChange={e => setDescription(e.target.value)}
+                    />
+                </div>
+
+                {error && <p role="alert" className="text-xs font-medium text-[#FF3B30] ml-0.5">{error}</p>}
+            </form>
+        </ModalLayout>
+    );
+};
+
+export const ServerShareModal = ({ server, currentView = 'home', onClose, onCopied }) => {
+    const [scope, setScope] = useState(currentView && currentView !== 'home' ? 'current' : 'home');
+    const [copiedType, setCopiedType] = useState(null);
+
+    const targetView = scope === 'current' && currentView ? currentView : 'home';
+    const shareUrl = typeof window !== 'undefined'
+        ? `${window.location.origin}${helpers.buildServerPath(server, targetView)}`
+        : '';
+
+    const isLocked = Boolean(server?.isLocked || server?.passcodeHash);
+    const inviteText = [
+        `[${server?.name || 'SYNC ON'}] 밴드 공간에 초대합니다!`,
+        server?.description ? `· ${server.description}` : '',
+        isLocked ? '· 입장 비밀번호가 설정된 서버입니다.' : '',
+        `· 바로가기: ${shareUrl}`
+    ].filter(Boolean).join('\n');
+
+    const handleCopy = async (text, type) => {
+        const ok = await helpers.copyText(text);
+        if (ok) {
+            setCopiedType(type);
+            setTimeout(() => setCopiedType(null), 1800);
+        }
+        if (onCopied) onCopied(ok, type);
+    };
+
+    const handleNativeShare = async () => {
+        if (!navigator.share) return;
+        try {
+            await navigator.share({
+                title: `${server?.name || 'SYNC ON'} · 밴드 아지트`,
+                text: server?.description || `${server?.name} 합주 공간에 참여하세요.`,
+                url: shareUrl
+            });
+        } catch {}
+    };
+
+    return (
+        <ModalLayout
+            title="서버 링크 공유"
+            description="링크를 복사해 팀원들에게 공유하면 바로 입장할 수 있습니다."
+            onClose={onClose}
+            footer={
+                <button type="button" onClick={onClose} className={`w-full py-3.5 ${STYLES.buttonPrimary}`}>닫기</button>
+            }
+        >
+            <div className="space-y-4">
+                <div className="p-4 rounded-2xl bg-[#F5F5F7] flex items-center gap-3.5">
+                    <ServerAvatar server={server} size="md" />
+                    <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                            <span className="text-base font-semibold text-[#1D1D1F] truncate">{server?.name}</span>
+                            {isLocked && <Icon name="lock" className="w-3.5 h-3.5 text-[#86868B] shrink-0" />}
+                        </div>
+                        <p className="text-xs text-[#6E6E73] truncate mt-0.5">
+                            {server?.description || `초대 코드 #${server?.code || ''}`}
+                        </p>
+                    </div>
+                </div>
+
+                {currentView && currentView !== 'home' && (
+                    <div className="flex p-1 rounded-full bg-[#F5F5F7]">
+                        <button
+                            type="button"
+                            onClick={() => setScope('home')}
+                            className={`flex-1 py-2 rounded-full text-xs font-medium transition-all ${scope === 'home' ? 'bg-white text-[#1D1D1F] font-semibold shadow-sm' : 'text-[#6E6E73]'}`}
+                        >
+                            서버 홈 링크
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setScope('current')}
+                            className={`flex-1 py-2 rounded-full text-xs font-medium transition-all ${scope === 'current' ? 'bg-white text-[#1D1D1F] font-semibold shadow-sm' : 'text-[#6E6E73]'}`}
+                        >
+                            현재 메뉴 바로가기
+                        </button>
+                    </div>
+                )}
+
+                <div>
+                    <label htmlFor="share-server-url-box" className={STYLES.label}>초대 URL</label>
+                    <div className="flex items-center gap-2">
+                        <input
+                            id="share-server-url-box"
+                            type="text"
+                            readOnly
+                            value={shareUrl}
+                            onFocus={e => e.target.select()}
+                            className={`${STYLES.input} font-mono text-xs bg-[#F5F5F7]`}
+                        />
+                        <button
+                            type="button"
+                            onClick={() => handleCopy(shareUrl, 'url')}
+                            className={`px-4 py-3 rounded-xl text-xs font-semibold shrink-0 min-h-[44px] inline-flex items-center space-x-1.5 transition-all ${
+                                copiedType === 'url'
+                                    ? 'bg-[#052E1E] text-[#6EE7B7] animate-copy-pop'
+                                    : 'bg-[#6EE7B7] hover:bg-[#5EEAD4] text-[#052E1E]'
+                            }`}
+                        >
+                            <Icon name={copiedType === 'url' ? 'check' : 'copy'} className="w-3.5 h-3.5" />
+                            <span>{copiedType === 'url' ? '복사됨' : '복사'}</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                        type="button"
+                        onClick={() => handleCopy(inviteText, 'invite')}
+                        className={`py-3 px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center space-x-1.5 transition-all ${
+                            copiedType === 'invite'
+                                ? 'bg-[#052E1E] text-[#6EE7B7] animate-copy-pop'
+                                : 'bg-[#F5F5F7] hover:bg-[#E8E8ED] text-[#1D1D1F]'
+                        }`}
+                    >
+                        <Icon name={copiedType === 'invite' ? 'check' : 'message-square-plus'} className="w-4 h-4" />
+                        <span>{copiedType === 'invite' ? '초대 문구 복사 완료' : '단톡방 초대 문구 복사'}</span>
+                    </button>
+
+                    {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                        <button
+                            type="button"
+                            onClick={handleNativeShare}
+                            className="py-3 px-4 rounded-xl bg-[#F5F5F7] hover:bg-[#E8E8ED] text-[#1D1D1F] text-xs font-semibold inline-flex items-center justify-center space-x-1.5 transition-colors"
+                        >
+                            <Icon name="share-2" className="w-4 h-4" />
+                            <span>다른 앱으로 공유</span>
+                        </button>
+                    )}
+                </div>
+            </div>
         </ModalLayout>
     );
 };

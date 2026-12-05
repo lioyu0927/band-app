@@ -12,22 +12,31 @@ export const isDbSetupError = (err) => Boolean(err && (
 ));
 
 export const dbMappers = {
-    toServer: (row) => ({
+    toServer: (row, fallbackProfile = null) => ({
         id: String(row.id || ''),
         code: String(row.code || '').toUpperCase(),
         name: security.clampText(row.name, 40),
+        avatarUrl: security.sanitizeAvatarUrl(row.avatar_url || fallbackProfile?.avatarUrl || ''),
+        description: security.clampText(row.description || fallbackProfile?.description || '', 160),
         passcodeSalt: String(row.passcode_salt || ''),
         passcodeHash: String(row.passcode_hash || ''),
         isLocked: Boolean(row.passcode_hash),
         createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now()
     }),
-    fromServer: (s) => ({
-        id: String(s.id),
-        code: String(s.code || '').toUpperCase(),
-        name: security.clampText(s.name, 40),
-        passcode_salt: String(s.passcodeSalt || ''),
-        passcode_hash: String(s.passcodeHash || '')
-    }),
+    fromServer: (s, includeProfileCols = true) => {
+        const base = {
+            id: String(s.id),
+            code: String(s.code || '').toUpperCase(),
+            name: security.clampText(s.name, 40),
+            passcode_salt: String(s.passcodeSalt || ''),
+            passcode_hash: String(s.passcodeHash || '')
+        };
+        if (includeProfileCols) {
+            base.avatar_url = security.sanitizeAvatarUrl(s.avatarUrl || '');
+            base.description = security.clampText(s.description || '', 160);
+        }
+        return base;
+    },
     toReservation: (row) => {
         const [rawTime, ...locParts] = String(row.time || '').split(' || ');
         return {
