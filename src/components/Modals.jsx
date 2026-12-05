@@ -34,7 +34,7 @@ export const ServerPasscodeModal = ({ server, onVerify, onClose }) => {
             onClose={onClose}
             footer={
                 <>
-                    <button onClick={onClose} className="flex-1 py-3.5 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
+                    <button onClick={onClose} className="flex-1 py-3.5 text-sm font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors">취소</button>
                     <button onClick={handleSubmit} disabled={isChecking} className={`flex-[2] py-3.5 ${STYLES.buttonAccent}`}>
                         {isChecking ? '확인 중...' : '입장하기'}
                     </button>
@@ -58,12 +58,12 @@ export const ServerPasscodeModal = ({ server, onVerify, onClose }) => {
                         type="button"
                         onClick={() => setShow(p => !p)}
                         aria-label={show ? '비밀번호 숨기기' : '비밀번호 보기'}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 text-[#A1A1A6] hover:text-[#F5F5F7]"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 text-[#86868B] hover:text-[#1D1D1F]"
                     >
                         <Icon name={show ? 'eye-off' : 'eye'} className="w-4 h-4" />
                     </button>
                 </div>
-                {error && <p role="alert" className="text-xs text-[#FF453A] ml-0.5">{error}</p>}
+                {error && <p role="alert" className="text-xs text-[#FF3B30] ml-0.5">{error}</p>}
             </form>
         </ModalLayout>
     );
@@ -115,7 +115,7 @@ export const AuthRequiredModal = ({ actionLabel, onLogin, onAdminAccess, onClose
             onClose={() => onClose(false)}
             footer={
                 <>
-                    <button onClick={() => onClose(false)} className="flex-1 py-3.5 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
+                    <button onClick={() => onClose(false)} className="flex-1 py-3.5 text-sm font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors">취소</button>
                     <button onClick={handleSubmit} disabled={isBusy} className={`flex-[2] py-3.5 ${STYLES.buttonAccent}`}>
                         {isBusy ? '확인 중...' : '로그인하고 계속하기'}
                     </button>
@@ -164,83 +164,14 @@ export const AuthRequiredModal = ({ actionLabel, onLogin, onAdminAccess, onClose
                             type="button"
                             onClick={() => setShowPassword(p => !p)}
                             aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 text-[#A1A1A6] hover:text-[#F5F5F7]"
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 text-[#86868B] hover:text-[#1D1D1F]"
                         >
                             <Icon name={showPassword ? 'eye-off' : 'eye'} className="w-4 h-4" />
                         </button>
                     </div>
                 </div>
-                {error && <p role="alert" className="text-xs text-[#FF453A] ml-0.5">{error}</p>}
+                {error && <p role="alert" className="text-xs text-[#FF3B30] ml-0.5">{error}</p>}
             </form>
-        </ModalLayout>
-    );
-};
-
-export const GroupModal = ({ onSave, onClose }) => {
-    const [name, setName] = useState('');
-    const [error, setError] = useState('');
-    const handleSubmit = () => {
-        const clean = security.clampText(name.trim(), 40);
-        if (!clean) { setError('팀 이름을 입력해 주세요.'); return; }
-        onSave(clean);
-    };
-    return (
-        <ModalLayout title="새로운 팀 추가" description="조율할 밴드나 팀 이름을 입력하세요." onClose={onClose} footer={
-            <>
-                <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonAccent}`}>팀 만들기</button>
-            </>
-        }>
-            <div>
-                <label className={STYLES.label} htmlFor="group-name-input">팀 이름</label>
-                <input
-                    id="group-name-input"
-                    type="text"
-                    maxLength={40}
-                    className={STYLES.input}
-                    placeholder="예: 데이식스 커버팀"
-                    value={name}
-                    onChange={e => { setName(e.target.value); if (error) setError(''); }}
-                    onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleSubmit(); } }}
-                    autoFocus
-                />
-                {error && <p role="alert" className="text-xs font-normal text-[#FF453A] mt-2 ml-1">{error}</p>}
-            </div>
-        </ModalLayout>
-    );
-};
-
-export const MemberModal = ({ defaultName = '', onSave, onClose }) => {
-    const [name, setName] = useState(defaultName);
-    const [error, setError] = useState('');
-    const handleSubmit = () => {
-        const clean = security.clampText(name.trim(), 24);
-        if (!clean) { setError('멤버 이름을 입력해 주세요.'); return; }
-        onSave(clean);
-    };
-    return (
-        <ModalLayout title="멤버 초대" description="일정을 함께 맞출 팀원 이름(로그인 닉네임)을 입력하세요." onClose={onClose} footer={
-            <>
-                <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonAccent}`}>멤버 추가</button>
-            </>
-        }>
-            <div>
-                <label className={STYLES.label} htmlFor="member-name-input">멤버 이름</label>
-                <input
-                    id="member-name-input"
-                    type="text"
-                    maxLength={24}
-                    className={STYLES.input}
-                    placeholder="예: 김기타"
-                    value={name}
-                    onChange={e => { setName(e.target.value); if (error) setError(''); }}
-                    onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleSubmit(); } }}
-                    autoFocus
-                />
-                <p className="text-[11px] text-[#7A7A80] mt-2 ml-0.5">해당 닉네임으로 로그인한 본인만 날짜를 체크하거나 수정할 수 있습니다.</p>
-                {error && <p role="alert" className="text-xs font-normal text-[#FF453A] mt-2 ml-1">{error}</p>}
-            </div>
         </ModalLayout>
     );
 };
@@ -260,8 +191,8 @@ export const NoticeModal = ({ onSave, onClose }) => {
     return (
         <ModalLayout title="새 소식 작성" description="공지사항이나 게시글을 작성하세요." onClose={onClose} footer={
             <>
-                <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonAccent}`}>등록하기</button>
+                <button onClick={onClose} className="flex-1 py-3.5 text-sm font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors">취소</button>
+                <button onClick={handleSubmit} className={`flex-[2] py-3.5 ${STYLES.buttonAccent}`}>등록하기</button>
             </>
         }>
             <div className="space-y-4">
@@ -273,7 +204,7 @@ export const NoticeModal = ({ onSave, onClose }) => {
                     <label className={STYLES.label} htmlFor="notice-content-input">내용</label>
                     <textarea id="notice-content-input" maxLength={3000} className={`${STYLES.input} h-32 resize-none`} placeholder="내용을 입력하세요." value={form.content} onChange={e => { setForm({ ...form, content: e.target.value }); if (error) setError(''); }}></textarea>
                 </div>
-                {error && <p role="alert" className="text-xs font-normal text-[#FF453A] ml-1">{error}</p>}
+                {error && <p role="alert" className="text-xs font-normal text-[#FF3B30] ml-1">{error}</p>}
             </div>
         </ModalLayout>
     );
@@ -294,8 +225,8 @@ export const EditNoticeModal = ({ notice, onSave, onClose }) => {
     return (
         <ModalLayout title="소식 수정하기" description="게시글 내용을 수정하세요." onClose={onClose} footer={
             <>
-                <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonAccent}`}>수정 완료</button>
+                <button onClick={onClose} className="flex-1 py-3.5 text-sm font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors">취소</button>
+                <button onClick={handleSubmit} className={`flex-[2] py-3.5 ${STYLES.buttonAccent}`}>수정 완료</button>
             </>
         }>
             <div className="space-y-4">
@@ -307,7 +238,7 @@ export const EditNoticeModal = ({ notice, onSave, onClose }) => {
                     <label className={STYLES.label} htmlFor="edit-notice-content">내용</label>
                     <textarea id="edit-notice-content" maxLength={3000} className={`${STYLES.input} h-32 resize-none`} placeholder="내용을 입력하세요." value={form.content} onChange={e => { setForm({ ...form, content: e.target.value }); if (error) setError(''); }}></textarea>
                 </div>
-                {error && <p role="alert" className="text-xs font-normal text-[#FF453A] ml-1">{error}</p>}
+                {error && <p role="alert" className="text-xs font-normal text-[#FF3B30] ml-1">{error}</p>}
             </div>
         </ModalLayout>
     );
@@ -324,14 +255,14 @@ export const CommentModal = ({ onSave, onClose }) => {
     return (
         <ModalLayout title="댓글 작성" description="의견을 남겨주세요." onClose={onClose} footer={
             <>
-                <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonAccent}`}>댓글 달기</button>
+                <button onClick={onClose} className="flex-1 py-3.5 text-sm font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors">취소</button>
+                <button onClick={handleSubmit} className={`flex-[2] py-3.5 ${STYLES.buttonAccent}`}>댓글 달기</button>
             </>
         }>
             <div>
                 <label className={STYLES.label} htmlFor="comment-input">댓글 내용</label>
                 <textarea id="comment-input" maxLength={500} className={`${STYLES.input} h-24 resize-none`} placeholder="댓글 내용..." value={text} onChange={e => { setText(e.target.value); if (error) setError(''); }} autoFocus></textarea>
-                {error && <p role="alert" className="text-xs font-normal text-[#FF453A] mt-2 ml-1">{error}</p>}
+                {error && <p role="alert" className="text-xs font-normal text-[#FF3B30] mt-2 ml-1">{error}</p>}
             </div>
         </ModalLayout>
     );
@@ -367,8 +298,8 @@ export const ReservationModal = ({ tempData, existingReservations = [], isEdit =
             onClose={onClose}
             footer={
                 <>
-                    <button onClick={onClose} className="flex-1 py-4 text-sm font-medium text-zinc-400 hover:text-zinc-100 transition-colors">취소</button>
-                    <button onClick={handleSubmit} className={`flex-[2] py-4 ${STYLES.buttonAccent}`}>
+                    <button onClick={onClose} className="flex-1 py-3.5 text-sm font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors">취소</button>
+                    <button onClick={handleSubmit} className={`flex-[2] py-3.5 ${STYLES.buttonAccent}`}>
                         {isEdit ? '수정 저장하기' : conflicts.length > 0 ? '겹침 확인 후 확정' : '합주 확정하기'}
                     </button>
                 </>
@@ -387,12 +318,12 @@ export const ReservationModal = ({ tempData, existingReservations = [], isEdit =
                 </div>
 
                 {conflicts.length > 0 && (
-                    <div role="alert" className="p-3.5 rounded-2xl bg-amber-400/12 border border-amber-400/35 flex items-start space-x-2.5 text-xs text-amber-200 animate-fade-in">
-                        <Icon name="alert-triangle" className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <div role="alert" className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start space-x-2.5 text-xs text-amber-900 animate-fade-in">
+                        <Icon name="alert-triangle" className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                         <div className="space-y-1">
-                            <div className="font-medium text-amber-300">같은 날짜에 시간이 겹치는 예약이 있습니다</div>
+                            <div className="font-semibold text-amber-900">같은 날짜에 시간이 겹치는 일정이 있습니다</div>
                             {conflicts.map(c => (
-                                <div key={c.id} className="text-amber-100/90">
+                                <div key={c.id} className="text-amber-800">
                                     · {c.title} ({c.time || '시간 미정'} · {c.name})
                                 </div>
                             ))}
@@ -401,24 +332,24 @@ export const ReservationModal = ({ tempData, existingReservations = [], isEdit =
                 )}
 
                 <div>
-                    <label className={STYLES.label} htmlFor="res-title-input">합주 제목 / 팀 이름</label>
-                    <input id="res-title-input" type="text" maxLength={80} className={STYLES.input} placeholder="예: [정기] 밴드 합주" value={data.title} onChange={e => { setData({ ...data, title: e.target.value }); if (error) setError(''); }} autoFocus />
+                    <label className={STYLES.label} htmlFor="res-title-input">합주 제목</label>
+                    <input id="res-title-input" type="text" maxLength={80} className={STYLES.input} placeholder="예: 정기 합주" value={data.title} onChange={e => { setData({ ...data, title: e.target.value }); if (error) setError(''); }} autoFocus />
                 </div>
                 <div>
-                    <label className={STYLES.label} htmlFor="res-name-input">예약자 (로그인 계정)</label>
+                    <label className={STYLES.label} htmlFor="res-name-input">확정자 (로그인 계정)</label>
                     <input
                         id="res-name-input"
                         type="text"
                         maxLength={30}
                         readOnly={Boolean(lockedUserName)}
-                        className={`${STYLES.input} ${lockedUserName ? 'opacity-75 cursor-not-allowed' : ''}`}
+                        className={`${STYLES.input} ${lockedUserName ? 'opacity-70 cursor-not-allowed' : ''}`}
                         placeholder="예: 김뮤직"
                         value={lockedUserName || data.name}
                         onChange={e => { if (!lockedUserName) { setData({ ...data, name: e.target.value }); if (error) setError(''); } }}
                         onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleSubmit(); } }}
                     />
                 </div>
-                {error && <p role="alert" className="text-xs font-normal text-red-400 ml-1">{error}</p>}
+                {error && <p role="alert" className="text-xs font-normal text-[#FF3B30] ml-1">{error}</p>}
             </div>
         </ModalLayout>
     );
@@ -548,23 +479,23 @@ export const SongAddModal = ({ onClose, onSave, currentUserName, existingSongs =
     return (
         <ModalLayout title="하고 싶은 곡 추천하기" description="음악을 검색해 바로 등록하고 함께 들어보세요." onClose={() => { stopPreview(); onClose(); }} footer={
             <>
-                <button onClick={() => { stopPreview(); onClose(); }} className="flex-1 py-3 text-sm font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors">취소</button>
+                <button onClick={() => { stopPreview(); onClose(); }} className="flex-1 py-3 text-sm font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors">취소</button>
                 <button onClick={handleSubmit} className={`flex-[2] py-3 ${STYLES.buttonAccent}`}>곡 등록하기</button>
             </>
         }>
             <div className="space-y-4">
-                <div className="flex p-1 rounded-full bg-white/[0.06] border border-white/[0.08]">
+                <div className="flex p-1 rounded-full bg-[#F5F5F7]">
                     <button
                         type="button"
                         onClick={() => { setMode('search'); setError(''); }}
-                        className={`flex-1 py-2 rounded-full text-xs font-medium transition-all ${mode === 'search' ? 'bg-[#F5F5F7] text-black' : 'text-[#A1A1A6] hover:text-[#F5F5F7]'}`}
+                        className={`flex-1 py-2 rounded-full text-xs font-medium transition-all ${mode === 'search' ? 'bg-white text-[#1D1D1F] font-semibold shadow-sm' : 'text-[#6E6E73] hover:text-[#1D1D1F]'}`}
                     >
                         음악 검색으로 등록
                     </button>
                     <button
                         type="button"
                         onClick={() => { setMode('manual'); stopPreview(); setError(''); }}
-                        className={`flex-1 py-2 rounded-full text-xs font-medium transition-all ${mode === 'manual' ? 'bg-[#F5F5F7] text-black' : 'text-[#A1A1A6] hover:text-[#F5F5F7]'}`}
+                        className={`flex-1 py-2 rounded-full text-xs font-medium transition-all ${mode === 'manual' ? 'bg-white text-[#1D1D1F] font-semibold shadow-sm' : 'text-[#6E6E73] hover:text-[#1D1D1F]'}`}
                     >
                         직접 입력
                     </button>
@@ -590,13 +521,13 @@ export const SongAddModal = ({ onClose, onSave, currentUserName, existingSongs =
 
                         {results.length === 0 && !isSearching && (
                             <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-xs text-[#7A7A80]">추천 검색:</span>
+                                <span className="text-xs text-[#86868B]">추천 검색:</span>
                                 {['데이식스', '잔나비', '실리카겔', '검정치마'].map(kw => (
                                     <button
                                         key={kw}
                                         type="button"
                                         onClick={() => { setQuery(kw); runSearch(kw); }}
-                                        className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-xs text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors"
+                                        className="px-2.5 py-1 rounded-full bg-[#F5F5F7] hover:bg-[#E8E8ED] text-xs text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
                                     >
                                         {kw}
                                     </button>
@@ -604,23 +535,23 @@ export const SongAddModal = ({ onClose, onSave, currentUserName, existingSongs =
                             </div>
                         )}
 
-                        {searchError && <p className="text-xs text-[#FF453A]">{searchError}</p>}
+                        {searchError && <p className="text-xs text-[#FF3B30]">{searchError}</p>}
 
                         {selectedTrack && (
-                            <div className="p-3 rounded-2xl bg-[#6EE7B7]/12 border border-[#6EE7B7]/35 flex items-center justify-between gap-3">
+                            <div className="p-3 rounded-2xl bg-[#6EE7B7]/28 border border-[#10B981]/35 flex items-center justify-between gap-3">
                                 <div className="flex items-center space-x-3 min-w-0">
                                     {security.sanitizeHttpsUrl(selectedTrack.artworkUrl) ? (
                                         <img src={security.sanitizeHttpsUrl(selectedTrack.artworkUrl)} alt="" className="w-11 h-11 rounded-xl object-cover shrink-0" />
                                     ) : (
-                                        <div className="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center shrink-0"><Icon name="music" className="w-5 h-5" /></div>
+                                        <div className="w-11 h-11 rounded-xl bg-white flex items-center justify-center shrink-0"><Icon name="music" className="w-5 h-5 text-[#6E6E73]" /></div>
                                     )}
                                     <div className="min-w-0">
-                                        <div className="text-xs text-[#6EE7B7] font-medium">선택된 곡</div>
-                                        <div className="text-sm font-medium text-[#F5F5F7] truncate">{selectedTrack.title}</div>
-                                        <div className="text-xs text-[#A1A1A6] truncate">{selectedTrack.artist}</div>
+                                        <div className="text-xs text-[#047857] font-semibold">선택된 곡</div>
+                                        <div className="text-sm font-semibold text-[#1D1D1F] truncate">{selectedTrack.title}</div>
+                                        <div className="text-xs text-[#6E6E73] truncate">{selectedTrack.artist}</div>
                                     </div>
                                 </div>
-                                <button type="button" onClick={() => setSelectedTrack(null)} className="p-1.5 text-[#A1A1A6] hover:text-[#F5F5F7]" aria-label="선택 해제">
+                                <button type="button" onClick={() => setSelectedTrack(null)} className="p-1.5 text-[#6E6E73] hover:text-[#1D1D1F]" aria-label="선택 해제">
                                     <Icon name="x" className="w-4 h-4" />
                                 </button>
                             </div>
@@ -636,17 +567,19 @@ export const SongAddModal = ({ onClose, onSave, currentUserName, existingSongs =
                                         <div
                                             key={item.trackId}
                                             onClick={() => { setSelectedTrack(item); if (error) setError(''); }}
-                                            className={`p-2.5 rounded-2xl border flex items-center justify-between gap-2.5 cursor-pointer transition-all ${isChosen ? 'bg-white/[0.12] border-[#6EE7B7]/60' : 'bg-white/[0.03] border-white/[0.07] hover:bg-white/[0.08]'}`}
+                                            className={`p-2.5 rounded-2xl border flex items-center justify-between gap-2.5 cursor-pointer transition-all ${
+                                                isChosen ? 'bg-[#6EE7B7]/25 border-[#10B981]/50' : 'bg-[#F5F5F7] border-transparent hover:bg-[#EBEBF0]'
+                                            }`}
                                         >
                                             <div className="flex items-center space-x-3 min-w-0">
                                                 {security.sanitizeHttpsUrl(item.artworkUrl) ? (
                                                     <img src={security.sanitizeHttpsUrl(item.artworkUrl)} alt="" className="w-10 h-10 rounded-xl object-cover shrink-0" />
                                                 ) : (
-                                                    <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0"><Icon name="music" className="w-4 h-4" /></div>
+                                                    <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0"><Icon name="music" className="w-4 h-4 text-[#86868B]" /></div>
                                                 )}
                                                 <div className="min-w-0">
-                                                    <div className="text-sm font-medium text-[#F5F5F7] truncate">{item.title}</div>
-                                                    <div className="text-xs text-[#A1A1A6] truncate">{item.artist}</div>
+                                                    <div className="text-sm font-semibold text-[#1D1D1F] truncate">{item.title}</div>
+                                                    <div className="text-xs text-[#6E6E73] truncate">{item.artist}</div>
                                                 </div>
                                             </div>
                                             <div className="flex items-center space-x-1.5 shrink-0">
@@ -655,12 +588,12 @@ export const SongAddModal = ({ onClose, onSave, currentUserName, existingSongs =
                                                         type="button"
                                                         onClick={(e) => { e.stopPropagation(); toggleResultPreview(item); }}
                                                         aria-label={isPreviewing ? '미리듣기 중지' : '미리듣기'}
-                                                        className={`p-2 rounded-full border transition-colors ${isPreviewing ? 'bg-[#6EE7B7] text-[#042117] border-[#6EE7B7]' : 'bg-white/[0.07] text-[#F5F5F7] border-white/[0.1] hover:bg-white/[0.16]'}`}
+                                                        className={`p-2 rounded-full transition-colors ${isPreviewing ? 'bg-[#6EE7B7] text-[#052E1E]' : 'bg-white text-[#1D1D1F] hover:bg-[#E8E8ED]'}`}
                                                     >
                                                         <Icon name={isPreviewing ? 'pause' : 'play'} className="w-3.5 h-3.5" />
                                                     </button>
                                                 )}
-                                                <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${isDuplicate ? 'bg-amber-400/20 text-amber-300' : isChosen ? 'bg-[#6EE7B7] text-[#042117]' : 'bg-white/[0.08] text-[#F5F5F7]'}`}>
+                                                <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${isDuplicate ? 'bg-amber-100 text-amber-800' : isChosen ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold' : 'bg-white text-[#6E6E73]'}`}>
                                                     {isDuplicate ? '등록됨' : isChosen ? '선택됨' : '선택'}
                                                 </span>
                                             </div>
@@ -683,17 +616,17 @@ export const SongAddModal = ({ onClose, onSave, currentUserName, existingSongs =
                     </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/[0.08]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-black/[0.06]">
                     <div>
-                        <label className={STYLES.label} htmlFor="song-recommender">추천한 사람 (로그인 계정)</label>
-                        <input id="song-recommender" type="text" readOnly className={`${STYLES.input} opacity-75 cursor-not-allowed`} value={currentUserName || ''} />
+                        <label className={STYLES.label} htmlFor="song-recommender">추천한 사람</label>
+                        <input id="song-recommender" type="text" readOnly className={`${STYLES.input} opacity-70 cursor-not-allowed`} value={currentUserName || ''} />
                     </div>
                     <div>
                         <label className={STYLES.label} htmlFor="song-memo">추천 한마디 (선택)</label>
                         <input id="song-memo" type="text" maxLength={200} className={STYLES.input} placeholder="예: 다음 합주 오프닝으로 추천!" value={memo} onChange={e => setMemo(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleSubmit(); } }} />
                     </div>
                 </div>
-                {error && <p role="alert" className="text-xs font-normal text-[#FF453A] ml-0.5">{error}</p>}
+                {error && <p role="alert" className="text-xs font-normal text-[#FF3B30] ml-0.5">{error}</p>}
             </div>
         </ModalLayout>
     );
@@ -745,11 +678,11 @@ export const FeedbackModal = ({ currentUserName = '', server = null, onSubmitFee
                 }
             >
                 <div className="py-5 text-center space-y-3 animate-fade-in">
-                    <div className="w-12 h-12 mx-auto rounded-2xl bg-[#6EE7B7]/18 border border-[#6EE7B7]/40 text-[#6EE7B7] flex items-center justify-center">
+                    <div className="w-12 h-12 mx-auto rounded-2xl bg-[#6EE7B7]/35 text-[#047857] flex items-center justify-center">
                         <Icon name="check-circle-2" className="w-6 h-6" />
                     </div>
-                    <h4 className="text-base font-semibold text-[#F5F5F7]">소중한 의견 감사합니다!</h4>
-                    <p className="text-xs sm:text-sm text-[#A1A1A6] leading-relaxed">
+                    <h4 className="text-base font-semibold text-[#1D1D1F]">소중한 의견 감사합니다!</h4>
+                    <p className="text-xs sm:text-sm text-[#6E6E73] leading-relaxed">
                         남겨주신 내용은 꼼꼼히 확인해서<br />웹사이트 업그레이드에 적극 반영하겠습니다.
                     </p>
                 </div>
@@ -764,7 +697,7 @@ export const FeedbackModal = ({ currentUserName = '', server = null, onSubmitFee
             onClose={onClose}
             footer={
                 <>
-                    <button onClick={onClose} className="flex-1 py-3.5 text-sm font-medium text-[#A1A1A6] hover:text-[#F5F5F7] transition-colors">취소</button>
+                    <button onClick={onClose} className="flex-1 py-3.5 text-sm font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors">취소</button>
                     <button onClick={handleSubmit} disabled={isSending} className={`flex-[2] py-3.5 ${STYLES.buttonAccent}`}>
                         {isSending ? '보내는 중...' : '의견 보내기'}
                     </button>
@@ -783,10 +716,10 @@ export const FeedbackModal = ({ currentUserName = '', server = null, onSubmitFee
                                     type="button"
                                     onClick={() => setCategory(c.id)}
                                     aria-pressed={active}
-                                    className={`px-3 py-2 rounded-full text-xs font-medium border transition-all ${
+                                    className={`px-3 py-2 rounded-full text-xs font-medium transition-all ${
                                         active
-                                            ? 'bg-[#6EE7B7] text-[#042117] border-[#6EE7B7] font-semibold'
-                                            : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7] hover:bg-white/[0.1]'
+                                            ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold'
+                                            : 'bg-[#F5F5F7] text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#E8E8ED]'
                                     }`}
                                 >
                                     {c.badge}
@@ -798,8 +731,8 @@ export const FeedbackModal = ({ currentUserName = '', server = null, onSubmitFee
 
                 <div>
                     <div className="flex items-center justify-between mb-1.5">
-                        <label htmlFor="feedback-content-input" className="text-xs font-medium text-[#A1A1A6] ml-0.5">의견 내용</label>
-                        <span className="text-[11px] text-[#7A7A80] tabular-nums">{content.length} / 500</span>
+                        <label htmlFor="feedback-content-input" className="text-xs font-medium text-[#6E6E73] ml-0.5">의견 내용</label>
+                        <span className="text-[11px] text-[#86868B] tabular-nums">{content.length} / 500</span>
                     </div>
                     <textarea
                         id="feedback-content-input"
@@ -836,10 +769,10 @@ export const FeedbackModal = ({ currentUserName = '', server = null, onSubmitFee
                                         type="button"
                                         onClick={() => setMood(active ? '' : m.id)}
                                         aria-pressed={active}
-                                        className={`flex-1 py-2.5 rounded-xl text-xs font-medium border transition-all ${
+                                        className={`flex-1 py-2.5 rounded-xl text-xs font-medium transition-all ${
                                             active
-                                                ? 'bg-[#6EE7B7]/18 border-[#6EE7B7]/55 text-[#F5F5F7]'
-                                                : 'bg-white/[0.04] border-white/[0.1] text-[#A1A1A6] hover:text-[#F5F5F7]'
+                                                ? 'bg-[#6EE7B7]/40 text-[#052E1E] font-semibold'
+                                                : 'bg-[#F5F5F7] text-[#6E6E73] hover:text-[#1D1D1F]'
                                         }`}
                                     >
                                         {m.emoji} {m.label}
@@ -850,47 +783,8 @@ export const FeedbackModal = ({ currentUserName = '', server = null, onSubmitFee
                     </div>
                 </div>
 
-                {error && <p role="alert" className="text-xs font-medium text-[#FF453A] ml-0.5">{error}</p>}
+                {error && <p role="alert" className="text-xs font-medium text-[#FF3B30] ml-0.5">{error}</p>}
             </form>
-        </ModalLayout>
-    );
-};
-
-export const HelpModal = ({ onClose }) => {
-    const guides = [
-        {
-            icon: 'calendar-days',
-            title: '1. 합주 일정 · 조율 (한 화면에서 끝)',
-            desc: '별도 팀 만들기 없이 바로 내 가능일 체크를 켜고 달력 날짜를 톡톡 누르세요. 필요할 때만 하단 칩으로 오전·오후·저녁·직접 입력 시간대를 고르고, 바로 합주를 확정할 수 있습니다.'
-        },
-        {
-            icon: 'music',
-            title: '2. 합주곡 추천 · 투표',
-            desc: '하고 싶은 곡을 음악 검색으로 올려두고, 블록을 눌러 미리듣기와 좋아요 투표를 진행하세요. 중복 등록이 자동 방지되며 추천 본인만 삭제할 수 있습니다.'
-        },
-        {
-            icon: 'message-circle',
-            title: '3. 공지사항 · 팀 실시간 채팅',
-            desc: '모든 일정·곡·공지·채팅이 같은 밴드 서버 멤버들과 실시간으로 동기화됩니다. 내가 작성한 항목만 안전하게 수정·삭제할 수 있습니다.'
-        }
-    ];
-    return (
-        <ModalLayout title="사용 방법 안내" description="처음 오신 분들을 위한 핵심 기능 안내입니다." onClose={onClose} footer={
-            <button onClick={onClose} className={`w-full py-4 ${STYLES.buttonAccent}`}>확인했어요</button>
-        }>
-            <div className="space-y-4">
-                {guides.map((g, i) => (
-                    <div key={i} className="flex items-start space-x-4 p-4 rounded-2xl bg-zinc-950/60 border border-zinc-800">
-                        <div className="p-2.5 bg-zinc-800 text-zinc-200 rounded-xl shrink-0">
-                            <Icon name={g.icon} className="w-5 h-5" />
-                        </div>
-                        <div>
-                            <h4 className="font-medium text-zinc-100 text-sm mb-1">{g.title}</h4>
-                            <p className="text-xs text-zinc-400 font-normal leading-relaxed">{g.desc}</p>
-                        </div>
-                    </div>
-                ))}
-            </div>
         </ModalLayout>
     );
 };

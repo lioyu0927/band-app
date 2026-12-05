@@ -7,7 +7,7 @@ import { trafficTracker } from './utils/traffic.js';
 import { useStorage } from './utils/useStorage.js';
 import { Icon } from './components/Icon.jsx';
 import { SectionHeader } from './components/Common.jsx';
-import { Sidebar, MobileTopBar, MobileBottomNav, MobileActionFab } from './components/Layout.jsx';
+import { AppleGlobalNav, MobileBottomNav, MobileActionFab } from './components/Layout.jsx';
 import {
     AuthRequiredModal,
     NoticeModal,
@@ -52,7 +52,6 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, onOpenFeedb
     const initialRoute = useMemo(() => helpers.parseRouteFromPath(window.location.pathname, CHAT_ROOMS), []);
     const [currentView, setCurrentView] = useState(initialRoute.view);
     const [activeChatId, setActiveChatId] = useState(initialRoute.activeChatId);
-    const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [realtimeConnected, setRealtimeConnected] = useState(false);
     const [selectedResDate, setSelectedResDate] = useState(() => helpers.getDateOffsetStr(0));
     const [songAddTrigger, setSongAddTrigger] = useState(0);
@@ -1015,125 +1014,119 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, onOpenFeedb
     }), [reservations.length, participantsCount, songs.length, notices.length, joinedRooms.length]);
 
     return (
-        <div className="min-h-screen flex flex-col lg:flex-row">
+        <div className="min-h-screen flex flex-col bg-[#F5F5F7]">
             <a href="#main-content" className="skip-link">본문으로 바로가기</a>
 
-            <Sidebar
+            <AppleGlobalNav
                 server={server}
                 realtimeConnected={realtimeConnected}
                 onExitServer={onExitServer}
                 currentView={currentView}
                 onNavigate={(v) => navigateTo(v)}
                 onOpenFeedback={() => onOpenFeedback(currentUser?.name || '')}
-                isMobileOpen={isMobileMenuOpen}
-                onCloseMobile={() => setIsMobileMenuOpen(false)}
                 currentUser={currentUser}
                 onLogout={handleLogout}
             />
 
-            <div className="flex-1 min-w-0 flex flex-col">
-                <MobileTopBar
-                    currentView={currentView}
-                    onOpenMenu={() => setIsMobileMenuOpen(true)}
-                    onNavigate={(v) => navigateTo(v)}
-                    onOpenFeedback={() => onOpenFeedback(currentUser?.name || '')}
-                />
+            <main id="main-content" tabIndex="-1" className="flex-grow outline-none">
+                {currentView === 'home' && (
+                    <HomeView
+                        server={server}
+                        realtimeConnected={realtimeConnected}
+                        onExitServer={onExitServer}
+                        onNavigate={(v) => navigateTo(v)}
+                        onOpenFeedback={() => onOpenFeedback(currentUser?.name || '')}
+                        counts={counts}
+                        recommendation={recommendation}
+                        nextConfirmed={nextConfirmed}
+                        currentUser={currentUser}
+                        onLogin={handleGuestLogin}
+                        onLogout={handleLogout}
+                        onAdminAccess={onAdminAccess}
+                    />
+                )}
 
-                <main id="main-content" tabIndex="-1" className="flex-grow outline-none">
-                    {currentView === 'home' && (
-                        <HomeView
-                            server={server}
-                            realtimeConnected={realtimeConnected}
-                            onExitServer={onExitServer}
-                            onNavigate={(v) => navigateTo(v)}
-                            onOpenFeedback={() => onOpenFeedback(currentUser?.name || '')}
-                            counts={counts}
-                            recommendation={recommendation}
-                            nextConfirmed={nextConfirmed}
+                {currentView === 'schedule' && (
+                    <ScheduleSection
+                        serverName={server.name}
+                        reservations={reservations}
+                        schedule={primarySchedule}
+                        currentUser={currentUser}
+                        selectedDate={selectedResDate}
+                        onSelectDate={setSelectedResDate}
+                        onConfirmReservation={handleOpenConfirmReservation}
+                        onEditReservation={handleOpenEditReservation}
+                        onDeleteReservation={handleDeleteReservation}
+                        onToggleSlot={handleToggleSlotsBatch}
+                        onSetMemberTime={handleSetMemberTimeBatch}
+                        onRemoveSelf={handleRemoveSelf}
+                        onRequireAuth={requireAuth}
+                    />
+                )}
+
+                {currentView === 'songs' && (
+                    <SongSelectorView
+                        songs={songs}
+                        likedSongIds={likedSongIds}
+                        currentUser={currentUser}
+                        externalAddTrigger={songAddTrigger}
+                        onRequestAddSong={(openFn) => requireAuth('곡 추천 올리기', openFn)}
+                        onAddSong={handleAddSong}
+                        onDeleteSong={handleDeleteSong}
+                        onToggleLike={handleToggleSongLike}
+                        onAddSongComment={handleAddSongComment}
+                        onDeleteSongComment={handleDeleteSongComment}
+                        onUpdateSongMeta={handleUpdateSongMeta}
+                        onPlayerOpenChange={setIsPlayerOpen}
+                    />
+                )}
+
+                {currentView === 'notices' && (
+                    <div className="max-w-[1024px] mx-auto px-4 sm:px-6 py-6 md:py-10">
+                        <NoticeSection
+                            notices={notices}
                             currentUser={currentUser}
-                            onLogin={handleGuestLogin}
-                            onLogout={handleLogout}
-                            onAdminAccess={onAdminAccess}
+                            onAddNotice={handleOpenAddNotice}
+                            onAddComment={handleOpenAddComment}
+                            onDeleteComment={handleDeleteComment}
+                            onDeleteNotice={handleDeleteNotice}
+                            onEditNotice={handleEditNotice}
                         />
-                    )}
+                    </div>
+                )}
 
-                    {currentView === 'schedule' && (
-                        <ScheduleSection
-                            serverName={server.name}
-                            reservations={reservations}
-                            schedule={primarySchedule}
-                            currentUser={currentUser}
-                            selectedDate={selectedResDate}
-                            onSelectDate={setSelectedResDate}
-                            onConfirmReservation={handleOpenConfirmReservation}
-                            onEditReservation={handleOpenEditReservation}
-                            onDeleteReservation={handleDeleteReservation}
-                            onToggleSlot={handleToggleSlotsBatch}
-                            onSetMemberTime={handleSetMemberTimeBatch}
-                            onRemoveSelf={handleRemoveSelf}
-                            onRequireAuth={requireAuth}
-                        />
-                    )}
+                {currentView === 'chat_list' && (
+                    <ChatMainView
+                        rooms={CHAT_ROOMS}
+                        joinedIds={joinedRooms}
+                        onJoin={handleJoinRoom}
+                        onEnter={(rid) => navigateTo('chat_room', rid)}
+                    />
+                )}
 
-                    {currentView === 'songs' && (
-                        <SongSelectorView
-                            songs={songs}
-                            likedSongIds={likedSongIds}
-                            currentUser={currentUser}
-                            externalAddTrigger={songAddTrigger}
-                            onRequestAddSong={(openFn) => requireAuth('곡 추천 올리기', openFn)}
-                            onAddSong={handleAddSong}
-                            onDeleteSong={handleDeleteSong}
-                            onToggleLike={handleToggleSongLike}
-                            onAddSongComment={handleAddSongComment}
-                            onDeleteSongComment={handleDeleteSongComment}
-                            onUpdateSongMeta={handleUpdateSongMeta}
-                            onPlayerOpenChange={setIsPlayerOpen}
-                        />
-                    )}
+                {currentView === 'chat_room' && (
+                    <ChatRoomView
+                        room={activeChatRoom}
+                        messages={messages[activeChatId] || []}
+                        onSendMessage={handleSendMessage}
+                        onBack={() => navigateTo('chat_list')}
+                        currentUserName={currentUser?.name || ''}
+                    />
+                )}
+            </main>
 
-                    {currentView === 'notices' && (
-                        <div className="max-w-7xl mx-auto px-4 md:px-8 py-4 md:py-7">
-                            <NoticeSection
-                                notices={notices}
-                                currentUser={currentUser}
-                                onAddNotice={handleOpenAddNotice}
-                                onAddComment={handleOpenAddComment}
-                                onDeleteComment={handleDeleteComment}
-                                onDeleteNotice={handleDeleteNotice}
-                                onEditNotice={handleEditNotice}
-                            />
-                        </div>
-                    )}
+            <footer className={`border-t border-[#D2D2D7] bg-[#F5F5F7] py-7 text-center text-[#86868B] ${
+                isPlayerOpen ? 'pb-60 sm:pb-48 md:pb-40' : 'pb-24 md:pb-8'
+            }`}>
+                <div className="max-w-[1024px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-[12px]">
+                    <span>모든 뮤지션을 위하여.</span>
+                    <button type="button" onClick={() => onOpenFeedback(currentUser?.name || '')} className="hover:text-[#1D1D1F] transition-colors">
+                        사용자 의견 보내기
+                    </button>
+                </div>
+            </footer>
 
-                    {currentView === 'chat_list' && (
-                        <ChatMainView
-                            rooms={CHAT_ROOMS}
-                            joinedIds={joinedRooms}
-                            onJoin={handleJoinRoom}
-                            onEnter={(rid) => navigateTo('chat_room', rid)}
-                        />
-                    )}
-
-                    {currentView === 'chat_room' && (
-                        <ChatRoomView
-                            room={activeChatRoom}
-                            messages={messages[activeChatId] || []}
-                            onSendMessage={handleSendMessage}
-                            onBack={() => navigateTo('chat_list')}
-                            currentUserName={currentUser?.name || ''}
-                        />
-                    )}
-                </main>
-
-                <footer className={`border-t border-white/[0.07] py-6 text-center text-[#7A7A80] ${
-                    isPlayerOpen ? 'pb-60 sm:pb-48 lg:pb-40' : 'pb-24 lg:pb-8'
-                }`}>
-                    <p className="text-xs font-medium tracking-tight">모든 뮤지션을 위하여.</p>
-                </footer>
-            </div>
-
-            {!activeModal && !tempRes && !authPrompt && !isMobileMenuOpen && (
+            {!activeModal && !tempRes && !authPrompt && (
                 <>
                     {currentView === 'schedule' && (
                         <MobileActionFab label="합주 확정" onClick={() => handleOpenConfirmReservation({ date: selectedResDate })} />

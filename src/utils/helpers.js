@@ -9,13 +9,13 @@ export const TIME_PRESETS = [
 ];
 
 export const STYLES = {
-    card: 'apple-glass rounded-[1.75rem] overflow-hidden transition-all duration-300',
-    input: 'w-full bg-white/[0.06] border border-white/[0.12] rounded-xl px-4 py-3 text-sm font-normal text-[#F5F5F7] focus:border-[#6EE7B7]/80 focus:bg-white/[0.08] outline-none transition-all placeholder:text-[#7A7A80] min-h-[44px]',
-    buttonPrimary: 'bg-[#F5F5F7] text-black rounded-full text-sm font-medium shadow-lg shadow-black/25 hover:bg-white transition-all active:scale-[0.98] disabled:opacity-40 min-h-[44px]',
-    buttonAccent: 'bg-[#6EE7B7] text-[#042117] rounded-full text-sm font-semibold shadow-lg shadow-[#6EE7B7]/20 hover:bg-[#A7F3D0] transition-all active:scale-[0.98] disabled:opacity-40 min-h-[44px]',
-    buttonSecondary: 'bg-white/[0.08] text-[#F5F5F7] border border-white/[0.12] rounded-full text-sm font-medium hover:bg-white/[0.14] transition-all active:scale-[0.98] min-h-[44px]',
+    card: 'apple-glass rounded-[24px] overflow-hidden transition-all duration-300',
+    input: 'w-full bg-[#F5F5F7] border border-black/[0.08] rounded-xl px-4 py-3 text-sm font-normal text-[#1D1D1F] focus:border-[#10B981] focus:bg-white focus:ring-2 focus:ring-[#6EE7B7]/40 outline-none transition-all placeholder:text-[#86868B] min-h-[44px]',
+    buttonPrimary: 'bg-[#1D1D1F] text-white rounded-full text-sm font-medium hover:bg-[#333336] transition-all active:scale-[0.98] disabled:opacity-40 min-h-[44px]',
+    buttonAccent: 'bg-[#6EE7B7] text-[#052E1E] rounded-full text-sm font-semibold hover:bg-[#5EEAD4] shadow-sm shadow-[#10B981]/15 transition-all active:scale-[0.98] disabled:opacity-40 min-h-[44px]',
+    buttonSecondary: 'bg-[#E8E8ED] text-[#1D1D1F] rounded-full text-sm font-medium hover:bg-[#DCDCE2] transition-all active:scale-[0.98] min-h-[44px]',
     sectionTitle: 'apple-section-title',
-    label: 'block text-xs font-medium text-[#A1A1A6] tracking-tight mb-1.5 ml-0.5'
+    label: 'block text-xs font-medium text-[#6E6E73] tracking-tight mb-1.5 ml-0.5'
 };
 
 export const formatDateKey = (d) => {

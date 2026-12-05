@@ -512,50 +512,46 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
     ];
 
     return (
-        <div className="min-h-screen flex flex-col animate-fade-in">
-            <header className="sticky top-0 z-30 apple-topbar px-4 sm:px-8 pb-3.5">
-                <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center space-x-3 min-w-0">
-                        <div className="w-10 h-10 rounded-2xl bg-[#30D158]/15 border border-[#30D158]/40 text-[#30D158] flex items-center justify-center shrink-0">
-                            <Icon name="shield" className="w-5 h-5" />
+        <div className="min-h-screen flex flex-col bg-[#F5F5F7] animate-fade-in">
+            <header className="sticky top-0 z-30 apple-globalnav">
+                <div className="max-w-[1120px] mx-auto px-4 sm:px-6 h-12 flex items-center justify-between gap-3">
+                    <div className="flex items-center space-x-2.5 min-w-0">
+                        <div className="w-7 h-7 rounded-lg bg-[#6EE7B7] text-[#052E1E] flex items-center justify-center shrink-0">
+                            <Icon name="shield" className="w-4 h-4" />
                         </div>
-                        <div className="min-w-0">
-                            <div className="flex items-center space-x-2">
-                                <h1 className="text-base sm:text-lg font-semibold text-[#F5F5F7] tracking-tight truncate">관리자 콘솔</h1>
-                                <span className="inline-flex items-center space-x-1 text-[11px] font-medium text-[#30D158] bg-[#30D158]/15 border border-[#30D158]/30 px-2 py-0.5 rounded-full shrink-0">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-[#30D158] animate-pulse"></span>
-                                    <span>ADMIN</span>
-                                </span>
-                            </div>
-                            <p className="text-xs text-[#A1A1A6] truncate">실시간 트래픽 · 서버 · DB 통합 관리</p>
+                        <div className="flex items-center space-x-2 min-w-0">
+                            <h1 className="text-sm sm:text-base font-semibold text-[#1D1D1F] tracking-tight truncate">관리자 콘솔</h1>
+                            <span className="inline-flex items-center space-x-1 text-[10px] font-semibold text-[#052E1E] bg-[#6EE7B7] px-2 py-0.5 rounded-full shrink-0">
+                                <span>ADMIN</span>
+                            </span>
                         </div>
                     </div>
 
                     <div className="flex items-center space-x-2 shrink-0">
-                        <button type="button" onClick={() => { onRefreshGlobalServers(); fetchAllTables(false); }} disabled={isLoadingSnapshot} className={`${STYLES.buttonSecondary} px-3.5 py-2 text-xs flex items-center space-x-1.5`}>
+                        <button type="button" onClick={() => { onRefreshGlobalServers(); fetchAllTables(false); }} disabled={isLoadingSnapshot} className="px-3 py-1.5 rounded-full bg-[#E8E8ED] hover:bg-[#DCDCE2] text-xs font-medium text-[#1D1D1F] flex items-center space-x-1">
                             <Icon name="refresh-cw" className="w-3.5 h-3.5" />
-                            <span>{isLoadingSnapshot ? '동기화 중' : '전체 새로고침'}</span>
+                            <span className="hidden sm:inline">{isLoadingSnapshot ? '동기화 중' : '새로고침'}</span>
                         </button>
-                        <button type="button" onClick={handleExportJson} className={`${STYLES.buttonSecondary} px-3.5 py-2 text-xs hidden sm:inline-flex items-center space-x-1.5`}>
+                        <button type="button" onClick={handleExportJson} className="px-3 py-1.5 rounded-full bg-[#E8E8ED] hover:bg-[#DCDCE2] text-xs font-medium text-[#1D1D1F] hidden sm:inline-flex items-center space-x-1">
                             <Icon name="download" className="w-3.5 h-3.5" />
-                            <span>JSON 백업</span>
+                            <span>백업</span>
                         </button>
-                        <button type="button" onClick={onClose} className={`${STYLES.buttonPrimary} px-4 py-2 text-xs inline-flex items-center space-x-1.5`}>
+                        <button type="button" onClick={onClose} className="px-3.5 py-1.5 rounded-full bg-[#1D1D1F] hover:bg-[#333336] text-white text-xs font-medium inline-flex items-center space-x-1">
                             <Icon name="log-out" className="w-3.5 h-3.5" />
-                            <span>어드민 나가기</span>
+                            <span>나가기</span>
                         </button>
                     </div>
                 </div>
             </header>
 
-            <main id="main-content" tabIndex="-1" className="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-6 outline-none">
-                <nav aria-label="어드민 메뉴" className="flex flex-wrap gap-2 p-1.5 rounded-2xl apple-glass w-fit">
+            <main id="main-content" tabIndex="-1" className="flex-grow max-w-[1120px] w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 outline-none">
+                <nav aria-label="어드민 메뉴" className="flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-white border border-black/[0.06] w-fit">
                     {tabs.map(t => (
-                        <button key={t.id} type="button" onClick={() => setActiveTab(t.id)} className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium flex items-center space-x-2 transition-all ${activeTab === t.id ? 'bg-[#F5F5F7] text-black shadow-md' : 'text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/[0.06]'}`}>
+                        <button key={t.id} type="button" onClick={() => setActiveTab(t.id)} className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center space-x-2 transition-all ${activeTab === t.id ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold' : 'text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7]'}`}>
                             <Icon name={t.icon} className="w-4 h-4" />
                             <span>{t.label}</span>
                             {t.badge > 0 && (
-                                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums ${activeTab === t.id ? 'bg-[#042117] text-[#6EE7B7]' : 'bg-[#6EE7B7] text-[#042117]'}`}>
+                                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums ${activeTab === t.id ? 'bg-[#052E1E] text-[#6EE7B7]' : 'bg-[#6EE7B7] text-[#052E1E]'}`}>
                                     {t.badge}
                                 </span>
                             )}
@@ -566,41 +562,41 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                 {activeTab === 'overview' && (
                     <div className="space-y-6 animate-fade-in">
                         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-                            <div className="apple-glass rounded-2xl p-4 sm:p-5">
-                                <div className="flex items-center justify-between text-xs text-[#A1A1A6] mb-2">
+                            <div className="apple-glass rounded-[22px] p-4 sm:p-5">
+                                <div className="flex items-center justify-between text-xs text-[#6E6E73] mb-2">
                                     <span>전체 밴드 서버</span>
-                                    <Icon name="server" className="w-4 h-4 text-[#30D158]" />
+                                    <Icon name="server" className="w-4 h-4 text-[#047857]" />
                                 </div>
-                                <div className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tabular-nums">{(tableData.servers || []).length}</div>
-                                <div className="text-[11px] text-[#7A7A80] mt-1">독립 운영 중인 서버</div>
+                                <div className="text-2xl sm:text-3xl font-semibold text-[#1D1D1F] tabular-nums">{(tableData.servers || []).length}</div>
+                                <div className="text-[11px] text-[#86868B] mt-1">독립 운영 중인 서버</div>
                             </div>
-                            <div className="apple-glass rounded-2xl p-4 sm:p-5">
-                                <div className="flex items-center justify-between text-xs text-[#A1A1A6] mb-2">
+                            <div className="apple-glass rounded-[22px] p-4 sm:p-5">
+                                <div className="flex items-center justify-between text-xs text-[#6E6E73] mb-2">
                                     <span>총 DB 레코드</span>
-                                    <Icon name="database" className="w-4 h-4 text-indigo-400" />
+                                    <Icon name="database" className="w-4 h-4 text-indigo-500" />
                                 </div>
-                                <div className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tabular-nums">{totalDbRecords}</div>
-                                <div className="text-[11px] text-[#7A7A80] mt-1">{ADMIN_TABLES.length}개 테이블 합계</div>
+                                <div className="text-2xl sm:text-3xl font-semibold text-[#1D1D1F] tabular-nums">{totalDbRecords}</div>
+                                <div className="text-[11px] text-[#86868B] mt-1">{ADMIN_TABLES.length}개 테이블 합계</div>
                             </div>
-                            <div className="apple-glass rounded-2xl p-4 sm:p-5">
-                                <div className="flex items-center justify-between text-xs text-[#A1A1A6] mb-2">
+                            <div className="apple-glass rounded-[22px] p-4 sm:p-5">
+                                <div className="flex items-center justify-between text-xs text-[#6E6E73] mb-2">
                                     <span>오늘 / 누적 트래픽</span>
-                                    <Icon name="activity" className="w-4 h-4 text-pink-400" />
+                                    <Icon name="activity" className="w-4 h-4 text-pink-500" />
                                 </div>
-                                <div className="text-2xl sm:text-3xl font-semibold text-[#F5F5F7] tabular-nums">
-                                    {todayTrafficCount} <span className="text-sm font-normal text-[#7A7A80]">/ {(tableData.traffic_logs || []).length}</span>
+                                <div className="text-2xl sm:text-3xl font-semibold text-[#1D1D1F] tabular-nums">
+                                    {todayTrafficCount} <span className="text-sm font-normal text-[#86868B]">/ {(tableData.traffic_logs || []).length}</span>
                                 </div>
-                                <div className="text-[11px] text-[#7A7A80] mt-1">실시간 집계 이벤트</div>
+                                <div className="text-[11px] text-[#86868B] mt-1">실시간 집계 이벤트</div>
                             </div>
-                            <div className="apple-glass rounded-2xl p-4 sm:p-5">
-                                <div className="flex items-center justify-between text-xs text-[#A1A1A6] mb-2">
+                            <div className="apple-glass rounded-[22px] p-4 sm:p-5">
+                                <div className="flex items-center justify-between text-xs text-[#6E6E73] mb-2">
                                     <span>실시간 접속 · 응답</span>
-                                    <Icon name="radio" className="w-4 h-4 text-sky-400" />
+                                    <Icon name="radio" className="w-4 h-4 text-sky-600" />
                                 </div>
-                                <div className="text-2xl sm:text-3xl font-semibold text-[#30D158] tabular-nums">
-                                    {onlineCount}명 <span className="text-sm font-normal text-sky-400">· {currentLatency}ms</span>
+                                <div className="text-2xl sm:text-3xl font-semibold text-[#047857] tabular-nums">
+                                    {onlineCount}명 <span className="text-sm font-normal text-sky-600">· {currentLatency}ms</span>
                                 </div>
-                                <div className="text-[11px] text-[#7A7A80] mt-1">현재 활성 세션 기준</div>
+                                <div className="text-[11px] text-[#86868B] mt-1">현재 활성 세션 기준</div>
                             </div>
                         </div>
 
@@ -619,30 +615,30 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                         <div className={`${STYLES.card} p-5 sm:p-6`}>
                             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                                 <div>
-                                    <h3 className="text-base font-medium text-[#F5F5F7] tracking-tight">실시간 이벤트 스트림</h3>
-                                    <p className="text-xs text-[#A1A1A6] mt-0.5">최근 발생한 사용자 접속 및 DB 활동 로그 (최신 20건)</p>
+                                    <h3 className="text-base font-semibold text-[#1D1D1F] tracking-tight">실시간 이벤트 스트림</h3>
+                                    <p className="text-xs text-[#6E6E73] mt-0.5">최근 발생한 사용자 접속 및 DB 활동 로그 (최신 20건)</p>
                                 </div>
-                                <button type="button" onClick={handleClearTrafficLogs} className="px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-[#FF453A]/15 text-xs text-[#A1A1A6] hover:text-[#FF453A] transition-colors">
+                                <button type="button" onClick={handleClearTrafficLogs} className="px-3 py-1.5 rounded-full bg-[#F5F5F7] hover:bg-[#FF3B30]/10 text-xs text-[#6E6E73] hover:text-[#FF3B30] transition-colors">
                                     로그 비우기
                                 </button>
                             </div>
                             {(tableData.traffic_logs || []).length === 0 ? (
-                                <p className="text-xs text-[#7A7A80] py-8 text-center">아직 기록된 활동 로그가 없습니다.</p>
+                                <p className="text-xs text-[#86868B] py-8 text-center">아직 기록된 활동 로그가 없습니다.</p>
                             ) : (
                                 <div className="space-y-1.5 max-h-72 overflow-y-auto custom-scrollbar pr-1">
                                     {(tableData.traffic_logs || []).slice(0, 20).map((log, idx) => {
-                                        const meta = EVENT_TYPE_META[log.event_type] || { label: log.event_type, color: '#A1A1A6' };
+                                        const meta = EVENT_TYPE_META[log.event_type] || { label: log.event_type, color: '#6E6E73' };
                                         const timeStr = log.created_at ? new Date(log.created_at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '';
                                         const srvLabel = log.server_id ? (serverNameMap[log.server_id] || log.server_id) : '로비';
                                         return (
-                                            <div key={log.id || idx} className="px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs">
+                                            <div key={log.id || idx} className="px-3.5 py-2.5 rounded-xl bg-[#F5F5F7] flex flex-wrap items-center justify-between gap-2 text-xs">
                                                 <div className="flex items-center space-x-2.5 min-w-0">
-                                                    <span className="text-[11px] font-mono text-[#7A7A80] tabular-nums shrink-0">{timeStr}</span>
-                                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0" style={{ backgroundColor: `${meta.color}22`, color: meta.color }}>{meta.label}</span>
-                                                    <span className="text-[#A1A1A6] shrink-0">[{srvLabel}]</span>
-                                                    <span className="text-[#F5F5F7] truncate">{log.detail || log.path}</span>
+                                                    <span className="text-[11px] font-mono text-[#86868B] tabular-nums shrink-0">{timeStr}</span>
+                                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0" style={{ backgroundColor: `${meta.color}18`, color: meta.color }}>{meta.label}</span>
+                                                    <span className="text-[#6E6E73] shrink-0">[{srvLabel}]</span>
+                                                    <span className="text-[#1D1D1F] truncate">{log.detail || log.path}</span>
                                                 </div>
-                                                <span className="text-[11px] text-[#7A7A80] shrink-0">{log.actor || 'guest'}</span>
+                                                <span className="text-[11px] text-[#86868B] shrink-0">{log.actor || 'guest'}</span>
                                             </div>
                                         );
                                     })}
@@ -657,14 +653,14 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                         <div className={`${STYLES.card} p-5 sm:p-6 space-y-4`}>
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div>
-                                    <h3 className="text-base sm:text-lg font-medium text-[#F5F5F7]">사용자 의견함 ({mergedFeedback.length}건)</h3>
-                                    <p className="text-xs text-[#A1A1A6] mt-0.5">미처리 {openFeedbackCount}건 · 사이트 업그레이드 아이디어 및 오류 제보</p>
+                                    <h3 className="text-base sm:text-lg font-semibold text-[#1D1D1F]">사용자 의견함 ({mergedFeedback.length}건)</h3>
+                                    <p className="text-xs text-[#6E6E73] mt-0.5">미처리 {openFeedbackCount}건 · 사이트 업그레이드 아이디어 및 오류 제보</p>
                                 </div>
                                 <div className="flex flex-wrap gap-1.5">
                                     <button
                                         type="button"
                                         onClick={() => setFeedbackCatFilter('all')}
-                                        className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${feedbackCatFilter === 'all' ? 'bg-[#6EE7B7] text-[#042117] border-[#6EE7B7] font-semibold' : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7]'}`}
+                                        className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${feedbackCatFilter === 'all' ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold' : 'bg-[#F5F5F7] text-[#6E6E73] hover:text-[#1D1D1F]'}`}
                                     >
                                         전체 ({mergedFeedback.length})
                                     </button>
@@ -676,7 +672,7 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                                 key={c.id}
                                                 type="button"
                                                 onClick={() => setFeedbackCatFilter(c.id)}
-                                                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${active ? 'bg-[#6EE7B7] text-[#042117] border-[#6EE7B7] font-semibold' : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7]'}`}
+                                                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${active ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold' : 'bg-[#F5F5F7] text-[#6E6E73] hover:text-[#1D1D1F]'}`}
                                             >
                                                 {c.badge} ({cnt})
                                             </button>
@@ -686,8 +682,8 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                             </div>
 
                             {filteredFeedback.length === 0 ? (
-                                <div className="py-12 text-center rounded-2xl bg-white/[0.02] border border-dashed border-white/[0.08]">
-                                    <p className="text-sm text-[#A1A1A6]">아직 접수된 사용자 의견이 없습니다.</p>
+                                <div className="py-12 text-center rounded-2xl bg-[#F5F5F7]">
+                                    <p className="text-sm text-[#6E6E73]">아직 접수된 사용자 의견이 없습니다.</p>
                                 </div>
                             ) : (
                                 <div className="space-y-3">
@@ -699,32 +695,32 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                         const timeLabel = item.created_at ? new Date(item.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
                                         const delKey = `fb:${item.id}`;
                                         return (
-                                            <div key={item.id} className={`p-4 rounded-2xl border transition-all ${isDone ? 'bg-white/[0.02] border-white/[0.06] opacity-70' : 'apple-surface-2'}`}>
+                                            <div key={item.id} className={`p-4 rounded-2xl transition-all ${isDone ? 'bg-[#F5F5F7]/60 opacity-70' : 'bg-[#F5F5F7]'}`}>
                                                 <div className="flex flex-wrap items-start justify-between gap-3">
                                                     <div className="space-y-2 min-w-0 flex-1">
                                                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                                                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold" style={{ backgroundColor: `${cat.color}22`, color: cat.color }}>
+                                                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold" style={{ backgroundColor: `${cat.color}18`, color: cat.color }}>
                                                                 {cat.badge}
                                                             </span>
-                                                            {moodMeta && <span className="text-xs text-[#F5F5F7]">{moodMeta.emoji} {moodMeta.label}</span>}
+                                                            {moodMeta && <span className="text-xs text-[#1D1D1F]">{moodMeta.emoji} {moodMeta.label}</span>}
                                                             {isDone && (
-                                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#6EE7B7]/18 text-[#6EE7B7]">
+                                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#6EE7B7] text-[#052E1E]">
                                                                     반영 완료
                                                                 </span>
                                                             )}
-                                                            <span className="text-[#A1A1A6] font-medium">{item.author || '익명'}</span>
-                                                            <span className="text-[#7A7A80]">· [{srvLabel}]</span>
-                                                            {item.page_path && <span className="text-[#7A7A80] font-mono text-[11px]">{item.page_path}</span>}
-                                                            {item.device && <span className="text-[#7A7A80] text-[11px]">({item.device === 'mobile' ? '모바일' : 'PC'})</span>}
-                                                            <span className="text-[#7A7A80] tabular-nums">{timeLabel}</span>
+                                                            <span className="text-[#1D1D1F] font-semibold">{item.author || '익명'}</span>
+                                                            <span className="text-[#6E6E73]">· [{srvLabel}]</span>
+                                                            {item.page_path && <span className="text-[#86868B] font-mono text-[11px]">{item.page_path}</span>}
+                                                            {item.device && <span className="text-[#86868B] text-[11px]">({item.device === 'mobile' ? '모바일' : 'PC'})</span>}
+                                                            <span className="text-[#86868B] tabular-nums">{timeLabel}</span>
                                                         </div>
-                                                        <p className="text-sm text-[#F5F5F7] whitespace-pre-line leading-relaxed break-words">{item.content}</p>
+                                                        <p className="text-sm text-[#1D1D1F] whitespace-pre-line leading-relaxed break-words">{item.content}</p>
                                                     </div>
                                                     <div className="flex items-center space-x-1.5 shrink-0">
                                                         <button
                                                             type="button"
                                                             onClick={() => handleToggleFeedbackStatus(item)}
-                                                            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${isDone ? 'bg-white/[0.08] text-[#A1A1A6] hover:text-[#F5F5F7]' : 'bg-[#6EE7B7]/16 text-[#6EE7B7] border border-[#6EE7B7]/35 hover:bg-[#6EE7B7]/28'}`}
+                                                            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${isDone ? 'bg-white text-[#6E6E73] hover:text-[#1D1D1F]' : 'bg-[#6EE7B7] text-[#052E1E] hover:bg-[#5EEAD4]'}`}
                                                         >
                                                             {isDone ? '대기로 되돌리기' : '반영 완료'}
                                                         </button>
@@ -738,7 +734,7 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                                                 setConfirmDeleteKey(null);
                                                                 handleDeleteFeedback(item);
                                                             }}
-                                                            className={`px-2.5 py-1.5 rounded-full text-xs transition-colors ${confirmDeleteKey === delKey ? 'bg-[#FF453A] text-white font-medium' : 'text-[#A1A1A6] hover:text-[#FF453A] hover:bg-[#FF453A]/10'}`}
+                                                            className={`px-2.5 py-1.5 rounded-full text-xs transition-colors ${confirmDeleteKey === delKey ? 'bg-[#FF3B30] text-white font-semibold' : 'text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10'}`}
                                                         >
                                                             {confirmDeleteKey === delKey ? '정말 삭제' : '삭제'}
                                                         </button>
@@ -756,20 +752,20 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                 {activeTab === 'servers' && (
                     <div className="space-y-5 animate-fade-in">
                         <div className={`${STYLES.card} p-5 sm:p-6`}>
-                            <h3 className="text-base font-medium text-[#F5F5F7] mb-3">어드민에서 새 서버 즉시 생성</h3>
+                            <h3 className="text-base font-semibold text-[#1D1D1F] mb-3">새 서버 즉시 생성</h3>
                             <form onSubmit={handleAdminCreateServer} className="flex flex-col sm:flex-row gap-3">
                                 <input type="text" maxLength={40} className={`${STYLES.input} flex-1`} placeholder="새 서버 제목 입력" value={newServerName} onChange={e => setNewServerName(e.target.value)} />
-                                <button type="submit" className={`${STYLES.buttonPrimary} px-6 py-3 shrink-0`}>서버 생성</button>
+                                <button type="submit" className={`${STYLES.buttonAccent} px-6 py-3 shrink-0`}>서버 생성</button>
                             </form>
                         </div>
 
                         <div className={`${STYLES.card} p-5 sm:p-6`}>
                             <div className="flex items-center justify-between mb-4">
-                                <h3 className="text-base font-medium text-[#F5F5F7]">전체 서버 관리 ({(tableData.servers || []).length}개)</h3>
-                                <span className="text-xs text-[#7A7A80]">이름 수정 · 바로 입장 · 2단계 안전 삭제</span>
+                                <h3 className="text-base font-semibold text-[#1D1D1F]">전체 서버 관리 ({(tableData.servers || []).length}개)</h3>
+                                <span className="text-xs text-[#86868B]">이름 수정 · 바로 입장 · 2단계 안전 삭제</span>
                             </div>
                             {(tableData.servers || []).length === 0 ? (
-                                <p className="text-sm text-[#7A7A80] py-10 text-center">생성된 서버가 없습니다.</p>
+                                <p className="text-sm text-[#86868B] py-10 text-center">생성된 서버가 없습니다.</p>
                             ) : (
                                 <div className="space-y-3">
                                     {(tableData.servers || []).map(srv => {
@@ -777,14 +773,14 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                         const isEditing = editingServerId === srv.id;
                                         const delKey = `srv:${srv.id}`;
                                         return (
-                                            <div key={srv.id} className="p-4 rounded-2xl apple-surface-2 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                            <div key={srv.id} className="p-4 rounded-2xl bg-[#F5F5F7] flex flex-col md:flex-row md:items-center justify-between gap-4">
                                                 <div className="min-w-0 flex-1">
                                                     {isEditing ? (
                                                         <div className="flex items-center gap-2">
                                                             <input
                                                                 type="text"
                                                                 maxLength={40}
-                                                                className={`${STYLES.input} py-2`}
+                                                                className={`${STYLES.input} bg-white py-2`}
                                                                 value={editingServerName}
                                                                 onChange={e => setEditingServerName(e.target.value)}
                                                                 onKeyDown={async (e) => {
@@ -799,36 +795,36 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                                                 }}
                                                                 autoFocus
                                                             />
-                                                            <button type="button" onClick={async () => { if (!editingServerName.trim()) return; await onRenameServer(srv.id, editingServerName.trim()); setEditingServerId(null); fetchAllTables(true); }} className={`${STYLES.buttonPrimary} px-4 py-2 text-xs shrink-0`}>저장</button>
-                                                            <button type="button" onClick={() => setEditingServerId(null)} className="px-3 py-2 text-xs text-[#A1A1A6] hover:text-[#F5F5F7]">취소</button>
+                                                            <button type="button" onClick={async () => { if (!editingServerName.trim()) return; await onRenameServer(srv.id, editingServerName.trim()); setEditingServerId(null); fetchAllTables(true); }} className={`${STYLES.buttonAccent} px-4 py-2 text-xs shrink-0`}>저장</button>
+                                                            <button type="button" onClick={() => setEditingServerId(null)} className="px-3 py-2 text-xs text-[#6E6E73] hover:text-[#1D1D1F]">취소</button>
                                                         </div>
                                                     ) : (
                                                         <div>
                                                             <div className="flex items-center space-x-2">
-                                                                <span className="w-2 h-2 rounded-full bg-[#30D158]"></span>
-                                                                <span className="text-base font-medium text-[#F5F5F7] truncate">{srv.name}</span>
+                                                                <span className="w-2 h-2 rounded-full bg-[#10B981]"></span>
+                                                                <span className="text-base font-semibold text-[#1D1D1F] truncate">{srv.name}</span>
                                                                 {(srv.isLocked || srv.passcodeHash || srv.passcode_hash) && (
-                                                                    <span className="inline-flex items-center text-amber-300" title="비밀번호 보호 서버"><Icon name="lock" className="w-3.5 h-3.5" /></span>
+                                                                    <span className="inline-flex items-center text-[#86868B]" title="비밀번호 보호 서버"><Icon name="lock" className="w-3.5 h-3.5" /></span>
                                                                 )}
                                                             </div>
-                                                            <div className="flex flex-wrap gap-2 mt-2 text-[11px] text-[#A1A1A6] tabular-nums">
-                                                                <span className="px-2 py-0.5 rounded-full bg-white/[0.05]">계정 {countOf('server_members')}</span>
-                                                                <span className="px-2 py-0.5 rounded-full bg-white/[0.05]">예약 {countOf('reservations')}</span>
-                                                                <span className="px-2 py-0.5 rounded-full bg-white/[0.05]">조율 {countOf('coordinations')}</span>
-                                                                <span className="px-2 py-0.5 rounded-full bg-white/[0.05]">추천곡 {countOf('songs')}</span>
-                                                                <span className="px-2 py-0.5 rounded-full bg-white/[0.05]">소식 {countOf('notices')}</span>
-                                                                <span className="px-2 py-0.5 rounded-full bg-white/[0.05]">채팅 {countOf('messages')}</span>
+                                                            <div className="flex flex-wrap gap-2 mt-2 text-[11px] text-[#6E6E73] tabular-nums">
+                                                                <span className="px-2 py-0.5 rounded-full bg-white">계정 {countOf('server_members')}</span>
+                                                                <span className="px-2 py-0.5 rounded-full bg-white">예약 {countOf('reservations')}</span>
+                                                                <span className="px-2 py-0.5 rounded-full bg-white">조율 {countOf('coordinations')}</span>
+                                                                <span className="px-2 py-0.5 rounded-full bg-white">추천곡 {countOf('songs')}</span>
+                                                                <span className="px-2 py-0.5 rounded-full bg-white">소식 {countOf('notices')}</span>
+                                                                <span className="px-2 py-0.5 rounded-full bg-white">채팅 {countOf('messages')}</span>
                                                             </div>
                                                         </div>
                                                     )}
                                                 </div>
                                                 {!isEditing && (
                                                     <div className="flex items-center space-x-2 shrink-0">
-                                                        <button type="button" onClick={() => { setEditingServerId(srv.id); setEditingServerName(srv.name); }} className="px-3 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.14] text-xs text-[#F5F5F7] inline-flex items-center space-x-1">
+                                                        <button type="button" onClick={() => { setEditingServerId(srv.id); setEditingServerName(srv.name); }} className="px-3 py-2 rounded-full bg-white hover:bg-[#E8E8ED] text-xs font-medium text-[#1D1D1F] inline-flex items-center space-x-1">
                                                             <Icon name="edit-3" className="w-3.5 h-3.5" />
                                                             <span>이름 변경</span>
                                                         </button>
-                                                        <button type="button" onClick={() => { onClose(); onEnterServer(srv, { bypassPasscode: true }); }} className="px-3 py-2 rounded-full bg-[#30D158]/15 hover:bg-[#30D158]/25 border border-[#30D158]/35 text-xs text-[#30D158] inline-flex items-center space-x-1">
+                                                        <button type="button" onClick={() => { onClose(); onEnterServer(srv, { bypassPasscode: true }); }} className="px-3.5 py-2 rounded-full bg-[#6EE7B7] hover:bg-[#5EEAD4] text-xs font-semibold text-[#052E1E] inline-flex items-center space-x-1">
                                                             <span>입장</span>
                                                             <Icon name="arrow-right" className="w-3.5 h-3.5" />
                                                         </button>
@@ -843,7 +839,7 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                                                 await onPurgeServer(srv.id, srv.name);
                                                                 fetchAllTables(true);
                                                             }}
-                                                            className={`px-3 py-2 rounded-full text-xs inline-flex items-center space-x-1 transition-colors ${confirmDeleteKey === delKey ? 'bg-[#FF453A] text-white font-medium' : 'bg-[#FF453A]/10 hover:bg-[#FF453A]/20 text-[#FF453A]'}`}
+                                                            className={`px-3 py-2 rounded-full text-xs inline-flex items-center space-x-1 transition-colors ${confirmDeleteKey === delKey ? 'bg-[#FF3B30] text-white font-semibold' : 'bg-[#FF3B30]/10 hover:bg-[#FF3B30]/20 text-[#FF3B30]'}`}
                                                         >
                                                             <Icon name="trash-2" className="w-3.5 h-3.5" />
                                                             <span>{confirmDeleteKey === delKey ? '정말 삭제' : '삭제'}</span>
@@ -866,10 +862,10 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                 const active = selectedTable === tbl.id;
                                 const cnt = (tableData[tbl.id] || []).length;
                                 return (
-                                    <button key={tbl.id} type="button" onClick={() => setSelectedTable(tbl.id)} className={`px-3.5 py-2 rounded-full text-xs font-medium border transition-all tabular-nums flex items-center space-x-1.5 ${active ? 'bg-[#F5F5F7] text-black border-[#F5F5F7]' : 'bg-white/[0.05] text-[#A1A1A6] border-white/[0.1] hover:text-[#F5F5F7] hover:bg-white/[0.1]'}`}>
+                                    <button key={tbl.id} type="button" onClick={() => setSelectedTable(tbl.id)} className={`px-3.5 py-2 rounded-full text-xs font-medium transition-all tabular-nums flex items-center space-x-1.5 ${active ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold' : 'bg-white border border-black/[0.06] text-[#6E6E73] hover:text-[#1D1D1F]'}`}>
                                         <span className="w-2 h-2 rounded-full" style={{ backgroundColor: tbl.color }}></span>
                                         <span>{tbl.label}</span>
-                                        <span className={active ? 'text-black/70' : 'text-[#7A7A80]'}>({cnt})</span>
+                                        <span className={active ? 'text-[#052E1E]/70' : 'text-[#86868B]'}>({cnt})</span>
                                     </button>
                                 );
                             })}
@@ -879,18 +875,18 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                             <div className="flex flex-col sm:flex-row gap-3 justify-between">
                                 <div className="relative flex-1">
                                     <input type="text" className={`${STYLES.input} pl-10`} placeholder={`${selectedTable} 테이블 검색...`} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
-                                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#7A7A80]">
+                                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#86868B]">
                                         <Icon name="search" className="w-4 h-4" />
                                     </span>
                                 </div>
                                 {selectedTable !== 'servers' && (
                                     <select aria-label="서버별 필터" className={`${STYLES.input} sm:w-52`} value={serverFilter} onChange={e => setServerFilter(e.target.value)}>
-                                        <option value="all" className="bg-zinc-900">전체 서버</option>
-                                        {(tableData.servers || []).map(s => <option key={s.id} value={s.id} className="bg-zinc-900">{s.name}</option>)}
+                                        <option value="all">전체 서버</option>
+                                        {(tableData.servers || []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                                     </select>
                                 )}
                                 {selectedTable === 'traffic_logs' && (
-                                    <button type="button" onClick={handleClearTrafficLogs} className={`${STYLES.buttonSecondary} px-4 py-2 text-xs text-[#FF453A] shrink-0`}>
+                                    <button type="button" onClick={handleClearTrafficLogs} className="px-4 py-2 rounded-full bg-[#FF3B30]/10 hover:bg-[#FF3B30]/20 text-xs font-medium text-[#FF3B30] shrink-0">
                                         트래픽 로그 비우기
                                     </button>
                                 )}
@@ -898,11 +894,11 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
 
                             <div className="overflow-x-auto custom-scrollbar">
                                 {filteredRows.length === 0 ? (
-                                    <p className="text-sm text-[#7A7A80] py-10 text-center">표시할 레코드가 없습니다.</p>
+                                    <p className="text-sm text-[#86868B] py-10 text-center">표시할 레코드가 없습니다.</p>
                                 ) : (
                                     <table className="w-full text-left border-collapse text-xs">
                                         <thead>
-                                            <tr className="border-b border-white/[0.1] text-[#A1A1A6]">
+                                            <tr className="border-b border-black/[0.08] text-[#6E6E73]">
                                                 <th className="py-2.5 px-3 font-medium">ID</th>
                                                 {selectedTable !== 'servers' && <th className="py-2.5 px-3 font-medium">서버</th>}
                                                 <th className="py-2.5 px-3 font-medium">주요 내용</th>
@@ -910,7 +906,7 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                                 <th className="py-2.5 px-3 font-medium text-right">관리</th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-white/[0.06]">
+                                        <tbody className="divide-y divide-black/[0.05]">
                                             {filteredRows.slice(0, 100).map((row, idx) => {
                                                 const mainText = row.title || row.name || row.text || row.event_type || '-';
                                                 const subText = row.artist
@@ -921,18 +917,18 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                                                             ? `${row.sender} (방 #${row.room_id || ''})`
                                                             : row.detail || row.content?.slice(0, 45) || (row.members ? `멤버 ${row.members.length}명` : '');
                                                 return (
-                                                    <tr key={row.id || idx} className="hover:bg-white/[0.04] transition-colors">
-                                                        <td className="py-2.5 px-3 font-mono text-[11px] text-[#7A7A80] max-w-[120px] truncate">{String(row.id || '-')}</td>
+                                                    <tr key={row.id || idx} className="hover:bg-[#F5F5F7] transition-colors">
+                                                        <td className="py-2.5 px-3 font-mono text-[11px] text-[#86868B] max-w-[120px] truncate">{String(row.id || '-')}</td>
                                                         {selectedTable !== 'servers' && (
-                                                            <td className="py-2.5 px-3 text-[#A1A1A6] max-w-[130px] truncate">{row.server_id ? (serverNameMap[row.server_id] || row.server_id) : '-'}</td>
+                                                            <td className="py-2.5 px-3 text-[#6E6E73] max-w-[130px] truncate">{row.server_id ? (serverNameMap[row.server_id] || row.server_id) : '-'}</td>
                                                         )}
-                                                        <td className="py-2.5 px-3 text-[#F5F5F7] font-medium max-w-[220px] truncate">{mainText}</td>
-                                                        <td className="py-2.5 px-3 text-[#A1A1A6] max-w-[260px] truncate">{subText}</td>
+                                                        <td className="py-2.5 px-3 text-[#1D1D1F] font-medium max-w-[220px] truncate">{mainText}</td>
+                                                        <td className="py-2.5 px-3 text-[#6E6E73] max-w-[260px] truncate">{subText}</td>
                                                         <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                                                            <button type="button" onClick={() => setInspectedRow({ table: selectedTable, row })} className="p-1.5 rounded-lg text-[#A1A1A6] hover:text-[#F5F5F7] hover:bg-white/10 mr-1" title="JSON 상세 보기" aria-label="JSON 상세 보기">
+                                                            <button type="button" onClick={() => setInspectedRow({ table: selectedTable, row })} className="p-1.5 rounded-lg text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.06] mr-1" title="JSON 상세 보기" aria-label="JSON 상세 보기">
                                                                 <Icon name="eye" className="w-3.5 h-3.5" />
                                                             </button>
-                                                            <button type="button" onClick={() => handleDeleteRow(selectedTable, row)} className="p-1.5 rounded-lg text-[#A1A1A6] hover:text-[#FF453A] hover:bg-[#FF453A]/10" title="레코드 삭제" aria-label="레코드 삭제">
+                                                            <button type="button" onClick={() => handleDeleteRow(selectedTable, row)} className="p-1.5 rounded-lg text-[#6E6E73] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10" title="레코드 삭제" aria-label="레코드 삭제">
                                                                 <Icon name="trash-2" className="w-3.5 h-3.5" />
                                                             </button>
                                                         </td>
@@ -952,33 +948,33 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                         <div className={`${STYLES.card} p-5 sm:p-6 space-y-4`}>
                             <div className="flex items-center justify-between">
                                 <div>
-                                    <h3 className="text-base font-medium text-[#F5F5F7]">Supabase 테이블 헬스체크</h3>
-                                    <p className="text-xs text-[#A1A1A6] mt-0.5">각 테이블의 실시간 DB 연결 및 응답속도</p>
+                                    <h3 className="text-base font-semibold text-[#1D1D1F]">Supabase 테이블 헬스체크</h3>
+                                    <p className="text-xs text-[#6E6E73] mt-0.5">각 테이블의 실시간 DB 연결 및 응답속도</p>
                                 </div>
                                 <button type="button" onClick={() => fetchAllTables(false)} className={`${STYLES.buttonSecondary} px-3.5 py-2 text-xs`}>재검사</button>
                             </div>
                             {Object.values(tableHealth).some(h => h.status === 'setup_needed') && (
-                                <div className="p-3.5 rounded-2xl bg-amber-400/10 border border-amber-400/30 text-xs text-amber-200 leading-relaxed">
-                                    일부 테이블/컬럼이 아직 DB에 적용되지 않았습니다. Supabase SQL Editor에서 최신 <code className="px-1 py-0.5 rounded bg-black/30">supabase_schema.sql</code>을 실행한 뒤 [재검사]를 눌러 주세요.
+                                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+                                    일부 테이블/컬럼이 아직 DB에 적용되지 않았습니다. Supabase SQL Editor에서 최신 <code className="px-1 py-0.5 rounded bg-amber-100">supabase_schema.sql</code>을 실행한 뒤 [재검사]를 눌러 주세요.
                                 </div>
                             )}
-                            <div className="space-y-2.5">
+                            <div className="space-y-2">
                                 {ADMIN_TABLES.map(tbl => {
                                     const h = tableHealth[tbl.id] || { status: 'local', count: 0, latency: 0 };
                                     const isOk = h.status === 'connected';
                                     const isLocal = h.status === 'local';
                                     return (
-                                        <div key={tbl.id} className="p-3.5 rounded-2xl apple-surface-2 flex items-center justify-between gap-3">
+                                        <div key={tbl.id} className="p-3.5 rounded-2xl bg-[#F5F5F7] flex items-center justify-between gap-3">
                                             <div className="flex items-center space-x-2.5 min-w-0">
                                                 <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: tbl.color }}></span>
                                                 <div className="min-w-0">
-                                                    <div className="text-sm font-medium text-[#F5F5F7] font-mono">{tbl.id}</div>
-                                                    <div className="text-[11px] text-[#7A7A80]">{tbl.label} · {h.count}건</div>
+                                                    <div className="text-sm font-semibold text-[#1D1D1F] font-mono">{tbl.id}</div>
+                                                    <div className="text-[11px] text-[#6E6E73]">{tbl.label} · {h.count}건</div>
                                                 </div>
                                             </div>
                                             <div className="flex items-center space-x-2 shrink-0">
-                                                <span className="text-[11px] font-mono text-[#A1A1A6] tabular-nums">{h.latency}ms</span>
-                                                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${isOk ? 'bg-[#30D158]/15 text-[#30D158] border border-[#30D158]/30' : isLocal ? 'bg-white/[0.08] text-[#A1A1A6]' : 'bg-amber-400/15 text-amber-300 border border-amber-400/30'}`}>
+                                                <span className="text-[11px] font-mono text-[#86868B] tabular-nums">{h.latency}ms</span>
+                                                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${isOk ? 'bg-[#6EE7B7] text-[#052E1E]' : isLocal ? 'bg-white text-[#6E6E73]' : 'bg-amber-100 text-amber-800'}`}>
                                                     {isOk ? 'DB 정상' : isLocal ? '로컬 모드' : 'SQL 필요'}
                                                 </span>
                                             </div>
@@ -990,30 +986,30 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
 
                         <div className={`${STYLES.card} p-5 sm:p-6 space-y-5`}>
                             <div>
-                                <h3 className="text-base font-medium text-[#F5F5F7]">브라우저 스토리지 사용량</h3>
-                                <p className="text-xs text-[#A1A1A6] mt-0.5">localStorage 캐시 점유 현황 ({storageStats.keyCount}개 키)</p>
+                                <h3 className="text-base font-semibold text-[#1D1D1F]">브라우저 스토리지 사용량</h3>
+                                <p className="text-xs text-[#6E6E73] mt-0.5">localStorage 캐시 점유 현황 ({storageStats.keyCount}개 키)</p>
                             </div>
                             <div className="space-y-2">
                                 <div className="flex items-center justify-between text-xs tabular-nums">
-                                    <span className="text-[#F5F5F7] font-medium">{storageStats.totalKB} KB 사용 중</span>
-                                    <span className="text-[#A1A1A6]">{storageStats.pct}% / 5,120 KB</span>
+                                    <span className="text-[#1D1D1F] font-semibold">{storageStats.totalKB} KB 사용 중</span>
+                                    <span className="text-[#6E6E73]">{storageStats.pct}% / 5,120 KB</span>
                                 </div>
-                                <div className="w-full h-3 rounded-full bg-white/[0.08] overflow-hidden">
-                                    <div style={{ width: `${Math.max(2, storageStats.pct)}%` }} className="h-full rounded-full bg-gradient-to-r from-[#30D158] to-sky-400 transition-all"></div>
+                                <div className="w-full h-3 rounded-full bg-[#F5F5F7] overflow-hidden">
+                                    <div style={{ width: `${Math.max(2, storageStats.pct)}%` }} className="h-full rounded-full bg-gradient-to-r from-[#6EE7B7] to-[#10B981] transition-all"></div>
                                 </div>
                             </div>
                             <div className="space-y-1.5 max-h-56 overflow-y-auto custom-scrollbar pr-1">
                                 {storageStats.topKeys.map(item => (
-                                    <div key={item.key} className="px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.06] flex items-center justify-between gap-2 text-xs">
-                                        <span className="font-mono text-[#A1A1A6] truncate">{item.key}</span>
-                                        <span className="tabular-nums text-[#F5F5F7] shrink-0">{(item.bytes / 1024).toFixed(2)} KB</span>
+                                    <div key={item.key} className="px-3 py-2 rounded-xl bg-[#F5F5F7] flex items-center justify-between gap-2 text-xs">
+                                        <span className="font-mono text-[#6E6E73] truncate">{item.key}</span>
+                                        <span className="tabular-nums text-[#1D1D1F] font-medium shrink-0">{(item.bytes / 1024).toFixed(2)} KB</span>
                                     </div>
                                 ))}
                             </div>
                             <div className="pt-2 flex flex-wrap gap-2">
                                 <button type="button" onClick={handleTestPing} className={`${STYLES.buttonSecondary} px-4 py-2 text-xs`}>테스트 트래픽 발생</button>
                                 <button type="button" onClick={handleExportJson} className={`${STYLES.buttonSecondary} px-4 py-2 text-xs`}>전체 JSON 백업</button>
-                                <button type="button" onClick={handleClearTrafficLogs} className="px-4 py-2 rounded-full bg-[#FF453A]/12 hover:bg-[#FF453A]/20 border border-[#FF453A]/30 text-xs font-medium text-[#FF453A]">트래픽 로그 비우기</button>
+                                <button type="button" onClick={handleClearTrafficLogs} className="px-4 py-2 rounded-full bg-[#FF3B30]/10 hover:bg-[#FF3B30]/20 text-xs font-medium text-[#FF3B30]">트래픽 로그 비우기</button>
                             </div>
                         </div>
                     </div>
@@ -1027,7 +1023,7 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                     onClose={() => setInspectedRow(null)}
                     footer={<button onClick={() => setInspectedRow(null)} className={`w-full py-3 ${STYLES.buttonPrimary}`}>닫기</button>}
                 >
-                    <pre className="p-4 rounded-2xl bg-black/50 border border-white/[0.1] text-xs font-mono text-[#D1D1D6] overflow-x-auto custom-scrollbar whitespace-pre-wrap break-all">
+                    <pre className="p-4 rounded-2xl bg-[#F5F5F7] border border-black/[0.06] text-xs font-mono text-[#1D1D1F] overflow-x-auto custom-scrollbar whitespace-pre-wrap break-all">
                         {JSON.stringify(inspectedRow.row, null, 2)}
                     </pre>
                 </ModalLayout>

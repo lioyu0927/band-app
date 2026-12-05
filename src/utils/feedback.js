@@ -5,10 +5,10 @@ import { trafficTracker } from './traffic.js';
 export const FEEDBACK_STORAGE_KEY = 'band_user_feedback';
 
 export const FEEDBACK_CATEGORIES = [
-    { id: 'feature', label: '기능 제안', badge: '✨ 기능 제안', color: '#6EE7B7' },
-    { id: 'bug', label: '불편 · 오류', badge: '🐛 불편 · 오류', color: '#FF453A' },
-    { id: 'ux', label: '화면 · UX', badge: '🎨 화면 · UX', color: '#60A5FA' },
-    { id: 'etc', label: '기타 의견', badge: '💬 기타 의견', color: '#C084FC' }
+    { id: 'feature', label: '기능 제안', badge: '✨ 기능 제안', color: '#047857' },
+    { id: 'bug', label: '불편 · 오류', badge: '🐛 불편 · 오류', color: '#DC2626' },
+    { id: 'ux', label: '화면 · UX', badge: '🎨 화면 · UX', color: '#2563EB' },
+    { id: 'etc', label: '기타 의견', badge: '💬 기타 의견', color: '#7C3AED' }
 ];
 
 export const FEEDBACK_MOODS = [
