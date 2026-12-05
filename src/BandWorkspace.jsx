@@ -110,8 +110,8 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, onOpenFeedb
     }, []);
 
     useEffect(() => {
-        const label = VIEW_LABELS[currentView] || '합주실 대시보드';
-        document.title = `${server.name} · ${label}`;
+        const label = VIEW_LABELS[currentView] || 'SYNC ON';
+        document.title = `${server.name} · ${label} | SYNC ON`;
         if (prevViewRef.current !== currentView) {
             prevViewRef.current = currentView;
             trafficTracker.track('page_view', {
@@ -1119,7 +1119,7 @@ export const BandWorkspace = ({ server, onExitServer, onAdminAccess, onOpenFeedb
                 isPlayerOpen ? 'pb-60 sm:pb-48 md:pb-40' : 'pb-24 md:pb-8'
             }`}>
                 <div className="max-w-[1024px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-[12px]">
-                    <span>모든 뮤지션을 위하여.</span>
+                    <span>SYNC ON · 모든 뮤지션을 위하여.</span>
                     <button type="button" onClick={() => onOpenFeedback(currentUser?.name || '')} className="hover:text-[#1D1D1F] transition-colors">
                         사용자 의견 보내기
                     </button>

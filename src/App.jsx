@@ -170,7 +170,7 @@ export const App = () => {
 
     useEffect(() => {
         if (!isAdminOpen && !activeServer) {
-            document.title = '합주실 대시보드 · 서버 선택';
+            document.title = 'SYNC ON · 서버 선택';
         }
     }, [isAdminOpen, activeServer]);
 

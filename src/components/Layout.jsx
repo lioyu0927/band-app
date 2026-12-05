@@ -36,7 +36,7 @@ export const AppleGlobalNav = React.memo(({
                             <Icon name="mic-2" className="w-3.5 h-3.5" />
                         </span>
                         <span className="text-[13px] font-semibold text-[#1D1D1F] tracking-tight truncate max-w-[120px] sm:max-w-[180px]">
-                            {server?.name || '합주실'}
+                            {server?.name || 'SYNC ON'}
                         </span>
                         {realtimeConnected && (
                             <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" title="실시간 동기화 중" aria-hidden="true"></span>

@@ -46,7 +46,7 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
                         <span className="w-6 h-6 rounded-lg bg-[#6EE7B7] text-[#052E1E] flex items-center justify-center shrink-0">
                             <Icon name="mic-2" className="w-3.5 h-3.5" />
                         </span>
-                        <span className="text-[13px] font-semibold text-[#1D1D1F] tracking-tight">합주실</span>
+                        <span className="text-[13px] font-semibold text-[#1D1D1F] tracking-tight">SYNC ON</span>
                     </div>
                     {onOpenFeedback && (
                         <button
@@ -196,7 +196,7 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
             </main>
 
             <footer className="border-t border-[#D2D2D7] py-7 safe-bottom text-center text-[#86868B]">
-                <p className="text-[12px] font-normal">모든 뮤지션을 위하여.</p>
+                <p className="text-[12px] font-normal">SYNC ON · 모든 뮤지션을 위하여.</p>
             </footer>
         </div>
     );

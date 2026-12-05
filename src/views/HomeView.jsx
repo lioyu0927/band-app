@@ -44,7 +44,7 @@ export const HomeView = React.memo(({ server, onNavigate, onOpenFeedback, counts
             {/* Apple.com/kr 스타일 심플 센터 헤드라인 */}
             <div className="text-center mb-8 sm:mb-10">
                 <h1 className="text-3xl sm:text-5xl font-semibold text-[#1D1D1F] tracking-[-0.03em] leading-tight">
-                    {server ? `${server.name}.` : '합주실.'}
+                    {server ? `${server.name}.` : 'SYNC ON.'}
                 </h1>
             </div>
 

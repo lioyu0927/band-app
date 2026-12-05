@@ -63,7 +63,7 @@ app.get('*', (req, res) => {
 
 app.listen(PORT, () => {
     console.log(`========================================`);
-    console.log(`  합주실 대시보드 서버가 시작되었습니다!`);
+    console.log(`  SYNC ON 서버가 시작되었습니다!`);
     console.log(`  접속 주소: http://localhost:${PORT}`);
     console.log(`========================================`);
 });

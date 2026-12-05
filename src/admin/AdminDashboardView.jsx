@@ -67,7 +67,7 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
     serversRef.current = servers;
 
     useEffect(() => {
-        document.title = '관리자 콘솔 · 시스템 모니터링';
+        document.title = 'SYNC ON · 관리자 콘솔';
     }, []);
 
     // 어드민 30분 무활동 시 자동 로그아웃
