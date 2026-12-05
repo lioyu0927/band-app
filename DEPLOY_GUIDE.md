@@ -23,5 +23,6 @@ npm start        # 프로덕션 정적 서버 실행 (server.js)
 ---
 
 ## 3. Vercel 자동 배포
-- `main` 브랜치에 push하면 `vercel.json` 설정(`buildCommand: "npm run build"`, `outputDirectory: "dist"`)에 따라 자동 빌드 및 배포됩니다.
+- 로컬에 `vercel` CLI가 devDependency로 설치되어 있으며, `.git/hooks/pre-push`와 [scripts/auto-deploy.sh](file:///Users/lio/개발/들불앱/scripts/auto-deploy.sh)가 연결되어 있어 `git push` 시 자동으로 빌드 및 Vercel 프로덕션 배포가 실행됩니다.
+- 수동으로 즉시 배포하려면 `npm run deploy` (`vercel --prod --yes`)를 실행하세요. (최초 1회 `npx vercel login` 및 `npx vercel link` 필요)
 - 엄격한 CSP(`script-src 'self'`), HSTS, `X-Frame-Options: DENY` 보안 헤더가 자동 적용됩니다.

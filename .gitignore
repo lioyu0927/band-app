@@ -6,3 +6,4 @@ dist/
 .vercel
 *.log
 index1.html
+.env*
