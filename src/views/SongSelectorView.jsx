@@ -339,13 +339,18 @@ export const SongSelectorView = React.memo(({
                                             onClick={() => onToggleLike(song.id)}
                                             aria-pressed={isLiked}
                                             aria-label={isLiked ? '좋아요 취소' : '좋아요'}
-                                            className={`touch-target flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums transition-colors ${
+                                            className={`touch-target flex items-center space-x-1 px-2 py-1.5 rounded-lg text-xs tabular-nums transition-colors hover:bg-[#F5F5F7] ${
                                                 isLiked
-                                                    ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold'
-                                                    : 'text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-[#F5F5F7]'
+                                                    ? 'text-[#047857] font-semibold'
+                                                    : 'text-[#6E6E73] font-medium hover:text-[#1D1D1F]'
                                             }`}
                                         >
-                                            <Icon name="heart" className="w-3.5 h-3.5" />
+                                            <Icon
+                                                name="heart"
+                                                className={`w-4 h-4 transition-transform ${
+                                                    isLiked ? 'fill-[#10B981] text-[#10B981] scale-110' : ''
+                                                }`}
+                                            />
                                             <span>{song.likes || 0}</span>
                                         </button>
                                         <button
