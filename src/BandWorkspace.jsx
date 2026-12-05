@@ -1107,7 +1107,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                     <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1">
                         <span>SYNC ON · 모든 뮤지션을 위하여.</span>
                         <span className="text-[#D2D2D7]" aria-hidden="true">|</span>
-                        <span className="text-[11px]">made by lio yu</span>
+                        <span className="text-[11px]">made by Lio Yu</span>
                         <a
                             href="https://www.instagram.com/lioyu0927/"
                             target="_blank"

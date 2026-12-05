@@ -65,7 +65,7 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
                 {/* Apple.com/kr 스타일 센터 히어로 타이포그래피 */}
                 <div className="text-center mb-10 sm:mb-12">
                     <h1 className="text-3xl sm:text-5xl font-semibold text-[#1D1D1F] tracking-[-0.03em] leading-tight">
-                        밴드 서버 선택.
+                        밴드 서버 선택
                     </h1>
                     <p className="text-sm sm:text-base text-[#6E6E73] mt-2.5 font-normal">
                         우리 밴드의 공간을 선택하거나 새로 만드세요.
