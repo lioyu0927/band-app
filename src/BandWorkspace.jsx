@@ -1104,8 +1104,20 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                 isPlayerOpen ? 'pb-60 sm:pb-48 md:pb-40' : 'pb-24 md:pb-8'
             }`}>
                 <div className="max-w-[1024px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-[12px]">
-                    <span>SYNC ON · 모든 뮤지션을 위하여.</span>
-                    <button type="button" onClick={() => onOpenFeedback(currentUser?.name || '')} className="hover:text-[#1D1D1F] transition-colors">
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2 gap-y-1">
+                        <span>SYNC ON · 모든 뮤지션을 위하여.</span>
+                        <span className="text-[#D2D2D7]" aria-hidden="true">|</span>
+                        <span className="text-[11px]">made by lio yu</span>
+                        <a
+                            href="https://www.instagram.com/lioyu0927/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] hover:text-[#047857] hover:underline transition-colors"
+                        >
+                            @lioyu0927
+                        </a>
+                    </div>
+                    <button type="button" onClick={() => onOpenFeedback(currentUser?.name || '')} className="hover:text-[#1D1D1F] transition-colors shrink-0">
                         사용자 의견 보내기
                     </button>
                 </div>

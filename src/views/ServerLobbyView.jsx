@@ -199,7 +199,21 @@ export const ServerLobbyView = React.memo(({ servers, dbStatus, isRefreshing, on
             </main>
 
             <footer className="border-t border-[#D2D2D7] py-7 safe-bottom text-center text-[#86868B]">
-                <p className="text-[12px] font-normal">SYNC ON · 모든 뮤지션을 위하여.</p>
+                <div className="max-w-[1024px] mx-auto px-4 sm:px-6 flex flex-col items-center gap-1.5 text-[12px] font-normal">
+                    <p>SYNC ON · 모든 뮤지션을 위하여.</p>
+                    <p className="flex items-center justify-center gap-1.5 text-[11px] text-[#86868B]">
+                        <span>made by lio yu</span>
+                        <span aria-hidden="true">·</span>
+                        <a
+                            href="https://www.instagram.com/lioyu0927/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="hover:text-[#047857] hover:underline transition-colors"
+                        >
+                            @lioyu0927
+                        </a>
+                    </p>
+                </div>
             </footer>
         </div>
     );
