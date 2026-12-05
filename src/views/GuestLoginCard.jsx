@@ -11,26 +11,7 @@ export const GuestLoginCard = React.memo(({ currentUser, onLogin, onLogout, onAd
     const [isBusy, setIsBusy] = useState(false);
 
     if (currentUser) {
-        return (
-            <div className="mb-6 apple-glass rounded-[22px] px-5 py-3.5 sm:px-6 sm:py-4 flex items-center justify-between gap-3 animate-fade-in">
-                <div className="flex items-center space-x-3 min-w-0">
-                    <div className="w-9 h-9 rounded-full bg-[#6EE7B7] text-[#052E1E] flex items-center justify-center font-semibold text-sm shrink-0" aria-hidden="true">
-                        {(currentUser.name || '?').slice(0, 1)}
-                    </div>
-                    <div className="flex items-center space-x-2 min-w-0">
-                        <span className="text-sm font-semibold text-[#1D1D1F] truncate">{currentUser.name}</span>
-                        <span className="text-[11px] font-medium text-[#047857] bg-[#6EE7B7]/30 px-2 py-0.5 rounded-full shrink-0">접속 중</span>
-                    </div>
-                </div>
-                <button
-                    type="button"
-                    onClick={onLogout}
-                    className="px-3.5 py-1.5 rounded-full bg-[#F5F5F7] hover:bg-[#E8E8ED] text-xs font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors shrink-0"
-                >
-                    로그아웃
-                </button>
-            </div>
-        );
+        return null;
     }
 
     const handleSubmit = async (e) => {

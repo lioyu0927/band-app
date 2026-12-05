@@ -48,6 +48,8 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
     const [coordinations, setCoordinations] = useStorage(`${prefix}coordinations`, []);
     const [joinedRooms, setJoinedRooms] = useStorage(`${prefix}joined_rooms`, [1, 2], { syncTabs: false });
     const [messages, setMessages] = useStorage(`${prefix}messages`, {});
+    const [remoteMembers, setRemoteMembers] = useStorage(`${prefix}members_list`, []);
+    const [onlineMemberNames, setOnlineMemberNames] = useState([]);
 
     const { view: currentView, activeChatId } = useMemo(
         () => helpers.parseRouteFromPath(pathname, CHAT_ROOMS),
@@ -112,12 +114,19 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         let cancelled = false;
         const loadWorkspaceData = async () => {
             try {
-                const [resQ, coordQ, songQ, noticeQ, msgQ] = await Promise.all([
+                const [resQ, coordQ, songQ, noticeQ, msgQ, memberQ] = await Promise.all([
                     supabaseClient.from('reservations').select('*').eq('server_id', String(serverId)),
                     supabaseClient.from('coordinations').select('*').eq('server_id', String(serverId)),
                     supabaseClient.from('songs').select('*').eq('server_id', String(serverId)),
                     supabaseClient.from('notices').select('*').eq('server_id', String(serverId)).order('created_at', { ascending: false }),
-                    supabaseClient.from('messages').select('*').eq('server_id', String(serverId)).order('time', { ascending: true })
+                    supabaseClient.from('messages').select('*').eq('server_id', String(serverId)).order('time', { ascending: true }),
+                    supabaseClient
+                        .from('server_members')
+                        .select('id, name, created_at')
+                        .eq('server_id', String(serverId))
+                        .order('created_at', { ascending: true })
+                        .then(r => r)
+                        .catch(() => ({ data: null, error: true }))
                 ]);
                 if (cancelled) return;
                 if (!resQ.error && Array.isArray(resQ.data)) {
@@ -143,6 +152,16 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                 }
                 if (!msgQ.error && Array.isArray(msgQ.data)) {
                     setMessages(dbMappers.toMessagesMap(msgQ.data));
+                }
+                if (memberQ && !memberQ.error && Array.isArray(memberQ.data)) {
+                    const mappedMembers = memberQ.data
+                        .map(r => ({
+                            id: String(r.id || r.name || ''),
+                            name: security.clampText(r.name || '', 24),
+                            createdAt: r.created_at ? new Date(r.created_at).getTime() : 0
+                        }))
+                        .filter(m => m.name);
+                    setRemoteMembers(mappedMembers);
                 }
             } catch {}
         };
@@ -243,6 +262,25 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                     });
                 }
             })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'server_members', filter }, (payload) => {
+                if (payload.eventType === 'DELETE') {
+                    const delId = payload.old?.id;
+                    if (delId) setRemoteMembers(prev => prev.filter(m => String(m.id) !== String(delId)));
+                    return;
+                }
+                if (payload.new) {
+                    const mapped = {
+                        id: String(payload.new.id || payload.new.name || ''),
+                        name: security.clampText(payload.new.name || '', 24),
+                        createdAt: payload.new.created_at ? new Date(payload.new.created_at).getTime() : Date.now()
+                    };
+                    if (!mapped.name) return;
+                    setRemoteMembers(prev => {
+                        if (prev.some(m => m.name === mapped.name)) return prev;
+                        return [...prev, mapped];
+                    });
+                }
+            })
             .subscribe((status) => {
                 setRealtimeConnected(status === 'SUBSCRIBED');
             });
@@ -252,6 +290,43 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
             supabaseClient.removeChannel(channel);
         };
     }, [serverId]);
+
+    // 서버별 실시간 접속자(Presence) 추적
+    useEffect(() => {
+        if (!supabaseClient) return;
+        const tabId = Math.random().toString(36).slice(2, 7);
+        const presenceKey = `${currentUser?.name || 'anon'}-${tabId}`;
+        const presenceChannel = supabaseClient.channel(`band-server-presence-${serverId}`, {
+            config: { presence: { key: presenceKey } }
+        });
+        presenceChannel
+            .on('presence', { event: 'sync' }, () => {
+                const state = presenceChannel.presenceState() || {};
+                const activeNames = new Set();
+                Object.values(state).forEach(entries => {
+                    if (!Array.isArray(entries)) return;
+                    entries.forEach(entry => {
+                        const n = security.clampText(entry?.name || '', 24);
+                        if (n) activeNames.add(n);
+                    });
+                });
+                setOnlineMemberNames(Array.from(activeNames));
+            })
+            .subscribe(async (status) => {
+                if (status === 'SUBSCRIBED') {
+                    try {
+                        await presenceChannel.track({
+                            name: currentUser?.name || '',
+                            online_at: Date.now()
+                        });
+                    } catch {}
+                }
+            });
+
+        return () => {
+            supabaseClient.removeChannel(presenceChannel);
+        };
+    }, [serverId, currentUser?.name]);
 
     // 다중 기기 동기화 게스트 로그인 (public.server_members + localStorage 폴백)
     const handleGuestLogin = useCallback(async (rawName, password) => {
@@ -311,6 +386,10 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
         const finishLogin = (userObj, isNew) => {
             latestUserRef.current = userObj;
             setCurrentUser(userObj);
+            setRemoteMembers(prev => {
+                if (prev.some(m => m.name === userObj.name)) return prev;
+                return [...prev, { id: userObj.name, name: userObj.name, createdAt: Date.now() }];
+            });
             trafficTracker.track('guest_login', {
                 serverId,
                 path: window.location.pathname,
@@ -988,6 +1067,41 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
     }, [reservations]);
     const activeChatRoom = useMemo(() => CHAT_ROOMS.find(r => r.id === activeChatId) || null, [activeChatId]);
 
+    const serverMembers = useMemo(() => {
+        const seen = new Set();
+        const orderedNames = [];
+        const addName = (raw) => {
+            const clean = security.clampText((raw || '').trim(), 24);
+            if (!clean || clean === '익명' || seen.has(clean)) return;
+            seen.add(clean);
+            orderedNames.push(clean);
+        };
+        (remoteMembers || []).forEach(m => addName(m?.name));
+        Object.keys(guestUsers || {}).forEach(addName);
+        if (currentUser?.name) addName(currentUser.name);
+        Object.entries(primarySchedule.slots || {}).forEach(([k, members]) => {
+            if (helpers.isDateKey(k) && Array.isArray(members)) members.forEach(addName);
+        });
+        (reservations || []).forEach(r => addName(r?.createdBy || r?.name));
+        (songs || []).forEach(s => addName(s?.recommendedBy));
+        (notices || []).forEach(n => addName(n?.author));
+
+        const onlineSet = new Set(onlineMemberNames || []);
+        const mapped = orderedNames.map((name, idx) => ({
+            name,
+            order: idx,
+            color: helpers.getColorForKey(name),
+            isMe: Boolean(currentUser?.name && currentUser.name === name),
+            isOnline: Boolean((currentUser?.name && currentUser.name === name) || onlineSet.has(name))
+        }));
+        mapped.sort((a, b) => {
+            if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
+            if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+            return a.order - b.order;
+        });
+        return mapped;
+    }, [remoteMembers, guestUsers, currentUser?.name, primarySchedule, reservations, songs, notices, onlineMemberNames]);
+
     const counts = useMemo(() => ({
         reservations: reservations.length,
         participants: participantsCount,
@@ -1009,6 +1123,8 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                 onOpenFeedback={() => onOpenFeedback(currentUser?.name || '')}
                 currentUser={currentUser}
                 onLogout={handleLogout}
+                onRequestLogin={() => requireAuth('로그인', () => {})}
+                members={serverMembers}
             />
 
             <main id="main-content" tabIndex="-1" className="flex-grow outline-none">
@@ -1024,6 +1140,7 @@ export const BandWorkspace = ({ server, pathname, onNavigatePath, onExitServer, 
                         recommendation={recommendation}
                         nextConfirmed={nextConfirmed}
                         currentUser={currentUser}
+                        members={serverMembers}
                         onLogin={handleGuestLogin}
                         onLogout={handleLogout}
                         onAdminAccess={onAdminAccess}

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Icon } from './Icon.jsx';
 import { helpers } from '../utils/helpers.js';
 
@@ -18,36 +18,43 @@ export const AppleGlobalNav = React.memo(({
     onNavigate,
     onOpenFeedback,
     currentUser,
-    onLogout
+    onLogout,
+    onRequestLogin,
+    members = []
 }) => {
     const isActive = (id) => currentView === id || (id === 'chat_list' && currentView === 'chat_room');
+    const [openPopover, setOpenPopover] = useState(null);
+    const popoverRef = useRef(null);
+
+    useEffect(() => {
+        setOpenPopover(null);
+    }, [currentView, currentUser?.name]);
+
+    useEffect(() => {
+        if (!openPopover) return;
+        const onPointerDown = (e) => {
+            if (popoverRef.current && !popoverRef.current.contains(e.target)) {
+                setOpenPopover(null);
+            }
+        };
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setOpenPopover(null);
+        };
+        document.addEventListener('mousedown', onPointerDown);
+        document.addEventListener('touchstart', onPointerDown, { passive: true });
+        window.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', onPointerDown);
+            document.removeEventListener('touchstart', onPointerDown);
+            window.removeEventListener('keydown', onKeyDown);
+        };
+    }, [openPopover]);
 
     return (
         <header className="sticky top-0 z-40 apple-globalnav" role="banner">
-            <div className="max-w-[1024px] mx-auto px-4 sm:px-6 h-12 flex items-center justify-between gap-3">
-                {/* 좌측: 서버 타이틀 & 서버 목록 */}
-                <div className="flex items-center space-x-2 min-w-0">
-                    <a
-                        href={helpers.buildServerPath(server, 'home')}
-                        onClick={e => {
-                            if (!helpers.isPlainLeftClick(e)) return;
-                            e.preventDefault();
-                            onNavigate('home');
-                        }}
-                        className="flex items-center space-x-2 min-w-0 group no-underline"
-                        title="서버 홈으로 이동"
-                    >
-                        <span className="w-6 h-6 rounded-lg bg-[#6EE7B7] text-[#052E1E] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
-                            <Icon name="mic-2" className="w-3.5 h-3.5" />
-                        </span>
-                        <span className="text-[13px] font-semibold text-[#1D1D1F] tracking-tight truncate max-w-[120px] sm:max-w-[180px]">
-                            {server?.name || 'SYNC ON'}
-                        </span>
-                        {realtimeConnected && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" title="실시간 동기화 중" aria-hidden="true"></span>
-                        )}
-                    </a>
-
+            <div className="max-w-[1024px] mx-auto px-3.5 sm:px-6 h-12 flex items-center justify-between gap-2">
+                {/* 좌측: 서버 목록으로 나가기 & 서버 타이틀 */}
+                <div className="flex items-center gap-1 sm:gap-2 min-w-0">
                     {server && (
                         <a
                             href="/"
@@ -56,17 +63,39 @@ export const AppleGlobalNav = React.memo(({
                                 e.preventDefault();
                                 onExitServer();
                             }}
-                            className="inline-flex items-center space-x-0.5 px-2.5 py-1 rounded-full text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.05] transition-colors shrink-0 no-underline"
+                            className="inline-flex items-center justify-center w-7 h-7 sm:w-auto sm:h-auto sm:px-2 sm:py-1 rounded-full text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.05] transition-colors shrink-0 no-underline"
                             title="서버 선택 페이지로 이동"
+                            aria-label="서버 목록으로 이동"
                         >
-                            <Icon name="chevron-left" className="w-3 h-3" />
-                            <span>서버 목록</span>
+                            <Icon name="chevron-left" className="w-4 h-4 sm:w-3 sm:h-3" />
+                            <span className="hidden sm:inline ml-0.5">서버 목록</span>
                         </a>
                     )}
+
+                    <a
+                        href={helpers.buildServerPath(server, 'home')}
+                        onClick={e => {
+                            if (!helpers.isPlainLeftClick(e)) return;
+                            e.preventDefault();
+                            onNavigate('home');
+                        }}
+                        className="flex items-center space-x-1.5 sm:space-x-2 min-w-0 group no-underline"
+                        title="서버 홈으로 이동"
+                    >
+                        <span className="hidden sm:flex w-6 h-6 rounded-lg bg-[#6EE7B7] text-[#052E1E] items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                            <Icon name="mic-2" className="w-3.5 h-3.5" />
+                        </span>
+                        <span className="text-[13px] font-semibold text-[#1D1D1F] tracking-tight truncate max-w-[96px] sm:max-w-[160px]">
+                            {server?.name || 'SYNC ON'}
+                        </span>
+                        {realtimeConnected && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" title="실시간 동기화 중" aria-hidden="true"></span>
+                        )}
+                    </a>
                 </div>
 
                 {/* 중앙(PC/태블릿): apple.com/kr 스타일 심플 가로 네비게이션 */}
-                <nav aria-label="주요 메뉴" className="hidden md:flex items-center space-x-7 h-full">
+                <nav aria-label="주요 메뉴" className="hidden md:flex items-center space-x-5 lg:space-x-7 h-full">
                     {NAV_ITEMS.map(item => {
                         const active = isActive(item.id);
                         return (
@@ -94,25 +123,37 @@ export const AppleGlobalNav = React.memo(({
                     })}
                 </nav>
 
-                {/* 우측: 계정 상태 & 사용자 의견함 */}
-                <div className="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
+                {/* 우측: 참여자 목록, 내 아이디, 의견함 */}
+                <div ref={popoverRef} className="relative flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => setOpenPopover(p => (p === 'members' ? null : 'members'))}
+                        aria-expanded={openPopover === 'members'}
+                        aria-label="서버 참여자 목록"
+                        title="서버 참여자 목록"
+                        className="inline-flex items-center space-x-1 px-2 py-1 rounded-full bg-black/[0.04] hover:bg-black/[0.08] text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
+                    >
+                        <Icon name="users" className="w-3.5 h-3.5" />
+                        <span className="tabular-nums">{members.length}</span>
+                    </button>
+
                     {currentUser ? (
-                        <div className="hidden sm:inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-black/[0.04] text-[12px]">
-                            <span className="font-medium text-[#1D1D1F] max-w-[80px] truncate">{currentUser.name}</span>
-                            <span className="text-[#D2D2D7]" aria-hidden="true">|</span>
-                            <button
-                                type="button"
-                                onClick={onLogout}
-                                className="text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
-                            >
-                                로그아웃
-                            </button>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setOpenPopover(p => (p === 'account' ? null : 'account'))}
+                            aria-expanded={openPopover === 'account'}
+                            aria-label={`내 아이디: ${currentUser.name}`}
+                            title={`${currentUser.name} (눌러서 로그아웃)`}
+                            className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-[#6EE7B7]/30 hover:bg-[#6EE7B7]/45 text-[#052E1E] text-[12px] font-semibold transition-colors max-w-[96px] sm:max-w-[136px]"
+                        >
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" aria-hidden="true"></span>
+                            <span className="truncate">{currentUser.name}</span>
+                        </button>
                     ) : (
                         <button
                             type="button"
-                            onClick={() => onNavigate('home')}
-                            className="hidden sm:inline-flex px-2.5 py-1 rounded-full text-[12px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
+                            onClick={onRequestLogin || (() => onNavigate('home'))}
+                            className="inline-flex items-center px-2.5 py-1 rounded-full bg-black/[0.04] hover:bg-black/[0.08] text-[12px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
                         >
                             로그인
                         </button>
@@ -122,11 +163,64 @@ export const AppleGlobalNav = React.memo(({
                         type="button"
                         onClick={onOpenFeedback}
                         aria-label="사용자 의견함 열기"
-                        className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-full bg-[#6EE7B7] hover:bg-[#5EEAD4] text-[#052E1E] text-[12px] font-semibold transition-all"
+                        title="사용자 의견함"
+                        className="inline-flex items-center justify-center w-7 h-7 sm:w-auto sm:h-auto sm:space-x-1 sm:px-3 sm:py-1.5 rounded-full bg-[#6EE7B7] hover:bg-[#5EEAD4] text-[#052E1E] text-[12px] font-semibold transition-all shrink-0"
                     >
                         <Icon name="message-square-plus" className="w-3.5 h-3.5" />
-                        <span>의견함</span>
+                        <span className="hidden sm:inline">의견함</span>
                     </button>
+
+                    {openPopover === 'members' && (
+                        <div className="absolute right-0 top-[calc(100%+8px)] w-56 rounded-2xl bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-xl shadow-black/[0.08] p-3 z-50 animate-zoom-in">
+                            <div className="flex items-center justify-between pb-2 border-b border-black/[0.06]">
+                                <span className="text-[11px] font-semibold text-[#6E6E73]">참여자</span>
+                                <span className="text-[11px] text-[#86868B] tabular-nums">{members.length}명</span>
+                            </div>
+                            {members.length === 0 ? (
+                                <p className="text-xs text-[#86868B] py-3 text-center">아직 등록된 참여자가 없습니다.</p>
+                            ) : (
+                                <ul className="mt-2 max-h-56 overflow-y-auto custom-scrollbar space-y-1">
+                                    {members.map(m => (
+                                        <li key={m.name} className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-lg hover:bg-black/[0.03]">
+                                            <div className="flex items-center space-x-2 min-w-0">
+                                                <span
+                                                    className="w-5 h-5 rounded-full text-white text-[10px] font-semibold flex items-center justify-center shrink-0"
+                                                    style={{ backgroundColor: m.color }}
+                                                    aria-hidden="true"
+                                                >
+                                                    {m.name.slice(0, 1)}
+                                                </span>
+                                                <span className="text-xs font-medium text-[#1D1D1F] truncate">{m.name}</span>
+                                                {m.isMe && (
+                                                    <span className="text-[10px] font-semibold text-[#047857] bg-[#6EE7B7]/30 px-1.5 py-0.5 rounded-full shrink-0">나</span>
+                                                )}
+                                            </div>
+                                            {m.isOnline && (
+                                                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" title="접속 중" aria-label="접속 중"></span>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    )}
+
+                    {openPopover === 'account' && currentUser && (
+                        <div className="absolute right-0 top-[calc(100%+8px)] w-48 rounded-2xl bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-xl shadow-black/[0.08] p-3 z-50 animate-zoom-in">
+                            <p className="text-[10px] text-[#86868B]">내 아이디</p>
+                            <p className="text-sm font-semibold text-[#1D1D1F] truncate mt-0.5">{currentUser.name}</p>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setOpenPopover(null);
+                                    onLogout();
+                                }}
+                                className="w-full mt-2.5 py-1.5 px-3 rounded-xl bg-[#F5F5F7] hover:bg-[#E8E8ED] text-xs font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
+                            >
+                                로그아웃
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
         </header>
