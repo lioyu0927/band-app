@@ -1,14 +1,38 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Icon } from '../components/Icon.jsx';
 import { LinkifiedText } from '../components/Common.jsx';
 import { STYLES, helpers } from '../utils/helpers.js';
 
-export const ChatRoomView = React.memo(({ serverName, ownerName = '', isLiveConnected = true, messages, chatReadMap = {}, memberNames = [], onSendMessage, currentUserName }) => {
+export const ChatRoomView = React.memo(({ serverName, ownerName = '', isLiveConnected = true, messages, chatReadMap = {}, onSendMessage, currentUserName }) => {
     const [text, setText] = useState('');
     const scrollRef = useRef();
     useEffect(() => {
         if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }, [messages]);
+
+    // 인스타 DM 스타일: 각 멤버가 마지막으로 읽은 메시지 인덱스에 이름 표시
+    const readersByMsgIdx = useMemo(() => {
+        const map = {};
+        if (!Array.isArray(messages) || messages.length === 0) return map;
+        Object.entries(chatReadMap || {}).forEach(([reader, rawTime]) => {
+            if (!reader || reader === currentUserName) return;
+            const readAt = Number(rawTime) || 0;
+            if (readAt <= 0) return;
+            let lastIdx = -1;
+            for (let i = messages.length - 1; i >= 0; i--) {
+                const msgTime = Number(messages[i]?.time) || 0;
+                if (msgTime > 0 && msgTime <= readAt) {
+                    lastIdx = i;
+                    break;
+                }
+            }
+            if (lastIdx >= 0 && messages[lastIdx]?.sender !== reader) {
+                if (!map[lastIdx]) map[lastIdx] = [];
+                map[lastIdx].push(reader);
+            }
+        });
+        return map;
+    }, [messages, chatReadMap, currentUserName]);
 
     const handleSend = () => {
         if (!text.trim()) return;
@@ -42,8 +66,10 @@ export const ChatRoomView = React.memo(({ serverName, ownerName = '', isLiveConn
                 ) : messages.map((m, i) => {
                     const isMineMsg = Boolean(currentUserName && m.sender === currentUserName);
                     const timeStr = m.time ? new Date(m.time).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
-                    const msgTime = Number(m.time) || 0;
-                    const unreadByCount = memberNames.filter(n => n && n !== m.sender && (Number(chatReadMap?.[n]) || 0) < msgTime).length;
+                    const readers = readersByMsgIdx[i] || [];
+                    const readersLabel = readers.length > 3
+                        ? `${readers.slice(0, 2).join(', ')} 외 ${readers.length - 2}명`
+                        : readers.join(', ');
                     const msgDateKey = m.time ? helpers.formatDateKey(new Date(m.time)) : '';
                     const prevDateKey = i > 0 && messages[i - 1]?.time ? helpers.formatDateKey(new Date(messages[i - 1].time)) : '';
                     const showDateDivider = Boolean(msgDateKey && msgDateKey !== prevDateKey);
@@ -74,15 +100,15 @@ export const ChatRoomView = React.memo(({ serverName, ownerName = '', isLiveConn
                                             <LinkifiedText text={m.text} />
                                         </div>
                                     </div>
-                                    <div className={`flex flex-col justify-end shrink-0 pb-0.5 ${isMineMsg ? 'items-end' : 'items-start'}`}>
-                                        {unreadByCount > 0 && (
-                                            <span className="text-[10px] font-bold text-[#047857] leading-none tabular-nums mb-0.5">
-                                                {unreadByCount}
-                                            </span>
-                                        )}
-                                        {timeStr && <span className="text-[11px] text-[#86868B] leading-none tabular-nums">{timeStr}</span>}
-                                    </div>
+                                    {timeStr && <span className="text-[11px] text-[#86868B] leading-none tabular-nums shrink-0 pb-1">{timeStr}</span>}
                                 </div>
+                                {readers.length > 0 && (
+                                    <div className="w-full flex justify-end mt-1 pr-1">
+                                        <span className="text-[11px] text-[#86868B] font-normal">
+                                            읽음 · {readersLabel}
+                                        </span>
+                                    </div>
+                                )}
                             </div>
                         </React.Fragment>
                     );

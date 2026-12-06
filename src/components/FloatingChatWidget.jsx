@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Icon } from './Icon.jsx';
 import { LinkifiedText } from './Common.jsx';
 import { helpers } from '../utils/helpers.js';
@@ -10,7 +10,6 @@ export const FloatingChatWidget = React.memo(({
     selectedDate = '',
     messages = [],
     chatReadMap = {},
-    memberNames = [],
     unreadCount = 0,
     currentUserName = '',
     liftedForFab = false,
@@ -27,6 +26,30 @@ export const FloatingChatWidget = React.memo(({
     const scrollRef = useRef(null);
     const prevMsgCountRef = useRef(messages.length);
     const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, startOffset: 0 });
+
+    const visibleMessages = useMemo(() => (messages || []).slice(-80), [messages]);
+    const readersByMsgIdx = useMemo(() => {
+        const map = {};
+        if (visibleMessages.length === 0) return map;
+        Object.entries(chatReadMap || {}).forEach(([reader, rawTime]) => {
+            if (!reader || reader === currentUserName) return;
+            const readAt = Number(rawTime) || 0;
+            if (readAt <= 0) return;
+            let lastIdx = -1;
+            for (let i = visibleMessages.length - 1; i >= 0; i--) {
+                const msgTime = Number(visibleMessages[i]?.time) || 0;
+                if (msgTime > 0 && msgTime <= readAt) {
+                    lastIdx = i;
+                    break;
+                }
+            }
+            if (lastIdx >= 0 && visibleMessages[lastIdx]?.sender !== reader) {
+                if (!map[lastIdx]) map[lastIdx] = [];
+                map[lastIdx].push(reader);
+            }
+        });
+        return map;
+    }, [visibleMessages, chatReadMap, currentUserName]);
 
     // /chat 전체화면 진입 시 플로팅 위젯 자동 닫기
     useEffect(() => {
@@ -210,11 +233,13 @@ export const FloatingChatWidget = React.memo(({
                         <p className="text-[11px]">캘린더 일정도 동시에 확인할 수 있습니다.</p>
                     </div>
                 ) : (
-                    messages.slice(-80).map((m, idx) => {
+                    visibleMessages.map((m, idx) => {
                         const isMine = Boolean(currentUserName && m.sender === currentUserName);
                         const isSenderOwner = Boolean(ownerName && m.sender === ownerName);
-                        const msgTime = Number(m.time) || 0;
-                        const unreadByCount = memberNames.filter(n => n && n !== m.sender && (Number(chatReadMap?.[n]) || 0) < msgTime).length;
+                        const readers = readersByMsgIdx[idx] || [];
+                        const readersLabel = readers.length > 3
+                            ? `${readers.slice(0, 2).join(', ')} 외 ${readers.length - 2}명`
+                            : readers.join(', ');
                         const timeStr = m.time
                             ? new Date(m.time).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
                             : '';
@@ -234,15 +259,13 @@ export const FloatingChatWidget = React.memo(({
                                     }`}>
                                         <LinkifiedText text={m.text} />
                                     </div>
-                                    <div className={`flex flex-col justify-end shrink-0 pb-0.5 ${isMine ? 'items-end' : 'items-start'}`}>
-                                        {unreadByCount > 0 && (
-                                            <span className="text-[9px] font-bold text-[#047857] leading-none tabular-nums mb-0.5">
-                                                {unreadByCount}
-                                            </span>
-                                        )}
-                                        {timeStr && <span className="text-[10px] text-[#86868B] leading-none tabular-nums">{timeStr}</span>}
-                                    </div>
+                                    {timeStr && <span className="text-[10px] text-[#86868B] leading-none tabular-nums shrink-0 pb-0.5">{timeStr}</span>}
                                 </div>
+                                {readers.length > 0 && (
+                                    <div className="w-full flex justify-end mt-0.5 pr-1">
+                                        <span className="text-[10px] text-[#86868B]">읽음 · {readersLabel}</span>
+                                    </div>
+                                )}
                             </div>
                         );
                     })
