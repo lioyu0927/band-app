@@ -416,13 +416,22 @@ export const helpers = {
             trackViewUrl: item.trackViewUrl || ''
         }));
     },
-    searchStudiosNaver: async (query) => {
+    formatDistance: (meters) => {
+        const n = Number(meters);
+        if (!Number.isFinite(n) || n <= 0) return '';
+        return n < 1000 ? `${Math.round(n)}m` : `${(n / 1000).toFixed(1)}km`;
+    },
+    searchStudiosNaver: async (query, coords = null) => {
         const q = (query || '').trim();
         if (!q) return { results: [], configured: true };
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 8000);
         try {
-            const res = await fetch(`/api/studios/search?query=${encodeURIComponent(q)}`, { signal: controller.signal });
+            let endpoint = `/api/studios/search?query=${encodeURIComponent(q)}`;
+            if (coords && Number.isFinite(Number(coords.x)) && Number.isFinite(Number(coords.y))) {
+                endpoint += `&x=${encodeURIComponent(coords.x)}&y=${encodeURIComponent(coords.y)}`;
+            }
+            const res = await fetch(endpoint, { signal: controller.signal });
             const text = await res.text();
             if (text.trim().startsWith('<')) {
                 return { results: [], configured: false, error: '로컬 개발 서버에서는 Vercel 배포 후 검색 API가 동작합니다.' };

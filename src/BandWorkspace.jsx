@@ -1611,6 +1611,7 @@ export const BandWorkspace = ({
                     <SettlementModal
                         reservation={targetRes}
                         members={serverMembers}
+                        favoriteStudios={favoriteStudios}
                         defaultAccount={defaultAccount}
                         currentUserName={currentUser?.name || ''}
                         onSaveSettlement={handleSaveSettlement}

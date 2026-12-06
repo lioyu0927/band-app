@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Icon } from './Icon.jsx';
 import { ModalLayout } from './Common.jsx';
 import { STYLES, helpers } from '../utils/helpers.js';
@@ -15,7 +15,9 @@ export const StudioFinderModal = ({
     const [regionQuery, setRegionQuery] = useState('홍대 합정');
     const [naverResults, setNaverResults] = useState([]);
     const [isSearchingNaver, setIsSearchingNaver] = useState(false);
+    const [isLocatingNearby, setIsLocatingNearby] = useState(false);
     const [naverMsg, setNaverMsg] = useState('');
+    const [copiedId, setCopiedId] = useState(null);
     const [showAddForm, setShowAddForm] = useState(false);
     const [form, setForm] = useState({ name: '', room: '', hourlyRate: '20000', mapUrl: '' });
     const [error, setError] = useState('');
@@ -23,11 +25,11 @@ export const StudioFinderModal = ({
     const q = (regionQuery || '').trim() || '홍대';
     const searchKeyword = q.includes('합주실') ? q : `${q} 합주실`;
 
-    const handleNaverSearch = async () => {
+    const runSearch = async (keyword, coords = null) => {
         setIsSearchingNaver(true);
         setNaverMsg('');
         try {
-            const res = await helpers.searchStudiosNaver(searchKeyword);
+            const res = await helpers.searchStudiosNaver(keyword, coords);
             setNaverResults(res.results || []);
             if (!res.configured) {
                 setNaverMsg('지도 검색 API 키 설정 전입니다. 아래 카카오맵/네이버지도 버튼으로 바로 찾을 수 있어요.');
@@ -40,6 +42,57 @@ export const StudioFinderModal = ({
             setIsSearchingNaver(false);
         }
     };
+
+    const handleNaverSearch = () => runSearch(searchKeyword);
+
+    const handleNearbySearch = () => {
+        if (typeof navigator === 'undefined' || !navigator.geolocation) {
+            setNaverMsg('이 브라우저에서는 위치 정보를 사용할 수 없습니다.');
+            return;
+        }
+        setIsLocatingNearby(true);
+        setNaverMsg('');
+        navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+                setIsLocatingNearby(false);
+                await runSearch('합주실', { x: pos.coords.longitude, y: pos.coords.latitude });
+            },
+            () => {
+                setIsLocatingNearby(false);
+                setNaverMsg('위치 권한을 허용하면 내 주변 합주실을 거리순으로 찾을 수 있어요.');
+            },
+            { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
+        );
+    };
+
+    useEffect(() => {
+        const trimmed = (regionQuery || '').trim();
+        if (trimmed.length < 2) return;
+        const kw = trimmed.includes('합주실') ? trimmed : `${trimmed} 합주실`;
+        let cancelled = false;
+        const timer = setTimeout(async () => {
+            setIsSearchingNaver(true);
+            setNaverMsg('');
+            try {
+                const res = await helpers.searchStudiosNaver(kw);
+                if (cancelled) return;
+                setNaverResults(res.results || []);
+                if (!res.configured) {
+                    setNaverMsg('지도 검색 API 키 설정 전입니다. 아래 카카오맵/네이버지도 버튼으로 바로 찾을 수 있어요.');
+                } else if (res.error) {
+                    setNaverMsg(res.error);
+                } else if ((res.results || []).length === 0) {
+                    setNaverMsg('검색 결과가 없습니다.');
+                }
+            } finally {
+                if (!cancelled) setIsSearchingNaver(false);
+            }
+        }, 350);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [regionQuery]);
 
     const naverUrl = `https://map.naver.com/p/search/${encodeURIComponent(searchKeyword)}`;
     const kakaoUrl = `https://map.kakao.com/?q=${encodeURIComponent(searchKeyword)}`;
@@ -81,9 +134,20 @@ export const StudioFinderModal = ({
             footer={<button type="button" onClick={onClose} className={`w-full py-3.5 ${STYLES.buttonPrimary}`}>닫기</button>}
         >
             <div className="space-y-5">
-                {/* 1. 지역별 지도 바로 검색 + 네이버 API 앱 내 검색 */}
+                {/* 1. 지역별 지도 바로 검색 + 카카오맵 앱 내 검색 */}
                 <div className="space-y-2.5">
-                    <label htmlFor="studio-region-input" className={STYLES.label}>지역 / 합주실 이름으로 검색</label>
+                    <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="studio-region-input" className={`${STYLES.label} mb-0`}>지역 / 합주실 이름으로 검색</label>
+                        <button
+                            type="button"
+                            onClick={handleNearbySearch}
+                            disabled={isLocatingNearby || isSearchingNaver}
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-[#F5F5F7] hover:bg-[#6EE7B7]/30 text-[11px] font-semibold text-[#047857] transition-colors disabled:opacity-50"
+                        >
+                            <Icon name="navigation" className="w-3 h-3" />
+                            <span>{isLocatingNearby ? '위치 확인 중' : '내 주변'}</span>
+                        </button>
+                    </div>
                     <div className="flex gap-2">
                         <input
                             id="studio-region-input"
@@ -106,42 +170,77 @@ export const StudioFinderModal = ({
                     </div>
                     {naverMsg && <p className="text-[11px] text-[#6E6E73]">{naverMsg}</p>}
                     {naverResults.length > 0 && (
-                        <div className="space-y-1.5 max-h-44 overflow-y-auto custom-scrollbar">
-                            {naverResults.map(item => (
-                                <div key={item.id} className="p-2.5 rounded-xl bg-[#F5F5F7] flex items-center justify-between gap-2">
-                                    <div className="min-w-0 flex-1">
-                                        <div className="text-xs font-semibold text-[#1D1D1F] truncate">{item.name}</div>
-                                        {(item.roadAddress || item.address) && (
-                                            <div className="text-[10px] text-[#86868B] truncate">{item.roadAddress || item.address}</div>
-                                        )}
+                        <div className="space-y-1.5 max-h-52 overflow-y-auto custom-scrollbar">
+                            {naverResults.map(item => {
+                                const addr = item.roadAddress || item.address;
+                                const distLabel = helpers.formatDistance(item.distance);
+                                return (
+                                    <div key={item.id} className="p-2.5 rounded-xl bg-[#F5F5F7] space-y-1.5">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="text-xs font-semibold text-[#1D1D1F] truncate">{item.name}</span>
+                                                    {distLabel && <span className="text-[10px] font-semibold text-[#047857] shrink-0">{distLabel}</span>}
+                                                </div>
+                                                {addr && <div className="text-[10px] text-[#86868B] truncate">{addr}</div>}
+                                            </div>
+                                            <div className="flex items-center gap-1 shrink-0">
+                                                {onSelectStudioForReservation && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            onClose();
+                                                            onSelectStudioForReservation({ name: item.name, room: '', mapUrl: item.mapUrl });
+                                                        }}
+                                                        className="px-2 py-1 rounded-lg bg-[#6EE7B7] text-[#052E1E] text-[10px] font-semibold"
+                                                    >
+                                                        일정 잡기
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (onSaveFavorites && !favoriteStudios.some(s => s.name === item.name)) {
+                                                            onSaveFavorites([{ id: helpers.generateId(), name: item.name, room: '', hourlyRate: 0, mapUrl: item.mapUrl }, ...favoriteStudios].slice(0, 20));
+                                                        }
+                                                    }}
+                                                    className="px-2 py-1 rounded-lg bg-white text-[10px] font-medium text-[#6E6E73] hover:text-[#1D1D1F]"
+                                                >
+                                                    ★ 저장
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2.5 pt-1 border-t border-black/[0.05] text-[10px] text-[#6E6E73]">
+                                            {item.phone && (
+                                                <a href={`tel:${item.phone}`} className="inline-flex items-center gap-0.5 hover:text-[#1D1D1F]">
+                                                    <Icon name="phone" className="w-3 h-3" />
+                                                    <span>{item.phone}</span>
+                                                </a>
+                                            )}
+                                            {addr && (
+                                                <button
+                                                    type="button"
+                                                    onClick={async () => {
+                                                        await helpers.copyText(addr);
+                                                        setCopiedId(item.id);
+                                                        setTimeout(() => setCopiedId(prev => (prev === item.id ? null : prev)), 1500);
+                                                    }}
+                                                    className="inline-flex items-center gap-0.5 hover:text-[#1D1D1F]"
+                                                >
+                                                    <Icon name={copiedId === item.id ? 'check' : 'copy'} className="w-3 h-3" />
+                                                    <span>{copiedId === item.id ? '복사됨' : '주소 복사'}</span>
+                                                </button>
+                                            )}
+                                            {item.mapUrl && (
+                                                <a href={item.mapUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-[#047857] hover:underline ml-auto">
+                                                    <Icon name="external-link" className="w-3 h-3" />
+                                                    <span>지도</span>
+                                                </a>
+                                            )}
+                                        </div>
                                     </div>
-                                    <div className="flex items-center gap-1 shrink-0">
-                                        {onSelectStudioForReservation && (
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    onClose();
-                                                    onSelectStudioForReservation({ name: item.name, room: '', mapUrl: item.mapUrl });
-                                                }}
-                                                className="px-2 py-1 rounded-lg bg-[#6EE7B7] text-[#052E1E] text-[10px] font-semibold"
-                                            >
-                                                일정 잡기
-                                            </button>
-                                        )}
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                if (onSaveFavorites && !favoriteStudios.some(s => s.name === item.name)) {
-                                                    onSaveFavorites([{ id: helpers.generateId(), name: item.name, room: '', hourlyRate: 0, mapUrl: item.mapUrl }, ...favoriteStudios].slice(0, 20));
-                                                }
-                                            }}
-                                            className="px-2 py-1 rounded-lg bg-white text-[10px] font-medium text-[#6E6E73] hover:text-[#1D1D1F]"
-                                        >
-                                            ★ 저장
-                                        </button>
-                                    </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     )}
                     <div className="flex flex-wrap gap-1.5">
@@ -319,6 +418,7 @@ export const StudioFinderModal = ({
 export const SettlementModal = ({
     reservation,
     members = [],
+    favoriteStudios = [],
     defaultAccount = null,
     currentUserName = '',
     onSaveSettlement,
@@ -329,11 +429,19 @@ export const SettlementModal = ({
     const existing = reservation?.settlement || null;
     const parsedRange = helpers.parseTimeRangeMinutes(reservation?.time || '');
     const defaultHours = parsedRange ? Math.max(0.5, Number(((parsedRange[1] - parsedRange[0]) / 60).toFixed(1))) : 2;
+    const matchedStudio = useMemo(() => {
+        const loc = (reservation?.location || '').trim().toLowerCase();
+        if (!loc) return null;
+        return (favoriteStudios || []).find(st => {
+            const name = (st.name || '').trim().toLowerCase();
+            return Number(st.hourlyRate) > 0 && name && (loc === name || loc.includes(name) || name.includes(loc));
+        }) || null;
+    }, [reservation?.location, favoriteStudios]);
 
     const [mode, setMode] = useState(existing?.mode || 'hourly'); // 'hourly' | 'total'
-    const [hourlyRate, setHourlyRate] = useState(String(existing?.hourlyRate ?? 20000));
+    const [hourlyRate, setHourlyRate] = useState(String(existing?.hourlyRate ?? matchedStudio?.hourlyRate ?? 20000));
     const [hours, setHours] = useState(String(existing?.hours ?? defaultHours));
-    const [directTotal, setDirectTotal] = useState(String(existing?.totalAmount ?? 40000));
+    const [directTotal, setDirectTotal] = useState(String(existing?.totalAmount ?? Math.round((matchedStudio?.hourlyRate ?? 20000) * defaultHours)));
     const [extraCost, setExtraCost] = useState(String(existing?.extraCost ?? 0));
     const [roundMode, setRoundMode] = useState(existing?.roundMode || 'ceil100'); // 'exact' | 'ceil100'
     const [payer, setPayer] = useState(existing?.payer || defaultAccount?.holder || currentUserName || '');
@@ -480,19 +588,26 @@ export const SettlementModal = ({
                     </div>
 
                     {mode === 'hourly' ? (
-                        <div className="grid grid-cols-3 gap-2">
-                            <div>
-                                <label className={STYLES.label}>시간당 (원)</label>
-                                <input type="number" min="0" step="1000" className={`${STYLES.input} py-2 text-xs min-h-[38px]`} value={hourlyRate} onChange={e => setHourlyRate(e.target.value)} />
+                        <div className="space-y-1.5">
+                            <div className="grid grid-cols-3 gap-2">
+                                <div>
+                                    <label className={STYLES.label}>시간당 (원)</label>
+                                    <input type="number" min="0" step="1000" className={`${STYLES.input} py-2 text-xs min-h-[38px]`} value={hourlyRate} onChange={e => setHourlyRate(e.target.value)} />
+                                </div>
+                                <div>
+                                    <label className={STYLES.label}>시간</label>
+                                    <input type="number" min="0.5" step="0.5" className={`${STYLES.input} py-2 text-xs min-h-[38px]`} value={hours} onChange={e => setHours(e.target.value)} />
+                                </div>
+                                <div>
+                                    <label className={STYLES.label}>추가비 (원)</label>
+                                    <input type="number" min="0" step="500" className={`${STYLES.input} py-2 text-xs min-h-[38px]`} value={extraCost} onChange={e => setExtraCost(e.target.value)} />
+                                </div>
                             </div>
-                            <div>
-                                <label className={STYLES.label}>시간</label>
-                                <input type="number" min="0.5" step="0.5" className={`${STYLES.input} py-2 text-xs min-h-[38px]`} value={hours} onChange={e => setHours(e.target.value)} />
-                            </div>
-                            <div>
-                                <label className={STYLES.label}>추가비 (원)</label>
-                                <input type="number" min="0" step="500" className={`${STYLES.input} py-2 text-xs min-h-[38px]`} value={extraCost} onChange={e => setExtraCost(e.target.value)} />
-                            </div>
+                            {!existing && matchedStudio && (
+                                <p className="text-[11px] font-medium text-[#047857]">
+                                    ★ 즐겨찾기({matchedStudio.name}) 시간당 요금 {Number(matchedStudio.hourlyRate).toLocaleString()}원이 자동 적용되었습니다.
+                                </p>
+                            )}
                         </div>
                     ) : (
                         <div className="grid grid-cols-2 gap-2">

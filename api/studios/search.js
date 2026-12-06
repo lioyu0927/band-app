@@ -39,8 +39,11 @@ const setCached = (key, results) => {
     searchCache.set(key, { ts: Date.now(), results });
 };
 
-async function searchKakao(query, kakaoKey, signal) {
-    const url = `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(query)}&size=8`;
+async function searchKakao(query, kakaoKey, signal, coords = null) {
+    let url = `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(query)}&size=8`;
+    if (coords) {
+        url += `&x=${encodeURIComponent(coords.x)}&y=${encodeURIComponent(coords.y)}&sort=distance`;
+    }
     const response = await fetch(url, {
         signal,
         headers: {
@@ -61,6 +64,7 @@ async function searchKakao(query, kakaoKey, signal) {
         const categoryRaw = String(doc.category_name || '').trim();
         const category = (categoryRaw.split('>').pop() || categoryRaw).trim().slice(0, 40);
         const mapUrl = toHttpsUrl(doc.place_url) || `https://map.kakao.com/?q=${encodeURIComponent(name)}`;
+        const distNum = Number(doc.distance);
         return {
             id: `kakao-${doc.id || name}`,
             name,
@@ -68,6 +72,7 @@ async function searchKakao(query, kakaoKey, signal) {
             address,
             roadAddress,
             phone: String(doc.phone || '').trim().slice(0, 30),
+            distance: Number.isFinite(distNum) && distNum > 0 ? Math.round(distNum) : null,
             mapUrl
         };
     }).filter((r) => r.name);
@@ -119,14 +124,26 @@ module.exports = async function handler(req, res) {
     }
 
     let rawQuery = '';
+    let rawX = '';
+    let rawY = '';
     try {
         if (req.query && typeof req.query === 'object') {
             rawQuery = String(req.query.query || req.query.q || '');
+            rawX = String(req.query.x || '');
+            rawY = String(req.query.y || '');
         } else if (req.url) {
             const parsed = new URL(req.url, 'http://localhost');
             rawQuery = parsed.searchParams.get('query') || parsed.searchParams.get('q') || '';
+            rawX = parsed.searchParams.get('x') || '';
+            rawY = parsed.searchParams.get('y') || '';
         }
     } catch {}
+
+    const numX = Number(rawX);
+    const numY = Number(rawY);
+    const coords = (rawX && rawY && Number.isFinite(numX) && Number.isFinite(numY) && Math.abs(numX) <= 180 && Math.abs(numY) <= 90)
+        ? { x: numX, y: numY }
+        : null;
 
     const kakaoKey = (process.env.KAKAO_REST_API_KEY || '').trim();
     const naverClientId = (process.env.NAVER_CLIENT_ID || '').trim();
@@ -150,7 +167,8 @@ module.exports = async function handler(req, res) {
         }));
     }
 
-    const cacheKey = `${hasKakao ? 'kakao' : 'naver'}:${query.toLowerCase()}`;
+    const coordTag = coords ? `@${coords.x.toFixed(3)},${coords.y.toFixed(3)}` : '';
+    const cacheKey = `${hasKakao ? 'kakao' : 'naver'}:${query.toLowerCase()}${coordTag}`;
     const cached = getCached(cacheKey);
     if (cached) {
         res.statusCode = 200;
@@ -161,7 +179,7 @@ module.exports = async function handler(req, res) {
     const timer = setTimeout(() => controller.abort(), 6500);
     try {
         const result = hasKakao
-            ? await searchKakao(query, kakaoKey, controller.signal)
+            ? await searchKakao(query, kakaoKey, controller.signal, coords)
             : await searchNaver(query, naverClientId, naverClientSecret, controller.signal);
 
         if (!result.ok) {

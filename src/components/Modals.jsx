@@ -283,10 +283,29 @@ export const ReservationModal = ({
     const [studioQuery, setStudioQuery] = useState('');
     const [studioResults, setStudioResults] = useState([]);
     const [isSearchingStudio, setIsSearchingStudio] = useState(false);
+    const [isLocatingNearby, setIsLocatingNearby] = useState(false);
     const [studioSearchMsg, setStudioSearchMsg] = useState('');
+    const [copiedStudioId, setCopiedStudioId] = useState(null);
 
-    const handleSearchStudio = async () => {
-        const q = (studioQuery || data.location || '').trim();
+    const recentStudios = useMemo(() => {
+        const favNames = new Set((favoriteStudios || []).map(f => (f.name || '').trim().toLowerCase()));
+        const seen = new Set();
+        const sorted = [...(existingReservations || [])].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        const list = [];
+        for (const r of sorted) {
+            const loc = (r.location || '').trim();
+            if (!loc) continue;
+            const key = loc.toLowerCase();
+            if (favNames.has(key) || seen.has(key)) continue;
+            seen.add(key);
+            list.push({ name: loc, room: r.room || '', mapUrl: r.mapUrl || '' });
+            if (list.length >= 4) break;
+        }
+        return list;
+    }, [existingReservations, favoriteStudios]);
+
+    const runStudioSearch = async (queryText, coords = null) => {
+        const q = (queryText || '').trim();
         if (!q) {
             setStudioSearchMsg('검색할 합주실 이름이나 지역을 입력해 주세요.');
             return;
@@ -294,7 +313,7 @@ export const ReservationModal = ({
         setIsSearchingStudio(true);
         setStudioSearchMsg('');
         try {
-            const res = await helpers.searchStudiosNaver(q);
+            const res = await helpers.searchStudiosNaver(q, coords);
             setStudioResults(res.results || []);
             if (!res.configured) {
                 setStudioSearchMsg('지도 검색 API 키 설정 전입니다. 카카오맵으로 바로 찾거나 직접 입력할 수 있어요.');
@@ -307,6 +326,56 @@ export const ReservationModal = ({
             setIsSearchingStudio(false);
         }
     };
+
+    const handleSearchStudio = () => runStudioSearch(studioQuery || data.location || '');
+
+    const handleNearbyStudioSearch = () => {
+        if (typeof navigator === 'undefined' || !navigator.geolocation) {
+            setStudioSearchMsg('이 브라우저에서는 위치 정보를 사용할 수 없습니다.');
+            return;
+        }
+        setIsLocatingNearby(true);
+        setStudioSearchMsg('');
+        navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+                setIsLocatingNearby(false);
+                await runStudioSearch('합주실', { x: pos.coords.longitude, y: pos.coords.latitude });
+            },
+            () => {
+                setIsLocatingNearby(false);
+                setStudioSearchMsg('위치 권한을 허용하면 내 주변 합주실을 거리순으로 찾을 수 있어요.');
+            },
+            { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
+        );
+    };
+
+    useEffect(() => {
+        const q = studioQuery.trim();
+        if (q.length < 2) return;
+        let cancelled = false;
+        const timer = setTimeout(async () => {
+            setIsSearchingStudio(true);
+            setStudioSearchMsg('');
+            try {
+                const res = await helpers.searchStudiosNaver(q);
+                if (cancelled) return;
+                setStudioResults(res.results || []);
+                if (!res.configured) {
+                    setStudioSearchMsg('지도 검색 API 키 설정 전입니다. 카카오맵으로 바로 찾거나 직접 입력할 수 있어요.');
+                } else if (res.error) {
+                    setStudioSearchMsg(res.error);
+                } else if ((res.results || []).length === 0) {
+                    setStudioSearchMsg('검색 결과가 없습니다.');
+                }
+            } finally {
+                if (!cancelled) setIsSearchingStudio(false);
+            }
+        }, 350);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [studioQuery]);
 
     const conflicts = useMemo(
         () => helpers.findOverlappingReservations(existingReservations, data.date, data.time, isEdit ? data.id : null),
@@ -373,9 +442,9 @@ export const ReservationModal = ({
                     <input id="res-title-input" type="text" maxLength={80} className={STYLES.input} placeholder="예: 정기 합주" value={data.title} onChange={e => { setData({ ...data, title: e.target.value }); if (error) setError(''); }} autoFocus />
                 </div>
 
-                {favoriteStudios.length > 0 && (
+                {(favoriteStudios.length > 0 || recentStudios.length > 0) && (
                     <div className="space-y-1.5">
-                        <span className="text-[11px] font-medium text-[#6E6E73]">즐겨찾기 합주실 빠른 입력</span>
+                        <span className="text-[11px] font-medium text-[#6E6E73]">즐겨찾기 · 최근 합주실 빠른 입력</span>
                         <div className="flex flex-wrap gap-1.5">
                             {favoriteStudios.map(st => (
                                 <button
@@ -392,6 +461,21 @@ export const ReservationModal = ({
                                     ★ {st.name}{st.room ? ` (${st.room})` : ''}
                                 </button>
                             ))}
+                            {recentStudios.map(st => (
+                                <button
+                                    key={`recent-${st.name}`}
+                                    type="button"
+                                    onClick={() => setData(prev => ({
+                                        ...prev,
+                                        location: st.name,
+                                        room: st.room || prev.room,
+                                        mapUrl: st.mapUrl || prev.mapUrl
+                                    }))}
+                                    className="px-2.5 py-1 rounded-full bg-white border border-black/[0.08] hover:border-[#047857]/40 text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
+                                >
+                                    최근 · {st.name}
+                                </button>
+                            ))}
                         </div>
                     </div>
                 )}
@@ -403,16 +487,15 @@ export const ReservationModal = ({
                             <Icon name="search" className="w-3.5 h-3.5 text-[#047857]" />
                             <span>합주실 검색 (카카오맵)</span>
                         </span>
-                        {(studioQuery.trim() || data.location?.trim()) && (
-                            <a
-                                href={`https://map.kakao.com/?q=${encodeURIComponent((studioQuery || data.location || '').trim())}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-[11px] font-medium text-[#047857] hover:underline"
-                            >
-                                카카오맵으로 열기 →
-                            </a>
-                        )}
+                        <button
+                            type="button"
+                            onClick={handleNearbyStudioSearch}
+                            disabled={isLocatingNearby || isSearchingStudio}
+                            className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-white text-[11px] font-medium text-[#047857] hover:bg-[#6EE7B7]/25 transition-colors disabled:opacity-50"
+                        >
+                            <Icon name="navigation" className="w-3 h-3" />
+                            <span>{isLocatingNearby ? '위치 확인 중' : '내 주변'}</span>
+                        </button>
                     </div>
                     <div className="flex items-center gap-1.5">
                         <input
@@ -435,32 +518,81 @@ export const ReservationModal = ({
                     </div>
                     {studioSearchMsg && <p className="text-[11px] text-[#6E6E73]">{studioSearchMsg}</p>}
                     {studioResults.length > 0 && (
-                        <div className="space-y-1 max-h-40 overflow-y-auto custom-scrollbar">
-                            {studioResults.map(item => (
-                                <button
-                                    key={item.id}
-                                    type="button"
-                                    onClick={() => {
-                                        setData(prev => ({
-                                            ...prev,
-                                            location: item.name,
-                                            mapUrl: item.mapUrl || prev.mapUrl
-                                        }));
-                                        setStudioResults([]);
-                                        setStudioQuery('');
-                                        setStudioSearchMsg('');
-                                    }}
-                                    className="w-full px-3 py-2 rounded-xl bg-white hover:bg-[#6EE7B7]/25 text-left transition-colors flex items-center justify-between gap-2"
-                                >
-                                    <div className="min-w-0">
-                                        <div className="text-xs font-semibold text-[#1D1D1F] truncate">{item.name}</div>
-                                        {(item.roadAddress || item.address) && (
-                                            <div className="text-[10px] text-[#86868B] truncate">{item.roadAddress || item.address}</div>
-                                        )}
+                        <div className="space-y-1.5 max-h-48 overflow-y-auto custom-scrollbar">
+                            {studioResults.map(item => {
+                                const addr = item.roadAddress || item.address;
+                                const distLabel = helpers.formatDistance(item.distance);
+                                return (
+                                    <div key={item.id} className="px-3 py-2 rounded-xl bg-white hover:bg-[#6EE7B7]/15 transition-colors">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setData(prev => ({
+                                                        ...prev,
+                                                        location: item.name,
+                                                        mapUrl: item.mapUrl || prev.mapUrl
+                                                    }));
+                                                    setStudioResults([]);
+                                                    setStudioQuery('');
+                                                    setStudioSearchMsg('');
+                                                }}
+                                                className="min-w-0 flex-1 text-left"
+                                            >
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="text-xs font-semibold text-[#1D1D1F] truncate">{item.name}</span>
+                                                    {distLabel && <span className="text-[10px] font-semibold text-[#047857] shrink-0">{distLabel}</span>}
+                                                </div>
+                                                {addr && <div className="text-[10px] text-[#86868B] truncate">{addr}</div>}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setData(prev => ({
+                                                        ...prev,
+                                                        location: item.name,
+                                                        mapUrl: item.mapUrl || prev.mapUrl
+                                                    }));
+                                                    setStudioResults([]);
+                                                    setStudioQuery('');
+                                                    setStudioSearchMsg('');
+                                                }}
+                                                className="px-2 py-1 rounded-lg bg-[#6EE7B7]/40 hover:bg-[#6EE7B7] text-[10px] font-semibold text-[#052E1E] shrink-0"
+                                            >
+                                                선택
+                                            </button>
+                                        </div>
+                                        <div className="flex items-center gap-2 mt-1.5 pt-1.5 border-t border-black/[0.04] text-[10px] text-[#6E6E73]">
+                                            {item.phone && (
+                                                <a href={`tel:${item.phone}`} className="inline-flex items-center gap-0.5 hover:text-[#1D1D1F]">
+                                                    <Icon name="phone" className="w-3 h-3" />
+                                                    <span>{item.phone}</span>
+                                                </a>
+                                            )}
+                                            {addr && (
+                                                <button
+                                                    type="button"
+                                                    onClick={async () => {
+                                                        await helpers.copyText(addr);
+                                                        setCopiedStudioId(item.id);
+                                                        setTimeout(() => setCopiedStudioId(prev => (prev === item.id ? null : prev)), 1500);
+                                                    }}
+                                                    className="inline-flex items-center gap-0.5 hover:text-[#1D1D1F]"
+                                                >
+                                                    <Icon name={copiedStudioId === item.id ? 'check' : 'copy'} className="w-3 h-3" />
+                                                    <span>{copiedStudioId === item.id ? '복사됨' : '주소 복사'}</span>
+                                                </button>
+                                            )}
+                                            {item.mapUrl && (
+                                                <a href={item.mapUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-0.5 text-[#047857] hover:underline ml-auto">
+                                                    <Icon name="external-link" className="w-3 h-3" />
+                                                    <span>지도</span>
+                                                </a>
+                                            )}
+                                        </div>
                                     </div>
-                                    <span className="text-[10px] font-semibold text-[#047857] shrink-0">선택</span>
-                                </button>
-                            ))}
+                                );
+                            })}
                         </div>
                     )}
                 </div>
