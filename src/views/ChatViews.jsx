@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon.jsx';
 import { LinkifiedText } from '../components/Common.jsx';
 import { STYLES, helpers } from '../utils/helpers.js';
 
-export const ChatRoomView = React.memo(({ serverName, messages, onSendMessage, onDeleteMessage, currentUserName }) => {
+export const ChatRoomView = React.memo(({ serverName, ownerName = '', isServerOwner = false, messages, onSendMessage, onDeleteMessage, currentUserName }) => {
     const [text, setText] = useState('');
     const scrollRef = useRef();
     useEffect(() => {
@@ -52,7 +52,12 @@ export const ChatRoomView = React.memo(({ serverName, messages, onSendMessage, o
                                 </div>
                             )}
                             <div className={`flex flex-col animate-msg-pop ${isMineMsg ? 'items-end' : 'items-start'}`}>
-                                {!isMineMsg && <div className="text-[11px] font-medium text-[#6E6E73] mb-1 ml-2">{m.sender}</div>}
+                                {!isMineMsg && (
+                                    <div className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6E6E73] mb-1 ml-2">
+                                        {ownerName && m.sender === ownerName && <Icon name="crown" className="w-3 h-3 text-amber-500" />}
+                                        <span>{m.sender}</span>
+                                    </div>
+                                )}
                                 <div className={`flex items-end gap-1.5 max-w-[85%] sm:max-w-[75%] ${isMineMsg ? 'flex-row-reverse' : 'flex-row'}`}>
                                     <div className={`px-3.5 py-2 rounded-2xl ${
                                         isMineMsg
@@ -65,7 +70,7 @@ export const ChatRoomView = React.memo(({ serverName, messages, onSendMessage, o
                                     </div>
                                     <div className={`flex items-center gap-1 shrink-0 pb-0.5 ${isMineMsg ? 'flex-row-reverse' : 'flex-row'}`}>
                                         {timeStr && <span className="text-[11px] text-[#86868B] tabular-nums">{timeStr}</span>}
-                                        {isMineMsg && onDeleteMessage && m.id && (
+                                        {(isMineMsg || isServerOwner) && onDeleteMessage && m.id && (
                                             <button
                                                 type="button"
                                                 onClick={() => onDeleteMessage(m.id)}

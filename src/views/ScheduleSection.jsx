@@ -10,6 +10,7 @@ export const ScheduleSection = React.memo(({
     reservations,
     schedule,
     currentUser,
+    isServerOwner = false,
     selectedDate: controlledDate,
     onSelectDate,
     onConfirmReservation,
@@ -19,6 +20,8 @@ export const ScheduleSection = React.memo(({
     onSetMemberTime,
     onRemoveSelf,
     onRequireAuth,
+    onOpenStudioFinder,
+    onOpenSettlement,
     addToast
 }) => {
     const todayKey = helpers.getDateOffsetStr(0);
@@ -352,7 +355,9 @@ export const ScheduleSection = React.memo(({
         const text = [
             `[합주 일정] ${res.title}`,
             `· 일시: ${helpers.formatKoreanDate(res.date)}${res.time ? ` ${res.time}` : ''}`,
-            res.location ? `· 장소: ${res.location}` : '',
+            res.location || res.room ? `· 장소: ${[res.location, res.room].filter(Boolean).join(' · ')}` : '',
+            res.doorCode ? `· 출입/방 비번: ${res.doorCode}` : '',
+            res.mapUrl ? `· 지도: ${res.mapUrl}` : '',
             shareUrl ? `· 바로가기: ${shareUrl}` : ''
         ].filter(Boolean).join('\n');
         const ok = await helpers.copyText(text);
@@ -372,14 +377,26 @@ export const ScheduleSection = React.memo(({
             <SectionHeader
                 title="합주 일정 · 조율"
                 action={
-                    <button
-                        type="button"
-                        onClick={handleOpenConfirmForSelected}
-                        className={`${STYLES.buttonAccent} px-5 py-2.5 flex items-center space-x-1.5`}
-                    >
-                        <Icon name="plus" className="w-4 h-4" />
-                        <span>합주 확정</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                        {onOpenStudioFinder && (
+                            <button
+                                type="button"
+                                onClick={onOpenStudioFinder}
+                                className="px-4 py-2.5 rounded-xl bg-white border border-black/[0.08] hover:bg-[#F5F5F7] text-[#1D1D1F] text-sm font-medium flex items-center space-x-1.5 transition-all active:scale-[0.98]"
+                            >
+                                <Icon name="map" className="w-4 h-4 text-[#047857]" />
+                                <span>합주실 찾기</span>
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={handleOpenConfirmForSelected}
+                            className={`${STYLES.buttonAccent} px-5 py-2.5 flex items-center space-x-1.5`}
+                        >
+                            <Icon name="plus" className="w-4 h-4" />
+                            <span>합주 확정</span>
+                        </button>
+                    </div>
                 }
             />
 
@@ -418,10 +435,15 @@ export const ScheduleSection = React.memo(({
                                     <span className="flex items-center space-x-2 min-w-0">
                                         <span className="w-1.5 h-4 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(res.color) }}></span>
                                         <span className="text-xs sm:text-sm truncate">{res.title}</span>
-                                        {res.location && (
-                                            <span className="hidden sm:inline-flex items-center gap-0.5 text-[11px] text-[#86868B] truncate max-w-[140px]">
+                                        {(res.location || res.room) && (
+                                            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-[#047857] font-medium truncate max-w-[200px]">
                                                 <Icon name="map-pin" className="w-3 h-3 shrink-0" />
                                                 <span className="truncate">{res.location}</span>
+                                                {res.room && (
+                                                    <span className="px-1.5 py-0.5 rounded bg-[#6EE7B7]/35 text-[#052E1E] text-[10px] font-semibold shrink-0">
+                                                        {res.room}
+                                                    </span>
+                                                )}
                                             </span>
                                         )}
                                     </span>
@@ -452,58 +474,70 @@ export const ScheduleSection = React.memo(({
                 </div>
             )}
 
-            {/* 2. 모드 스위치(플랫 언더라인 탭) + 인원별 필터 스트립 */}
-            <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.08]">
-                    <div className="flex items-center space-x-5">
+            {/* 2. 모드 스위치(애플 세그먼트 필) + 인원별 필터 스트립 */}
+            <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="inline-flex p-1 rounded-full bg-[#E8E8ED]/85">
                         <button
                             type="button"
                             onClick={() => setIsCheckMode(false)}
-                            className={`py-2.5 text-xs sm:text-sm transition-colors flex items-center space-x-1.5 border-b-2 -mb-px ${
+                            className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm transition-all flex items-center space-x-1.5 ${
                                 !isCheckMode
-                                    ? 'border-[#1D1D1F] text-[#1D1D1F] font-semibold'
-                                    : 'border-transparent text-[#6E6E73] hover:text-[#1D1D1F] font-medium'
+                                    ? 'bg-white text-[#1D1D1F] font-semibold shadow-sm'
+                                    : 'text-[#6E6E73] hover:text-[#1D1D1F] font-medium'
                             }`}
                         >
-                            <Icon name="eye" className="w-4 h-4" />
+                            <Icon name="eye" className="w-3.5 h-3.5" />
                             <span>다같이 보기</span>
                         </button>
                         <button
                             type="button"
                             onClick={handleEnableCheckMode}
-                            className={`py-2.5 text-xs sm:text-sm transition-colors flex items-center space-x-1.5 border-b-2 -mb-px ${
+                            className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm transition-all flex items-center space-x-1.5 ${
                                 isCheckMode
-                                    ? 'border-[#10B981] text-[#047857] font-semibold'
-                                    : 'border-transparent text-[#6E6E73] hover:text-[#1D1D1F] font-medium'
+                                    ? 'bg-[#6EE7B7] text-[#052E1E] font-semibold shadow-sm'
+                                    : 'text-[#6E6E73] hover:text-[#1D1D1F] font-medium'
                             }`}
                         >
-                            <Icon name="check" className="w-4 h-4" />
+                            <Icon name="check" className="w-3.5 h-3.5" />
                             <span>내 가능일 체크</span>
                         </button>
                     </div>
 
-                    {!isCheckMode && (topInfo.topDates.length > 0 ? (
-                        <div className="flex items-center gap-1.5 pb-1.5 sm:pb-0 overflow-x-auto custom-scrollbar">
-                            <span className="inline-flex items-center gap-1 text-[11px] text-[#86868B] shrink-0 mr-0.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" aria-hidden="true"></span>
-                                <span>추천</span>
+                    <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar">
+                        {onOpenStudioFinder && (
+                            <button
+                                type="button"
+                                onClick={onOpenStudioFinder}
+                                className="sm:hidden inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-full bg-white border border-black/[0.08] text-xs font-medium text-[#1D1D1F] shrink-0"
+                            >
+                                <Icon name="map" className="w-3.5 h-3.5 text-[#047857]" />
+                                <span>합주실 찾기</span>
+                            </button>
+                        )}
+                        {!isCheckMode && (topInfo.topDates.length > 0 ? (
+                            <div className="flex items-center gap-1.5">
+                                <span className="inline-flex items-center gap-1 text-[11px] text-[#86868B] shrink-0">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" aria-hidden="true"></span>
+                                    <span>최다</span>
+                                </span>
+                                {topInfo.topDates.slice(0, 3).map(dk => (
+                                    <button
+                                        key={dk}
+                                        type="button"
+                                        onClick={() => jumpToDate(dk)}
+                                        className="px-2.5 py-1 rounded-full bg-white border border-black/[0.06] hover:border-[#10B981]/50 text-[#1D1D1F] text-[11px] font-medium tabular-nums shrink-0 transition-colors"
+                                    >
+                                        {shortDateLabel(dk)} <span className="text-[#047857] font-semibold">{topInfo.maxCount}명</span>
+                                    </button>
+                                ))}
+                            </div>
+                        ) : (
+                            <span className="text-xs text-[#86868B]">
+                                내 가능일 체크를 눌러 가능한 날짜를 표시해 보세요
                             </span>
-                            {topInfo.topDates.slice(0, 3).map(dk => (
-                                <button
-                                    key={dk}
-                                    type="button"
-                                    onClick={() => jumpToDate(dk)}
-                                    className="px-2 py-0.5 rounded-md hover:bg-black/[0.05] text-[#1D1D1F] text-[11px] font-medium tabular-nums shrink-0 transition-colors"
-                                >
-                                    {shortDateLabel(dk)} <span className="text-[#86868B]">{topInfo.maxCount}명</span>
-                                </button>
-                            ))}
-                        </div>
-                    ) : (
-                        <span className="text-xs text-[#86868B] pb-1.5 sm:pb-0">
-                            내 가능일 체크를 눌러 가능한 날짜를 표시해 보세요
-                        </span>
-                    ))}
+                        ))}
+                    </div>
                 </div>
 
                 {participants.length > 0 && !isCheckMode && (
@@ -669,22 +703,23 @@ export const ScheduleSection = React.memo(({
                             </button>
                         </div>
 
-                        <div>
-                            <div className="grid grid-cols-7 border-b border-[#E5E5EA] bg-[#FAFAFC]">
+                        <div className="p-2 sm:p-3">
+                            <div className="grid grid-cols-7 mb-1.5">
                                 {CALENDAR_DAYS.map((d, i) => (
-                                    <div key={d} className={`text-center text-[11px] sm:text-xs font-medium py-2 ${i === 0 ? 'text-[#FF3B30]' : 'text-[#86868B]'}`}>
+                                    <div key={d} className={`text-center text-[11px] sm:text-xs font-semibold py-1.5 ${i === 0 ? 'text-[#FF3B30]' : i === 6 ? 'text-[#0284C7]' : 'text-[#86868B]'}`}>
                                         {d}
                                     </div>
                                 ))}
                             </div>
-                            <div className={`grid grid-cols-7 gap-px bg-[#E5E5EA] ${isCheckMode ? 'touch-none select-none' : ''}`}>
+                            <div className={`grid grid-cols-7 gap-1 sm:gap-1.5 ${isCheckMode ? 'touch-none select-none' : ''}`}>
                                 {paddedCells.map((cell, idx) => {
-                                    if (!cell) return <div key={`empty-${idx}`} className="min-h-[72px] sm:min-h-[94px] bg-[#FAFAFC]"></div>;
+                                    if (!cell) return <div key={`empty-${idx}`} className="min-h-[68px] sm:min-h-[86px] rounded-xl bg-[#FAFAFC]/50"></div>;
                                     const dayRes = reservationsByDate[cell.dateKey] || [];
                                     const membersAtDate = Array.isArray(slots[cell.dateKey]) ? slots[cell.dateKey] : [];
                                     const availCount = membersAtDate.length;
                                     const isToday = cell.dateKey === todayKey;
                                     const isSunday = idx % 7 === 0;
+                                    const isSaturday = idx % 7 === 6;
                                     const isSelected = cell.dateKey === selectedDate;
                                     const isTopVoted = !isCheckMode && !filterMember && topInfo.topDates.includes(cell.dateKey);
                                     const isInDragStroke = Boolean(dragPreview && dragPreview.dates.includes(cell.dateKey));
@@ -701,9 +736,16 @@ export const ScheduleSection = React.memo(({
                                             ? helpers.formatMemberTimePref(helpers.getMemberTimePref(slots, cell.dateKey, filterMember))
                                             : '';
 
-                                    const heatBg = isFilteredMemberHere
-                                        ? `${memberColorMap[filterMember] || '#6366f1'}12`
-                                        : undefined;
+                                    // 4단계 인원 밀도 히트맵 배경 (다같이 보기)
+                                    let heatBg = undefined;
+                                    if (isFilteredMemberHere) {
+                                        heatBg = `${memberColorMap[filterMember] || '#6366f1'}1C`;
+                                    } else if (!isCheckMode && !filterMember && availCount > 0) {
+                                        const ratio = topInfo.maxCount > 0 ? availCount / topInfo.maxCount : 0;
+                                        if (ratio >= 0.85) heatBg = 'rgba(110, 231, 183, 0.42)';
+                                        else if (ratio >= 0.5) heatBg = 'rgba(110, 231, 183, 0.24)';
+                                        else heatBg = 'rgba(110, 231, 183, 0.12)';
+                                    }
 
                                     return (
                                         <button
@@ -715,33 +757,35 @@ export const ScheduleSection = React.memo(({
                                             aria-pressed={isCheckMode ? isCheckedByMe : isSelected}
                                             aria-label={`${helpers.formatKoreanDate(cell.dateKey)}, 가능 ${availCount}명, 확정 ${dayRes.length}건`}
                                             style={heatBg ? { backgroundColor: heatBg } : undefined}
-                                            className={`min-h-[72px] sm:min-h-[94px] px-1.5 py-1.5 sm:p-2.5 text-left flex flex-col justify-between transition-colors relative overflow-hidden ${isCheckMode ? 'touch-none select-none' : 'touch-manipulation'} ${
+                                            className={`min-h-[68px] sm:min-h-[86px] p-1.5 sm:p-2 rounded-xl text-left flex flex-col justify-between transition-all relative overflow-hidden ${isCheckMode ? 'touch-none select-none' : 'touch-manipulation active:scale-[0.97]'} ${
                                                 isCheckMode
                                                     ? (isInDragStroke
                                                         ? (dragPreview.action === 'add'
-                                                            ? 'bg-[#6EE7B7]/50 ring-2 ring-inset ring-[#10B981]'
-                                                            : 'bg-[#FF3B30]/10 ring-2 ring-inset ring-[#FF3B30]/45')
+                                                            ? 'bg-[#6EE7B7]/55 ring-2 ring-[#10B981]'
+                                                            : 'bg-[#FF3B30]/12 ring-2 ring-[#FF3B30]/50')
                                                         : isCheckedByMe
                                                             ? (isInActiveBatch || isSelected
-                                                                ? 'bg-[#6EE7B7]/32 ring-2 ring-inset ring-[#10B981]'
+                                                                ? 'bg-[#6EE7B7]/38 ring-2 ring-[#10B981]'
                                                                 : 'bg-[#6EE7B7]/25 hover:bg-[#6EE7B7]/35')
                                                             : isSelected
-                                                                ? 'bg-[#F5F5F7] ring-1 ring-inset ring-[#1D1D1F]/40'
-                                                                : 'bg-white hover:bg-[#FAFAFC]')
+                                                                ? 'bg-[#F5F5F7] ring-1.5 ring-[#1D1D1F]/50'
+                                                                : 'bg-[#FAFAFC] hover:bg-[#F2F2F7]')
                                                     : isSelected
-                                                        ? 'bg-[#F5F5F7]/80 ring-2 ring-inset ring-[#1D1D1F]'
+                                                        ? 'ring-2 ring-[#1D1D1F] shadow-sm bg-[#F5F5F7]/70'
                                                         : isFilteredMemberHere
-                                                            ? 'bg-white ring-1 ring-inset ring-[#1D1D1F]/25'
-                                                            : 'bg-white hover:bg-[#FAFAFC]'
+                                                            ? 'ring-1 ring-[#1D1D1F]/25'
+                                                            : 'bg-[#FAFAFC]/85 hover:bg-[#F2F2F7]'
                                             }`}
                                         >
                                             <div className="flex items-center justify-between gap-0.5 w-full min-w-0">
-                                                <span className={`text-xs sm:text-[13px] font-medium tabular-nums w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center shrink-0 ${
+                                                <span className={`text-xs sm:text-[13px] font-semibold tabular-nums w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center shrink-0 ${
                                                     isToday
-                                                        ? 'bg-[#1D1D1F] text-white font-semibold'
+                                                        ? 'bg-[#1D1D1F] text-white'
                                                         : isSunday
                                                             ? 'text-[#FF3B30]'
-                                                            : 'text-[#1D1D1F]'
+                                                            : isSaturday
+                                                                ? 'text-[#0284C7]'
+                                                                : 'text-[#1D1D1F]'
                                                 }`}>
                                                     {cell.day}
                                                 </span>
@@ -749,47 +793,29 @@ export const ScheduleSection = React.memo(({
                                                     <span className="w-4 h-4 rounded-full bg-[#10B981] text-white flex items-center justify-center shrink-0">
                                                         <Icon name="check" className="w-2.5 h-2.5" />
                                                     </span>
-                                                ) : isTopVoted ? (
-                                                    <span
-                                                        className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0 mr-0.5"
-                                                        title="추천 합주일"
-                                                        aria-label="추천 합주일"
-                                                    ></span>
+                                                ) : !isCheckMode && !filterMember && availCount > 0 ? (
+                                                    <span className={`text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full leading-none ${
+                                                        isTopVoted ? 'bg-[#052E1E] text-[#6EE7B7]' : 'bg-white/80 text-[#047857]'
+                                                    }`}>
+                                                        {availCount}
+                                                    </span>
                                                 ) : null}
                                             </div>
 
-                                            <div className="space-y-0.5 mt-0.5 w-full overflow-hidden">
+                                            <div className="space-y-0.5 mt-1 w-full overflow-hidden">
                                                 {cellPrefLabel && (
                                                     <div className="text-[10px] font-semibold text-[#047857] truncate">
                                                         {cellPrefLabel}
                                                     </div>
                                                 )}
 
-                                                {!isCheckMode && !filterMember && availCount > 0 && (
-                                                    <div className="flex items-center justify-between gap-0.5">
-                                                        <div className="flex items-center gap-0.5 flex-wrap">
-                                                            {membersAtDate.slice(0, 4).map(mn => (
-                                                                <span
-                                                                    key={mn}
-                                                                    className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0"
-                                                                    style={{ backgroundColor: memberColorMap[mn] || helpers.getColorForKey(mn) }}
-                                                                    title={mn}
-                                                                ></span>
-                                                            ))}
-                                                        </div>
-                                                        <span className="text-[10px] sm:text-[11px] font-medium text-[#6E6E73] tabular-nums shrink-0">
-                                                            {availCount}명
-                                                        </span>
-                                                    </div>
-                                                )}
-
                                                 {dayRes.slice(0, 1).map(r => (
-                                                    <div key={r.id} style={{ backgroundColor: security.sanitizeHexColor(r.color) }} className="text-[9px] sm:text-[10px] font-medium text-white px-1 py-0.5 rounded truncate tabular-nums">
-                                                        {r.title}
+                                                    <div key={r.id} style={{ backgroundColor: security.sanitizeHexColor(r.color) }} className="text-[9px] sm:text-[10px] font-semibold text-white px-1.5 py-0.5 rounded-md truncate tabular-nums">
+                                                        {r.room ? `${r.room} · ${r.title}` : r.title}
                                                     </div>
                                                 ))}
                                                 {dayRes.length > 1 && (
-                                                    <div className="text-[9px] sm:text-[10px] font-medium text-[#6E6E73] pl-0.5 tabular-nums">+{dayRes.length - 1}</div>
+                                                    <div className="text-[9px] font-medium text-[#6E6E73] pl-0.5 tabular-nums">+{dayRes.length - 1}</div>
                                                 )}
                                             </div>
                                         </button>
@@ -874,57 +900,106 @@ export const ScheduleSection = React.memo(({
                             </div>
 
                             {selectedDateConfirmed.length > 0 && (
-                                <div className="divide-y divide-black/[0.06] border-y border-black/[0.06]">
+                                <div className="space-y-2.5">
                                     {selectedDateConfirmed.map(res => {
-                                        const canManage = security.isOwner(res.createdBy || res.name, currentUser);
+                                        const canManage = security.isOwner(res.createdBy || res.name, currentUser) || isServerOwner;
+                                        const st = res.settlement;
+                                        const paidCount = st && Array.isArray(st.participants) ? st.participants.filter(p => p.paid).length : 0;
+                                        const totalP = st && Array.isArray(st.participants) ? st.participants.length : 0;
                                         return (
-                                            <div key={res.id} className="py-2.5 flex items-center justify-between gap-2">
-                                                <div className="flex items-center space-x-2.5 min-w-0">
-                                                    <div className="w-1.5 h-7 rounded-full shrink-0" style={{ backgroundColor: security.sanitizeHexColor(res.color) }}></div>
-                                                    <div className="min-w-0">
-                                                        <div className="text-xs sm:text-sm font-semibold text-[#1D1D1F] truncate">{res.title}</div>
-                                                        <div className="text-[11px] text-[#6E6E73] tabular-nums">
-                                                            {res.time ? `${res.time} · ` : ''}{res.name}
-                                                        </div>
-                                                        {res.location && (
-                                                            <div className="inline-flex items-center gap-1 text-[11px] text-[#047857] mt-0.5 truncate max-w-full">
-                                                                <Icon name="map-pin" className="w-3 h-3 shrink-0" />
-                                                                <span className="truncate">{res.location}</span>
+                                            <div key={res.id} className="p-3 rounded-2xl bg-[#F5F5F7] space-y-2">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="flex items-start space-x-2.5 min-w-0">
+                                                        <div className="w-1.5 h-8 rounded-full shrink-0 mt-0.5" style={{ backgroundColor: security.sanitizeHexColor(res.color) }}></div>
+                                                        <div className="min-w-0">
+                                                            <div className="text-xs sm:text-sm font-semibold text-[#1D1D1F] truncate">{res.title}</div>
+                                                            <div className="text-[11px] text-[#6E6E73] tabular-nums flex items-center gap-1 mt-0.5">
+                                                                <Icon name="clock" className="w-3 h-3 shrink-0" />
+                                                                <span>{res.time || '시간 미정'} · {res.name}</span>
                                                             </div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center space-x-0.5 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleShareReservation(res)}
+                                                            aria-label="일정 텍스트 복사"
+                                                            title="단톡방 공유용 복사"
+                                                            className="p-1.5 rounded-lg text-[#6E6E73] hover:text-[#047857] hover:bg-white transition-colors"
+                                                        >
+                                                            <Icon name="copy" className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        {canManage && (
+                                                            <>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => onEditReservation(res)}
+                                                                    aria-label="일정 수정"
+                                                                    className="p-1.5 rounded-lg text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-white transition-colors"
+                                                                >
+                                                                    <Icon name="edit-3" className="w-3.5 h-3.5" />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => onDeleteReservation(res.id)}
+                                                                    aria-label="일정 삭제"
+                                                                    className="p-1.5 rounded-lg text-[#6E6E73] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 transition-colors"
+                                                                >
+                                                                    <Icon name="trash-2" className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </>
                                                         )}
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center space-x-1 shrink-0">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleShareReservation(res)}
-                                                        aria-label="일정 텍스트 복사"
-                                                        title="단톡방 공유용 복사"
-                                                        className="touch-target p-2 rounded-lg text-[#6E6E73] hover:text-[#047857] hover:bg-black/[0.06] transition-colors flex items-center justify-center"
-                                                    >
-                                                        <Icon name="copy" className="w-3.5 h-3.5" />
-                                                    </button>
-                                                    {canManage ? (
-                                                        <>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => onEditReservation(res)}
-                                                                aria-label="일정 수정"
-                                                                className="touch-target p-2 rounded-lg text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.06] transition-colors flex items-center justify-center"
-                                                            >
-                                                                <Icon name="edit-3" className="w-3.5 h-3.5" />
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => onDeleteReservation(res.id)}
-                                                                aria-label="일정 삭제"
-                                                                className="touch-target p-2 rounded-lg text-[#6E6E73] hover:text-[#FF3B30] hover:bg-[#FF3B30]/10 transition-colors flex items-center justify-center"
-                                                            >
-                                                                <Icon name="trash-2" className="w-3.5 h-3.5" />
-                                                            </button>
-                                                        </>
-                                                    ) : (
-                                                        <span className="text-[11px] text-[#86868B] pl-1">작성자 전용</span>
+
+                                                {(res.location || res.room || res.doorCode) && (
+                                                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                                        {res.location && (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white text-[#1D1D1F] font-medium">
+                                                                <Icon name="map-pin" className="w-3 h-3 text-[#047857]" />
+                                                                <span>{res.location}</span>
+                                                            </span>
+                                                        )}
+                                                        {res.room && (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#6EE7B7]/45 text-[#052E1E] font-bold">
+                                                                <Icon name="door-open" className="w-3 h-3" />
+                                                                <span>{res.room}</span>
+                                                            </span>
+                                                        )}
+                                                        {res.doorCode && (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white text-[#6E6E73] font-mono">
+                                                                <Icon name="key-round" className="w-3 h-3" />
+                                                                <span>{res.doorCode}</span>
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                )}
+
+                                                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                                    {onOpenSettlement && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onOpenSettlement(res)}
+                                                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white hover:bg-[#6EE7B7]/30 text-[11px] font-semibold text-[#052E1E] border border-black/[0.06] transition-colors"
+                                                        >
+                                                            <Icon name="wallet" className="w-3 h-3 text-[#047857]" />
+                                                            <span>
+                                                                {st?.perPerson > 0
+                                                                    ? `정산 ${st.perPerson.toLocaleString()}원 (${paidCount}/${totalP})`
+                                                                    : '합주비 정산'}
+                                                            </span>
+                                                        </button>
+                                                    )}
+                                                    {res.mapUrl && (
+                                                        <a
+                                                            href={res.mapUrl}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white hover:bg-black/[0.05] text-[11px] font-medium text-[#047857] border border-black/[0.06] no-underline transition-colors"
+                                                        >
+                                                            <Icon name="navigation" className="w-3 h-3" />
+                                                            <span>지도 열기</span>
+                                                        </a>
                                                     )}
                                                 </div>
                                             </div>

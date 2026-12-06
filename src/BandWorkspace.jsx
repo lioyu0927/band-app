@@ -8,6 +8,7 @@ import { useStorage } from './utils/useStorage.js';
 import { Icon } from './components/Icon.jsx';
 import { AppleGlobalNav, MobileBottomNav, MobileActionFab, NAV_ITEMS } from './components/Layout.jsx';
 import { PullToRefresh } from './components/PullToRefresh.jsx';
+import { FloatingChatWidget } from './components/FloatingChatWidget.jsx';
 import {
     AuthRequiredModal,
     NoticeModal,
@@ -15,6 +16,11 @@ import {
     ServerProfileModal,
     ServerShareModal
 } from './components/Modals.jsx';
+import {
+    StudioFinderModal,
+    SettlementModal,
+    ServerOwnerModal
+} from './components/StudioAndSettlementModals.jsx';
 import { emitServerNotification, registerServerParticipation } from './utils/notifications.js';
 import { HomeView } from './views/HomeView.jsx';
 import { ScheduleSection } from './views/ScheduleSection.jsx';
@@ -38,6 +44,9 @@ export const BandWorkspace = ({
     onAdminAccess,
     onOpenFeedback,
     onUpdateServerProfile,
+    onUpdateServerMeta,
+    onUpdateServerPasscode,
+    onDeleteServer,
     onRefreshGlobal,
     notifications = [],
     unreadNotifCount = 0,
@@ -74,8 +83,22 @@ export const BandWorkspace = ({
     const [activeModal, setActiveModal] = useState(null);
     const [tempRes, setTempRes] = useState(null);
     const [isEditingRes, setIsEditingRes] = useState(false);
+    const [settlementTargetId, setSettlementTargetId] = useState(null);
     const [authPrompt, setAuthPrompt] = useState(null);
     const [isPlayerOpen, setIsPlayerOpen] = useState(false);
+
+    const ownerName = server?.ownerName || '';
+    const isServerOwner = Boolean(currentUser?.name && ownerName && currentUser.name === ownerName);
+    const kickedMembers = Array.isArray(server?.kickedMembers) ? server.kickedMembers : [];
+    const favoriteStudios = Array.isArray(server?.favoriteStudios) ? server.favoriteStudios : [];
+    const defaultAccount = server?.defaultAccount || null;
+
+    useEffect(() => {
+        if (currentUser?.name && kickedMembers.includes(currentUser.name)) {
+            setCurrentUser(null);
+            addToast('서버장에 의해 이용이 제한된 계정입니다.');
+        }
+    }, [currentUser?.name, kickedMembers, setCurrentUser, addToast]);
 
     const latestUserRef = useRef(currentUser);
     latestUserRef.current = currentUser;
@@ -371,6 +394,9 @@ export const BandWorkspace = ({
     const handleGuestLogin = useCallback(async (rawName, password) => {
         const name = security.clampText((rawName || '').trim(), 24);
         if (!name) return { error: '사용할 이름(닉네임)을 입력해 주세요.' };
+        if (kickedMembers.includes(name)) {
+            return { error: '서버장에 의해 이용이 제한된 계정입니다.' };
+        }
         if (!password || password.length < 4) return { error: '비밀번호는 4자리 이상 입력해 주세요.' };
         if (!security.allowRate(`guest_login_req_${serverId}`, 25, 60000)) {
             return { error: '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' };
@@ -426,6 +452,9 @@ export const BandWorkspace = ({
             latestUserRef.current = userObj;
             setCurrentUser(userObj);
             registerServerParticipation(server, userObj.name);
+            if (!ownerName && onUpdateServerMeta) {
+                onUpdateServerMeta(serverId, { ownerName: userObj.name });
+            }
             setRemoteMembers(prev => {
                 if (prev.some(m => m.name === userObj.name)) return prev;
                 return [...prev, { id: userObj.name, name: userObj.name, createdAt: Date.now() }];
@@ -519,6 +548,10 @@ export const BandWorkspace = ({
                 date: preset.date || selectedResDate || helpers.getDateOffsetStr(0),
                 time: preset.time || '19:00 ~ 21:00',
                 title: preset.title || '',
+                location: preset.location || '',
+                room: preset.room || '',
+                mapUrl: preset.mapUrl || '',
+                doorCode: preset.doorCode || '',
                 name: user.name,
                 createdBy: user.name
             });
@@ -526,13 +559,13 @@ export const BandWorkspace = ({
     }, [requireAuth, selectedResDate]);
 
     const handleOpenEditReservation = useCallback((res) => {
-        if (!security.isOwner(res.createdBy || res.name, latestUserRef.current)) {
+        if (!security.isOwner(res.createdBy || res.name, latestUserRef.current) && !isServerOwner) {
             addToast('본인이 작성한 합주 일정만 수정할 수 있습니다.');
             return;
         }
         setIsEditingRes(true);
         setTempRes({ ...res });
-    }, [addToast]);
+    }, [isServerOwner, addToast]);
 
     const handleSaveReservation = useCallback((data) => {
         const user = latestUserRef.current;
@@ -546,7 +579,7 @@ export const BandWorkspace = ({
         }
         if (isEditingRes && data.id) {
             const existing = reservations.find(r => String(r.id) === String(data.id));
-            if (!existing || !security.isOwner(existing.createdBy || existing.name, user)) {
+            if (!existing || (!security.isOwner(existing.createdBy || existing.name, user) && !isServerOwner)) {
                 addToast('본인이 작성한 합주 일정만 수정할 수 있습니다.');
                 setTempRes(null);
                 return;
@@ -556,6 +589,9 @@ export const BandWorkspace = ({
                 date: data.date,
                 time: data.time,
                 location: data.location || '',
+                room: data.room || '',
+                mapUrl: data.mapUrl || '',
+                doorCode: data.doorCode || '',
                 title: data.title,
                 name: existing.name || user.name,
                 createdBy: existing.createdBy || user.name
@@ -583,6 +619,10 @@ export const BandWorkspace = ({
             date: data.date,
             time: data.time,
             location: data.location || '',
+            room: data.room || '',
+            mapUrl: data.mapUrl || '',
+            doorCode: data.doorCode || '',
+            settlement: null,
             title: data.title,
             name: user.name,
             createdBy: user.name,
@@ -608,7 +648,7 @@ export const BandWorkspace = ({
     const handleDeleteReservation = useCallback((id) => {
         const target = reservations.find(r => String(r.id) === String(id));
         if (!target) return;
-        if (!security.isOwner(target.createdBy || target.name, latestUserRef.current)) {
+        if (!security.isOwner(target.createdBy || target.name, latestUserRef.current) && !isServerOwner) {
             addToast('본인이 작성한 합주 일정만 삭제할 수 있습니다.');
             return;
         }
@@ -626,7 +666,22 @@ export const BandWorkspace = ({
                 ).catch(() => {});
             }
         });
-    }, [reservations, serverId, setReservations, addToast]);
+    }, [reservations, serverId, isServerOwner, setReservations, addToast]);
+
+    const handleSaveSettlement = useCallback((resId, settlementPayload) => {
+        let updated = null;
+        setReservations(prev => prev.map(r => {
+            if (String(r.id) !== String(resId)) return r;
+            updated = { ...r, settlement: settlementPayload };
+            return updated;
+        }));
+        if (updated && supabaseClient) {
+            Promise.resolve(
+                supabaseClient.from('reservations').upsert([dbMappers.fromReservation(updated, serverId)])
+            ).catch(() => {});
+        }
+        addToast('합주비 정산 내역이 저장되었습니다.');
+    }, [serverId, setReservations, addToast]);
 
     // === 서버 공용 합주 조율 보드 (별도 팀 만들기 없이 서버당 1개 자동 관리) ===
     const canonicalScheduleId = `schedule-${serverId}`;
@@ -818,7 +873,7 @@ export const BandWorkspace = ({
     const handleDeleteSong = useCallback((id) => {
         const target = songs.find(s => String(s.id) === String(id));
         if (!target) return;
-        if (!security.isOwner(target.recommendedBy, latestUserRef.current)) {
+        if (!security.isOwner(target.recommendedBy, latestUserRef.current) && !isServerOwner) {
             addToast('곡을 추천한 본인 계정만 삭제할 수 있습니다.');
             return;
         }
@@ -885,7 +940,7 @@ export const BandWorkspace = ({
         if (!target) return;
         const comment = (target.comments || []).find(c => String(c.id) === String(commentId));
         if (!comment) return;
-        if (!security.isOwner(comment.name, user)) {
+        if (!security.isOwner(comment.name, user) && !isServerOwner) {
             addToast('본인이 작성한 댓글만 삭제할 수 있습니다.');
             return;
         }
@@ -987,7 +1042,7 @@ export const BandWorkspace = ({
     const handleEditNotice = useCallback((id, { title, content, pinned }) => {
         const target = notices.find(n => String(n.id) === String(id));
         if (!target) return;
-        if (!security.isOwner(target.author, latestUserRef.current)) {
+        if (!security.isOwner(target.author, latestUserRef.current) && !isServerOwner) {
             addToast('글을 작성한 본인 계정만 수정할 수 있습니다.');
             return;
         }
@@ -1004,7 +1059,7 @@ export const BandWorkspace = ({
     const handleTogglePinNotice = useCallback((id) => {
         const target = notices.find(n => String(n.id) === String(id));
         if (!target) return;
-        if (!security.isOwner(target.author, latestUserRef.current)) {
+        if (!security.isOwner(target.author, latestUserRef.current) && !isServerOwner) {
             addToast('글을 작성한 본인 계정만 고정할 수 있습니다.');
             return;
         }
@@ -1021,7 +1076,7 @@ export const BandWorkspace = ({
     const handleDeleteNotice = useCallback((id) => {
         const target = notices.find(n => String(n.id) === String(id));
         if (!target) return;
-        if (!security.isOwner(target.author, latestUserRef.current)) {
+        if (!security.isOwner(target.author, latestUserRef.current) && !isServerOwner) {
             addToast('글을 작성한 본인 계정만 삭제할 수 있습니다.');
             return;
         }
@@ -1091,7 +1146,7 @@ export const BandWorkspace = ({
         if (!target) return;
         const comment = (target.comments || []).find(c => String(c.id) === String(commentId));
         if (!comment) return;
-        if (!security.isOwner(comment.name, user)) {
+        if (!security.isOwner(comment.name, user) && !isServerOwner) {
             addToast('본인이 작성한 댓글만 삭제할 수 있습니다.');
             return;
         }
@@ -1168,7 +1223,7 @@ export const BandWorkspace = ({
             }
         });
         if (!deletedMsg) return;
-        if (!security.isOwner(deletedMsg.sender, user)) {
+        if (!security.isOwner(deletedMsg.sender, user) && !isServerOwner) {
             addToast('본인이 보낸 메시지만 삭제할 수 있습니다.');
             return;
         }
@@ -1352,12 +1407,16 @@ export const BandWorkspace = ({
                         onNavigate={(v) => navigateTo(v)}
                         onOpenFeedback={() => onOpenFeedback(currentUser?.name || '')}
                         onOpenServerSettings={onUpdateServerProfile ? () => setActiveModal('server_profile') : null}
+                        onOpenOwnerModal={onUpdateServerMeta ? () => setActiveModal('server_owner') : null}
+                        onOpenStudioFinder={() => setActiveModal('studio_finder')}
+                        onOpenSettlement={(res) => setSettlementTargetId(res.id)}
                         onOpenShareModal={() => setActiveModal('server_share')}
                         onQuickCopyLink={handleCopyServerLink}
                         counts={counts}
                         recommendation={recommendation}
                         nextConfirmed={nextConfirmed}
                         currentUser={currentUser}
+                        isServerOwner={isServerOwner}
                         members={serverMembers}
                         onLogin={handleGuestLogin}
                         onAdminAccess={onAdminAccess}
@@ -1371,6 +1430,7 @@ export const BandWorkspace = ({
                         reservations={reservations}
                         schedule={primarySchedule}
                         currentUser={currentUser}
+                        isServerOwner={isServerOwner}
                         selectedDate={selectedResDate}
                         onSelectDate={setSelectedResDate}
                         onConfirmReservation={handleOpenConfirmReservation}
@@ -1380,6 +1440,8 @@ export const BandWorkspace = ({
                         onSetMemberTime={handleSetMemberTimeBatch}
                         onRemoveSelf={handleRemoveSelf}
                         onRequireAuth={requireAuth}
+                        onOpenStudioFinder={() => setActiveModal('studio_finder')}
+                        onOpenSettlement={(res) => setSettlementTargetId(res.id)}
                         addToast={addToast}
                     />
                 )}
@@ -1389,6 +1451,7 @@ export const BandWorkspace = ({
                         songs={songs}
                         likedSongIds={likedSongIds}
                         currentUser={currentUser}
+                        isServerOwner={isServerOwner}
                         focusTarget={focusTarget}
                         externalAddTrigger={songAddTrigger}
                         onRequestAddSong={(openFn) => requireAuth('곡 추천 올리기', openFn)}
@@ -1407,6 +1470,8 @@ export const BandWorkspace = ({
                         <NoticeSection
                             notices={notices}
                             currentUser={currentUser}
+                            isServerOwner={isServerOwner}
+                            ownerName={ownerName}
                             focusTarget={focusTarget}
                             onAddNotice={handleOpenAddNotice}
                             onAddComment={handleAddComment}
@@ -1421,6 +1486,8 @@ export const BandWorkspace = ({
                 {currentView === 'chat' && (
                     <ChatRoomView
                         serverName={server.name}
+                        ownerName={ownerName}
+                        isServerOwner={isServerOwner}
                         messages={allChatMessages}
                         onSendMessage={handleSendMessage}
                         onDeleteMessage={handleDeleteMessage}
@@ -1469,6 +1536,28 @@ export const BandWorkspace = ({
 
             <MobileBottomNav server={server} currentView={currentView} onNavigate={(v) => navigateTo(v)} unreadChatCount={unreadChatCount} />
 
+            {/* 페메 스타일 플로팅 실시간 채팅 위젯 */}
+            <FloatingChatWidget
+                serverName={server.name}
+                ownerName={ownerName}
+                isServerOwner={isServerOwner}
+                currentView={currentView}
+                selectedDate={selectedResDate}
+                messages={allChatMessages}
+                unreadCount={unreadChatCount}
+                currentUserName={currentUser?.name || ''}
+                liftedForFab={currentView === 'schedule' || currentView === 'songs' || currentView === 'notices'}
+                liftedForPlayer={isPlayerOpen}
+                onSendMessage={handleSendMessage}
+                onDeleteMessage={handleDeleteMessage}
+                onMarkRead={() => {
+                    const latestTime = allChatMessages.reduce((max, m) => Math.max(max, Number(m.time) || 0), 0);
+                    const nextMark = Math.max(Date.now(), latestTime);
+                    if (nextMark > (Number(lastReadChatAt) || 0)) setLastReadChatAt(nextMark);
+                }}
+                onOpenFullChat={() => navigateTo('chat')}
+            />
+
             {authPrompt && (
                 <AuthRequiredModal
                     actionLabel={authPrompt.label}
@@ -1488,10 +1577,79 @@ export const BandWorkspace = ({
                 <ReservationModal
                     tempData={tempRes}
                     existingReservations={reservations}
+                    favoriteStudios={favoriteStudios}
                     isEdit={isEditingRes}
                     lockedUserName={currentUser?.name || tempRes.name || ''}
                     onSave={handleSaveReservation}
                     onClose={() => { setTempRes(null); setIsEditingRes(false); }}
+                />
+            )}
+
+            {activeModal === 'studio_finder' && (
+                <StudioFinderModal
+                    favoriteStudios={favoriteStudios}
+                    onSaveFavorites={(nextFavs) => {
+                        if (onUpdateServerMeta) onUpdateServerMeta(serverId, { favoriteStudios: nextFavs });
+                    }}
+                    onSelectStudioForReservation={(st) => {
+                        handleOpenConfirmReservation({
+                            date: selectedResDate,
+                            location: st.name,
+                            room: st.room || '',
+                            mapUrl: st.mapUrl || '',
+                            title: server.name ? `${server.name} 합주` : '정기 합주'
+                        });
+                    }}
+                    onClose={() => setActiveModal(null)}
+                />
+            )}
+
+            {settlementTargetId && (() => {
+                const targetRes = reservations.find(r => String(r.id) === String(settlementTargetId));
+                if (!targetRes) return null;
+                return (
+                    <SettlementModal
+                        reservation={targetRes}
+                        members={serverMembers}
+                        defaultAccount={defaultAccount}
+                        currentUserName={currentUser?.name || ''}
+                        onSaveSettlement={handleSaveSettlement}
+                        onSaveDefaultAccount={onUpdateServerMeta ? (acc) => onUpdateServerMeta(serverId, { defaultAccount: acc }) : null}
+                        onClose={() => setSettlementTargetId(null)}
+                        addToast={addToast}
+                    />
+                );
+            })()}
+
+            {activeModal === 'server_owner' && onUpdateServerMeta && (
+                <ServerOwnerModal
+                    server={server}
+                    currentUser={currentUser}
+                    members={serverMembers}
+                    onClaimOwner={() => {
+                        requireAuth('서버장 등록', (user) => {
+                            onUpdateServerMeta(serverId, { ownerName: user.name });
+                            addToast(`${user.name}님이 이 서버의 서버장으로 등록되었습니다.`);
+                        });
+                    }}
+                    onTransferOwner={(nextOwner) => {
+                        onUpdateServerMeta(serverId, { ownerName: nextOwner });
+                        addToast(`서버장 권한을 ${nextOwner}님에게 위임했습니다.`);
+                    }}
+                    onKickMember={(memberName) => {
+                        const nextKicked = Array.from(new Set([...kickedMembers, memberName]));
+                        onUpdateServerMeta(serverId, { kickedMembers: nextKicked });
+                        addToast(`${memberName}님을 서버에서 강퇴했습니다.`);
+                    }}
+                    onUnkickMember={(memberName) => {
+                        const nextKicked = kickedMembers.filter(n => n !== memberName);
+                        onUpdateServerMeta(serverId, { kickedMembers: nextKicked });
+                        addToast(`${memberName}님의 차단을 해제했습니다.`);
+                    }}
+                    onUpdatePasscode={(pw) => onUpdateServerPasscode ? onUpdateServerPasscode(serverId, pw) : Promise.resolve()}
+                    onOpenProfileSettings={onUpdateServerProfile ? () => setActiveModal('server_profile') : null}
+                    onDeleteServer={onDeleteServer ? () => onDeleteServer(serverId, server.name) : null}
+                    onClose={() => setActiveModal(null)}
                 />
             )}
 

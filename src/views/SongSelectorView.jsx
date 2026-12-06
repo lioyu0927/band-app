@@ -26,6 +26,7 @@ export const SongSelectorView = React.memo(({
     songs,
     likedSongIds,
     currentUser,
+    isServerOwner = false,
     focusTarget = null,
     externalAddTrigger = 0,
     onRequestAddSong,
@@ -309,7 +310,7 @@ export const SongSelectorView = React.memo(({
                         const isSelected = activeSongId === song.id;
                         const isLiked = likedSongIds.includes(song.id);
                         const rank = idx + 1;
-                        const canDelete = security.isOwner(song.recommendedBy, currentUser);
+                        const canDelete = security.isOwner(song.recommendedBy, currentUser) || isServerOwner;
                         const safeArtwork = security.sanitizeHttpsUrl(song.artworkUrl);
                         const songComments = Array.isArray(song.comments) ? song.comments : [];
                         const isCommentsOpen = Boolean(openCommentIds[song.id]);
@@ -443,7 +444,7 @@ export const SongSelectorView = React.memo(({
                                             ) : (
                                                 <div className="border-l-2 border-black/[0.08] pl-3 space-y-2 max-h-48 overflow-y-auto custom-scrollbar pr-0.5">
                                                     {topLevel.map((c, cIdx) => {
-                                                        const canDel = security.isOwner(c.name, currentUser);
+                                                        const canDel = security.isOwner(c.name, currentUser) || isServerOwner;
                                                         const replies = repliesByParent[String(c.id)] || [];
                                                         const cTime = helpers.formatRelativeTime(c.time);
                                                         return (
@@ -478,7 +479,7 @@ export const SongSelectorView = React.memo(({
                                                                 {replies.length > 0 && (
                                                                     <div className="pl-3.5 border-l border-black/[0.06] space-y-1.5">
                                                                         {replies.map((r, rIdx) => {
-                                                                            const canDelReply = security.isOwner(r.name, currentUser);
+                                                                            const canDelReply = security.isOwner(r.name, currentUser) || isServerOwner;
                                                                             const rTime = helpers.formatRelativeTime(r.time);
                                                                             return (
                                                                                 <div key={r.id || `${r.time || 0}-${rIdx}`} className="text-xs flex items-start justify-between gap-2">

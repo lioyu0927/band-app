@@ -25,6 +25,8 @@ const groupComments = (rawComments) => {
 export const NoticeSection = React.memo(({
     notices,
     currentUser,
+    isServerOwner = false,
+    ownerName = '',
     focusTarget = null,
     onAddNotice,
     onAddComment,
@@ -98,7 +100,7 @@ export const NoticeSection = React.memo(({
                         const rawComments = Array.isArray(n.comments) ? n.comments : [];
                         const commentCount = rawComments.length;
                         const isOpen = Boolean(openCommentIds[n.id]);
-                        const canManage = security.isOwner(n.author, currentUser);
+                        const canManage = security.isOwner(n.author, currentUser) || isServerOwner;
                         const { topLevel, repliesByParent } = groupComments(rawComments);
                         const activeReply = replyTargets[n.id] || null;
                         const timeLabel = helpers.formatRelativeTime(n.createdAt);
@@ -191,7 +193,7 @@ export const NoticeSection = React.memo(({
                                             ) : (
                                                 <div className="border-l-2 border-black/[0.08] pl-3.5 space-y-2.5">
                                                     {topLevel.map((c, idx) => {
-                                                        const canDelComment = security.isOwner(c.name, currentUser);
+                                                        const canDelComment = security.isOwner(c.name, currentUser) || isServerOwner;
                                                         const replies = repliesByParent[String(c.id)] || [];
                                                         const cTime = helpers.formatRelativeTime(c.time);
                                                         return (
@@ -226,7 +228,7 @@ export const NoticeSection = React.memo(({
                                                                 {replies.length > 0 && (
                                                                     <div className="pl-3.5 border-l border-black/[0.06] space-y-1.5">
                                                                         {replies.map((r, rIdx) => {
-                                                                            const canDelReply = security.isOwner(r.name, currentUser);
+                                                                            const canDelReply = security.isOwner(r.name, currentUser) || isServerOwner;
                                                                             const rTime = helpers.formatRelativeTime(r.time);
                                                                             return (
                                                                                 <div key={r.id || `${r.time || 0}-${rIdx}`} className="text-xs flex items-start justify-between gap-2">

@@ -9,12 +9,16 @@ export const HomeView = React.memo(({
     onNavigate,
     onOpenFeedback,
     onOpenServerSettings,
+    onOpenOwnerModal,
+    onOpenStudioFinder,
+    onOpenSettlement,
     onOpenShareModal,
     onQuickCopyLink,
     counts,
     recommendation,
     nextConfirmed,
     currentUser,
+    isServerOwner = false,
     members = [],
     onLogin,
     onAdminAccess
@@ -23,9 +27,19 @@ export const HomeView = React.memo(({
     const [copiedQuick, setCopiedQuick] = useState(false);
     const visibleMembers = showAllMembers ? members : members.slice(0, 5);
     const isLocked = Boolean(server?.isLocked || server?.passcodeHash);
+    const ownerName = server?.ownerName || '';
     const createdLabel = server?.createdAt
         ? new Date(server.createdAt).toLocaleDateString('ko-KR', { year: 'numeric', month: 'short', day: 'numeric' })
         : '';
+
+    const nextConfirmedDday = (() => {
+        if (!nextConfirmed?.date) return '';
+        const today = helpers.getDateOffsetStr(0);
+        const diff = Math.round((new Date(`${nextConfirmed.date}T00:00:00`) - new Date(`${today}T00:00:00`)) / 86400000);
+        if (diff === 0) return 'D-Day';
+        if (diff > 0) return `D-${diff}`;
+        return '';
+    })();
 
     const scheduleBadge = nextConfirmed
         ? `확정 · ${helpers.formatKoreanDate(nextConfirmed.date)}`
@@ -148,7 +162,7 @@ export const HomeView = React.memo(({
                                 <span>{copiedQuick ? '복사됨' : '주소 복사'}</span>
                             </button>
                         )}
-                        {onOpenServerSettings && (
+                        {onOpenServerSettings && (!ownerName || isServerOwner) && (
                             <button
                                 type="button"
                                 onClick={onOpenServerSettings}
@@ -158,6 +172,30 @@ export const HomeView = React.memo(({
                                 <span>프로필 설정</span>
                             </button>
                         )}
+                        {onOpenOwnerModal && (
+                            <button
+                                type="button"
+                                onClick={onOpenOwnerModal}
+                                className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-medium transition-all active:scale-95 ${
+                                    isServerOwner
+                                        ? 'bg-amber-50 border border-amber-200 text-amber-800 font-semibold'
+                                        : 'bg-white border border-black/[0.08] text-[#6E6E73] hover:text-[#1D1D1F]'
+                                }`}
+                            >
+                                <Icon name="crown" className="w-3 h-3 text-amber-500" />
+                                <span>{isServerOwner ? '서버장 관리' : ownerName ? `서버장 ${ownerName}` : '서버장 등록'}</span>
+                            </button>
+                        )}
+                        {onOpenStudioFinder && (
+                            <button
+                                type="button"
+                                onClick={onOpenStudioFinder}
+                                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-white border border-black/[0.08] text-[#6E6E73] hover:text-[#047857] text-[11px] font-medium transition-all active:scale-95"
+                            >
+                                <Icon name="map" className="w-3 h-3 text-[#047857]" />
+                                <span>합주실 찾기</span>
+                            </button>
+                        )}
                     </div>
 
                     {/* 참여자 스트립 (좌측 정렬) */}
@@ -165,11 +203,15 @@ export const HomeView = React.memo(({
                         <div className="mt-2.5 flex flex-wrap items-center justify-start gap-x-2.5 gap-y-1 text-xs text-[#6E6E73]" aria-label="서버 참여자">
                             {visibleMembers.map(m => (
                                 <span key={m.name} className="inline-flex items-center gap-1">
-                                    <span
-                                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                                        style={{ backgroundColor: m.isOnline ? '#10B981' : m.color }}
-                                        aria-hidden="true"
-                                    ></span>
+                                    {ownerName && m.name === ownerName ? (
+                                        <Icon name="crown" className="w-3 h-3 text-amber-500 shrink-0" />
+                                    ) : (
+                                        <span
+                                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                                            style={{ backgroundColor: m.isOnline ? '#10B981' : m.color }}
+                                            aria-hidden="true"
+                                        ></span>
+                                    )}
                                     <span className={`truncate max-w-[84px] ${m.isMe ? 'font-semibold text-[#1D1D1F]' : ''}`}>
                                         {m.name}
                                     </span>
@@ -190,6 +232,75 @@ export const HomeView = React.memo(({
             </div>
 
             <GuestLoginCard currentUser={currentUser} onLogin={onLogin} onAdminAccess={onAdminAccess} />
+
+            {/* 다음 합주 퀵 카드 (방 번호 · 시간 · 지도 · 정산 한눈에 보기) */}
+            {nextConfirmed && (
+                <div className="mb-4 sm:mb-5 apple-glass rounded-2xl p-4 sm:p-5 border-[#10B981]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
+                    <div className="min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            {nextConfirmedDday && (
+                                <span className="px-2 py-0.5 rounded-full bg-[#052E1E] text-[#6EE7B7] text-[10px] font-bold tabular-nums">
+                                    {nextConfirmedDday}
+                                </span>
+                            )}
+                            <span className="text-xs font-semibold text-[#047857]">다음 확정 합주</span>
+                            <span className="text-xs text-[#6E6E73] tabular-nums">
+                                {helpers.formatKoreanDate(nextConfirmed.date)} {nextConfirmed.time || ''}
+                            </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-base sm:text-lg font-bold text-[#1D1D1F] tracking-tight truncate">
+                                {nextConfirmed.title}
+                            </span>
+                            {nextConfirmed.location && (
+                                <span className="inline-flex items-center gap-1 text-xs font-medium text-[#6E6E73]">
+                                    <Icon name="map-pin" className="w-3.5 h-3.5 text-[#047857]" />
+                                    <span>{nextConfirmed.location}</span>
+                                </span>
+                            )}
+                            {nextConfirmed.room && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#6EE7B7]/45 text-[#052E1E] text-xs font-bold">
+                                    <Icon name="door-open" className="w-3.5 h-3.5" />
+                                    <span>{nextConfirmed.room}</span>
+                                </span>
+                            )}
+                            {nextConfirmed.doorCode && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#F5F5F7] text-[#6E6E73] text-[11px] font-mono">
+                                    <Icon name="key-round" className="w-3 h-3" />
+                                    <span>{nextConfirmed.doorCode}</span>
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {nextConfirmed.mapUrl && (
+                            <a
+                                href={nextConfirmed.mapUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3 py-1.5 rounded-xl bg-[#F5F5F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#1D1D1F] inline-flex items-center space-x-1 no-underline transition-colors"
+                            >
+                                <Icon name="navigation" className="w-3.5 h-3.5 text-[#047857]" />
+                                <span>지도</span>
+                            </a>
+                        )}
+                        {onOpenSettlement && (
+                            <button
+                                type="button"
+                                onClick={() => onOpenSettlement(nextConfirmed)}
+                                className="px-3 py-1.5 rounded-xl bg-[#6EE7B7] hover:bg-[#5EEAD4] text-xs font-semibold text-[#052E1E] inline-flex items-center space-x-1 transition-colors"
+                            >
+                                <Icon name="wallet" className="w-3.5 h-3.5" />
+                                <span>
+                                    {nextConfirmed.settlement?.perPerson > 0
+                                        ? `정산 ${nextConfirmed.settlement.perPerson.toLocaleString()}원`
+                                        : '합주비 정산'}
+                                </span>
+                            </button>
+                        )}
+                    </div>
+                </div>
+            )}
 
             {/* Apple Bento 그리드 */}
             <div aria-label="주요 메뉴" className="grid grid-cols-2 lg:grid-cols-12 gap-3 sm:gap-4">

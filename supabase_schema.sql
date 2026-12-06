@@ -16,6 +16,7 @@ create table if not exists public.servers (
 );
 alter table public.servers add column if not exists avatar_url text not null default '';
 alter table public.servers add column if not exists description text not null default '';
+alter table public.servers add column if not exists owner_name text not null default '';
 alter table public.servers add column if not exists passcode_salt text not null default '';
 alter table public.servers add column if not exists passcode_hash text not null default '';
 
@@ -30,6 +31,7 @@ create table if not exists public.server_members (
     unique (server_id, name)
 );
 create index if not exists idx_server_members_server_id on public.server_members(server_id);
+alter table public.server_members add column if not exists role text not null default 'member';
 
 -- 1. 합주실 예약 테이블 (캘린더 날짜 기반)
 create table if not exists public.reservations (

@@ -11,5 +11,6 @@ description: 프로젝트 구조 및 아키텍처 자동 로드 규칙 (코드 �
    - **DB 스키마 호환성**: `supabase_schema.sql`의 신규 컬럼/테이블을 조회·저장할 때는 `isDbSetupError`를 확인하는 기존 폴백 패턴을 유지한다.
    - **문서 최신화**: 새 파일, 라우트, DB 테이블, 주요 컴포넌트를 추가하거나 구조를 변경하면 `README.md`도 함께 업데이트한다.
    - **빌드 검증**: 코드 변경 후에는 `npm run build`를 실행해 번들링 오류가 없는지 검증한다.
+   - **자동 커밋·푸시 및 배포**: 코드 수정과 `npm run build` 검증이 끝나면 별도 확인을 묻지 말고 즉시 `git add -A` → `git commit` → `git push origin main`까지 자동으로 실행한다 (`pre-push` 훅을 통해 `lio-f095/badf` → `https://iambandmannotabusinessman.vercel.app`으로 자동 배포됨).
 
 @[Project README](./README.md)

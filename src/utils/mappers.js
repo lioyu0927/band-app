@@ -18,6 +18,10 @@ export const dbMappers = {
         name: security.clampText(row.name, 40),
         avatarUrl: security.sanitizeAvatarUrl(row.avatar_url || fallbackProfile?.avatarUrl || ''),
         description: security.clampText(row.description || fallbackProfile?.description || '', 160),
+        ownerName: security.clampText(row.owner_name || fallbackProfile?.ownerName || '', 24),
+        kickedMembers: Array.isArray(fallbackProfile?.kickedMembers) ? fallbackProfile.kickedMembers : [],
+        favoriteStudios: Array.isArray(fallbackProfile?.favoriteStudios) ? fallbackProfile.favoriteStudios : [],
+        defaultAccount: fallbackProfile?.defaultAccount || null,
         passcodeSalt: String(row.passcode_salt || ''),
         passcodeHash: String(row.passcode_hash || ''),
         isLocked: Boolean(row.passcode_hash),
@@ -38,12 +42,26 @@ export const dbMappers = {
         return base;
     },
     toReservation: (row) => {
-        const [rawTime, ...locParts] = String(row.time || '').split(' || ');
+        const rawFull = String(row.time || '');
+        const metaIdx = rawFull.indexOf(' ||| ');
+        const legacyPart = metaIdx !== -1 ? rawFull.slice(0, metaIdx) : rawFull;
+        let meta = {};
+        if (metaIdx !== -1) {
+            try {
+                const parsed = JSON.parse(rawFull.slice(metaIdx + 5));
+                if (parsed && typeof parsed === 'object') meta = parsed;
+            } catch {}
+        }
+        const [rawTime, ...locParts] = legacyPart.split(' || ');
         return {
             id: row.id,
             date: row.date && /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : getDateOffsetStr(0),
             time: security.clampText(rawTime.trim(), 30),
             location: security.clampText(locParts.join(' || ').trim(), 60),
+            room: security.clampText(meta.room || '', 30),
+            mapUrl: security.sanitizeHttpsUrl(meta.mapUrl || ''),
+            doorCode: security.clampText(meta.doorCode || '', 30),
+            settlement: meta.settlement && typeof meta.settlement === 'object' ? meta.settlement : null,
             title: security.clampText(row.title, 80),
             name: security.clampText(row.name, 30),
             createdBy: security.clampText(row.created_by || row.name || '', 30),
@@ -53,11 +71,23 @@ export const dbMappers = {
     fromReservation: (r, serverId = 'default') => {
         const cleanTime = security.clampText(r.time || '', 30);
         const cleanLoc = security.clampText(r.location || '', 60);
+        const legacyTime = cleanLoc ? `${cleanTime} || ${cleanLoc}` : cleanTime;
+        const meta = {};
+        const cleanRoom = security.clampText(r.room || '', 30);
+        const cleanMapUrl = security.sanitizeHttpsUrl(r.mapUrl || '');
+        const cleanDoorCode = security.clampText(r.doorCode || '', 30);
+        if (cleanRoom) meta.room = cleanRoom;
+        if (cleanMapUrl) meta.mapUrl = cleanMapUrl;
+        if (cleanDoorCode) meta.doorCode = cleanDoorCode;
+        if (r.settlement && typeof r.settlement === 'object') meta.settlement = r.settlement;
+        const encodedTime = Object.keys(meta).length > 0
+            ? `${legacyTime} ||| ${JSON.stringify(meta)}`
+            : legacyTime;
         return {
             id: String(r.id),
             server_id: String(serverId),
             date: r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : getDateOffsetStr(0),
-            time: cleanLoc ? `${cleanTime} || ${cleanLoc}` : cleanTime,
+            time: encodedTime,
             day: 0,
             start_idx: 0,
             end_idx: 0,

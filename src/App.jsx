@@ -199,7 +199,11 @@ export const App = () => {
                         if (!sid) return;
                         remoteMetaProfiles[sid] = {
                             avatarUrl: security.sanitizeAvatarUrl(m?.slots?.avatarUrl || ''),
-                            description: security.clampText(m?.slots?.description || '', 160)
+                            description: security.clampText(m?.slots?.description || '', 160),
+                            ownerName: security.clampText(m?.slots?.ownerName || '', 24),
+                            kickedMembers: Array.isArray(m?.slots?.kickedMembers) ? m.slots.kickedMembers : [],
+                            favoriteStudios: Array.isArray(m?.slots?.favoriteStudios) ? m.slots.favoriteStudios : [],
+                            defaultAccount: m?.slots?.defaultAccount || null
                         };
                     });
                 }
@@ -208,7 +212,11 @@ export const App = () => {
                 Object.entries(remoteMetaProfiles).forEach(([sid, prof]) => {
                     mergedProfiles[sid] = {
                         avatarUrl: prof.avatarUrl || localProfiles[sid]?.avatarUrl || '',
-                        description: prof.description || localProfiles[sid]?.description || ''
+                        description: prof.description || localProfiles[sid]?.description || '',
+                        ownerName: prof.ownerName || localProfiles[sid]?.ownerName || '',
+                        kickedMembers: prof.kickedMembers.length > 0 ? prof.kickedMembers : (localProfiles[sid]?.kickedMembers || []),
+                        favoriteStudios: prof.favoriteStudios.length > 0 ? prof.favoriteStudios : (localProfiles[sid]?.favoriteStudios || []),
+                        defaultAccount: prof.defaultAccount || localProfiles[sid]?.defaultAccount || null
                     };
                 });
                 setServerProfiles(mergedProfiles);
@@ -258,7 +266,11 @@ export const App = () => {
                     if (!sid) return;
                     const prof = {
                         avatarUrl: security.sanitizeAvatarUrl(payload.new.slots.avatarUrl || ''),
-                        description: security.clampText(payload.new.slots.description || '', 160)
+                        description: security.clampText(payload.new.slots.description || '', 160),
+                        ownerName: security.clampText(payload.new.slots.ownerName || '', 24),
+                        kickedMembers: Array.isArray(payload.new.slots.kickedMembers) ? payload.new.slots.kickedMembers : [],
+                        favoriteStudios: Array.isArray(payload.new.slots.favoriteStudios) ? payload.new.slots.favoriteStudios : [],
+                        defaultAccount: payload.new.slots.defaultAccount || null
                     };
                     setServerProfiles(prev => ({ ...prev, [sid]: prof }));
                     setServers(prev => prev.map(s => String(s.id) === sid ? { ...s, ...prof } : s));
@@ -491,6 +503,7 @@ export const App = () => {
 
     const persistServerMetaFallback = useCallback(async (srv) => {
         if (!supabaseClient || !srv?.id) return;
+        const existingProf = serverProfilesRef.current?.[String(srv.id)] || {};
         try {
             await supabaseClient.from('coordinations').upsert([{
                 id: `srvmeta-${srv.id}`,
@@ -500,8 +513,12 @@ export const App = () => {
                 members: [],
                 slots: {
                     serverId: String(srv.id),
-                    avatarUrl: security.sanitizeAvatarUrl(srv.avatarUrl || ''),
-                    description: security.clampText(srv.description || '', 160)
+                    avatarUrl: security.sanitizeAvatarUrl(srv.avatarUrl !== undefined ? srv.avatarUrl : (existingProf.avatarUrl || '')),
+                    description: security.clampText(srv.description !== undefined ? srv.description : (existingProf.description || ''), 160),
+                    ownerName: security.clampText(srv.ownerName !== undefined ? srv.ownerName : (existingProf.ownerName || ''), 24),
+                    kickedMembers: Array.isArray(srv.kickedMembers) ? srv.kickedMembers : (existingProf.kickedMembers || []),
+                    favoriteStudios: Array.isArray(srv.favoriteStudios) ? srv.favoriteStudios : (existingProf.favoriteStudios || []),
+                    defaultAccount: srv.defaultAccount !== undefined ? srv.defaultAccount : (existingProf.defaultAccount || null)
                 }
             }]);
         } catch {}
@@ -658,7 +675,10 @@ export const App = () => {
         const sid = String(serverId);
 
         setServers(prev => prev.map(s => String(s.id) === sid ? { ...s, name: cleanName, avatarUrl: cleanAvatar, description: cleanDesc } : s));
-        setServerProfiles(prev => ({ ...prev, [sid]: { avatarUrl: cleanAvatar, description: cleanDesc } }));
+        setServerProfiles(prev => ({
+            ...prev,
+            [sid]: { ...(prev[sid] || {}), avatarUrl: cleanAvatar, description: cleanDesc }
+        }));
 
         if (supabaseClient) {
             try {
@@ -687,6 +707,52 @@ export const App = () => {
         addToast('서버 프로필이 저장되었습니다.');
         return { ok: true };
     }, [setServers, setServerProfiles, persistServerMetaFallback, pathname, addToast]);
+
+    const handleUpdateServerMeta = useCallback(async (serverId, patch = {}) => {
+        const sid = String(serverId);
+        const currentSrv = (serversRef.current || []).find(s => String(s.id) === sid);
+        const prevProf = serverProfilesRef.current?.[sid] || {};
+        const nextProf = {
+            ...prevProf,
+            avatarUrl: currentSrv?.avatarUrl ?? prevProf.avatarUrl ?? '',
+            description: currentSrv?.description ?? prevProf.description ?? '',
+            ...patch
+        };
+        setServerProfiles(prev => ({ ...prev, [sid]: nextProf }));
+        setServers(prev => prev.map(s => String(s.id) === sid ? { ...s, ...patch } : s));
+        if (supabaseClient) {
+            if (patch.ownerName !== undefined) {
+                Promise.resolve(
+                    supabaseClient.from('servers').update({ owner_name: security.clampText(patch.ownerName, 24) }).eq('id', sid)
+                ).catch(() => {});
+            }
+            await persistServerMetaFallback({ id: sid, name: currentSrv?.name || '', ...nextProf });
+        }
+        return { ok: true };
+    }, [setServers, setServerProfiles, persistServerMetaFallback]);
+
+    const handleUpdateServerPasscode = useCallback(async (serverId, rawPasscode) => {
+        const sid = String(serverId);
+        let passcodeSalt = '';
+        let passcodeHash = '';
+        if (rawPasscode && rawPasscode.length >= 4) {
+            passcodeSalt = security.createSalt();
+            passcodeHash = await security.hashServerPasscode(rawPasscode, passcodeSalt);
+            markServerUnlocked(sid);
+        }
+        const isLocked = Boolean(passcodeHash);
+        setServers(prev => prev.map(s => String(s.id) === sid ? { ...s, passcodeSalt, passcodeHash, isLocked } : s));
+        if (supabaseClient) {
+            try {
+                await supabaseClient
+                    .from('servers')
+                    .update({ passcode_salt: passcodeSalt, passcode_hash: passcodeHash })
+                    .eq('id', sid);
+            } catch {}
+        }
+        addToast(isLocked ? '서버 입장 비밀번호가 설정되었습니다.' : '서버 비밀번호 잠금이 해제되었습니다.');
+        return { ok: true };
+    }, [setServers, markServerUnlocked, addToast]);
 
     const handleSelectNotification = useCallback((item) => {
         if (!item) return;
@@ -814,6 +880,9 @@ export const App = () => {
                     onAdminAccess={handleOpenAdmin}
                     onOpenFeedback={handleOpenFeedback}
                     onUpdateServerProfile={handleUpdateServerProfile}
+                    onUpdateServerMeta={handleUpdateServerMeta}
+                    onUpdateServerPasscode={handleUpdateServerPasscode}
+                    onDeleteServer={handlePurgeServer}
                     onRefreshGlobal={async () => {
                         await fetchGlobalServers(true);
                         await loadJoinedNotifications();

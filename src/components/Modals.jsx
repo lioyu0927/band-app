@@ -263,8 +263,19 @@ export const EditNoticeModal = ({ notice, onSave, onClose }) => {
     );
 };
 
-export const ReservationModal = ({ tempData, existingReservations = [], isEdit = false, lockedUserName = '', onSave, onClose }) => {
+export const ReservationModal = ({
+    tempData,
+    existingReservations = [],
+    favoriteStudios = [],
+    isEdit = false,
+    lockedUserName = '',
+    onSave,
+    onClose
+}) => {
     const [data, setData] = useState(() => ({
+        room: '',
+        mapUrl: '',
+        doorCode: '',
         ...tempData,
         name: lockedUserName || tempData.name || ''
     }));
@@ -280,17 +291,20 @@ export const ReservationModal = ({ tempData, existingReservations = [], isEdit =
         const name = security.clampText((lockedUserName || data.name || '').trim(), 30);
         const time = security.clampText((data.time || '').trim(), 30);
         const location = security.clampText((data.location || '').trim(), 60);
+        const room = security.clampText((data.room || '').trim(), 30);
+        const mapUrl = security.sanitizeHttpsUrl((data.mapUrl || '').trim());
+        const doorCode = security.clampText((data.doorCode || '').trim(), 30);
         if (!helpers.isDateKey(data.date) || !title || !name) {
             setError('날짜, 합주 제목, 예약자 이름을 모두 입력해 주세요.');
             return;
         }
-        onSave({ ...data, time, location, title, name, createdBy: lockedUserName || data.createdBy || name });
+        onSave({ ...data, time, location, room, mapUrl, doorCode, title, name, createdBy: lockedUserName || data.createdBy || name });
     };
 
     return (
         <ModalLayout
             title={isEdit ? '확정 합주 수정' : '합주 일정 확정'}
-            description={isEdit ? '확정된 합주 일정의 날짜, 시간, 제목을 수정합니다.' : '조율한 날짜와 시간으로 합주 일정을 캘린더에 확정합니다.'}
+            description={isEdit ? '합주 일정과 합주실·방 번호·시간 정보를 수정합니다.' : '날짜, 시간, 합주실과 방 번호를 입력해 일정을 확정합니다.'}
             onClose={onClose}
             footer={
                 <>
@@ -331,10 +345,52 @@ export const ReservationModal = ({ tempData, existingReservations = [], isEdit =
                     <label className={STYLES.label} htmlFor="res-title-input">합주 제목</label>
                     <input id="res-title-input" type="text" maxLength={80} className={STYLES.input} placeholder="예: 정기 합주" value={data.title} onChange={e => { setData({ ...data, title: e.target.value }); if (error) setError(''); }} autoFocus />
                 </div>
-                <div>
-                    <label className={STYLES.label} htmlFor="res-location-input">장소 / 메모 (선택)</label>
-                    <input id="res-location-input" type="text" maxLength={60} className={STYLES.input} placeholder="예: 홍대 A합주실 2번방" value={data.location || ''} onChange={e => setData({ ...data, location: e.target.value })} />
+
+                {favoriteStudios.length > 0 && (
+                    <div className="space-y-1.5">
+                        <span className="text-[11px] font-medium text-[#6E6E73]">즐겨찾기 합주실 빠른 입력</span>
+                        <div className="flex flex-wrap gap-1.5">
+                            {favoriteStudios.map(st => (
+                                <button
+                                    key={st.id}
+                                    type="button"
+                                    onClick={() => setData(prev => ({
+                                        ...prev,
+                                        location: st.name,
+                                        room: st.room || prev.room,
+                                        mapUrl: st.mapUrl || prev.mapUrl
+                                    }))}
+                                    className="px-2.5 py-1 rounded-full bg-[#F5F5F7] hover:bg-[#6EE7B7]/35 text-[11px] font-medium text-[#1D1D1F] transition-colors"
+                                >
+                                    ★ {st.name}{st.room ? ` (${st.room})` : ''}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div className="sm:col-span-7">
+                        <label className={STYLES.label} htmlFor="res-location-input">합주실 이름 (선택)</label>
+                        <input id="res-location-input" type="text" maxLength={60} className={STYLES.input} placeholder="예: 홍대 드림합주실" value={data.location || ''} onChange={e => setData({ ...data, location: e.target.value })} />
+                    </div>
+                    <div className="sm:col-span-5">
+                        <label className={STYLES.label} htmlFor="res-room-input">방 번호 / 룸명 (선택)</label>
+                        <input id="res-room-input" type="text" maxLength={30} className={STYLES.input} placeholder="예: B동 3번방" value={data.room || ''} onChange={e => setData({ ...data, room: e.target.value })} />
+                    </div>
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label className={STYLES.label} htmlFor="res-door-input">출입문 / 방 비번 메모 (선택)</label>
+                        <input id="res-door-input" type="text" maxLength={30} className={STYLES.input} placeholder="예: 현관 1234*" value={data.doorCode || ''} onChange={e => setData({ ...data, doorCode: e.target.value })} />
+                    </div>
+                    <div>
+                        <label className={STYLES.label} htmlFor="res-map-input">지도 링크 (선택)</label>
+                        <input id="res-map-input" type="url" className={STYLES.input} placeholder="https://map.naver.com/..." value={data.mapUrl || ''} onChange={e => setData({ ...data, mapUrl: e.target.value })} />
+                    </div>
+                </div>
+
                 <div>
                     <label className={STYLES.label} htmlFor="res-name-input">확정자 (로그인 계정)</label>
                     <input

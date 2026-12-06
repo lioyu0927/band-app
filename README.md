@@ -59,7 +59,9 @@
 - [src/components/Layout.jsx](file:///Users/lio/개발/들불앱/src/components/Layout.jsx) — `AppleGlobalNav`(아바타, 알림 벨, 공유, 참여자 팝오버), `MobileBottomNav`, `MobileActionFab`, `NAV_ITEMS`
 - [src/components/Common.jsx](file:///Users/lio/개발/들불앱/src/components/Common.jsx) — `ErrorBoundary`, `SectionHeader`, `LinkifiedText`, `ModalLayout`(ESC/Tab 포커스 트랩 Portal)
 - [src/components/Modals.jsx](file:///Users/lio/개발/들불앱/src/components/Modals.jsx) — `ServerPasscodeModal`, `AuthRequiredModal`, `NoticeModal`, `EditNoticeModal`, `ReservationModal`, `SongAddModal`, `FeedbackModal`, `ServerProfileModal`(업로드·6종 캔버스 프리셋·URL), `ServerShareModal`
-- [src/components/ServerAvatar.jsx](file:///Users/lio/개발/들불앱/src/components/ServerAvatar.jsx) — 원형 서버 프로필 사진(`xs|sm|md|lg|xl`, 편집 카메라 배지, 이니셜 폴백)
+- [src/components/ServerAvatar.jsx](file:///Users/lio/개발/들불앱/src/components/ServerAvatar.jsx) — 살짝 둥근 네모 서버 프로필 사진(`xs|sm|md|lg|xl`, 편집 카메라 배지, 이니셜 폴백)
+- [src/components/FloatingChatWidget.jsx](file:///Users/lio/개발/들불앱/src/components/FloatingChatWidget.jsx) — 페메 스타일 플로팅 실시간 채팅 버블(드래그 스냅 이동, 미리보기 팝업, 캘린더와 동시 사용 가능한 미니 채팅창)
+- [src/components/StudioAndSettlementModals.jsx](file:///Users/lio/개발/들불앱/src/components/StudioAndSettlementModals.jsx) — `StudioFinderModal`(합주실 지도 검색·즐겨찾기), `SettlementModal`(합주비 N빵 계산·계좌·입금 체크), `ServerOwnerModal`(서버장 등록·위임·강퇴·비번·삭제)
 - [src/components/PullToRefresh.jsx](file:///Users/lio/개발/들불앱/src/components/PullToRefresh.jsx) — 최상단 터치 아래로 당기기 새로고침 (모달·캘린더 드래그·내부 스크롤 예외 처리)
 - [src/components/NotificationCenter.jsx](file:///Users/lio/개발/들불앱/src/components/NotificationCenter.jsx) — 알림 종 아이콘/배지, 필터(`전체`/`내게 온 알림`/`게시글`/`댓글·답글`), 브라우저 푸시 및 서버별 뮤트 설정
 
