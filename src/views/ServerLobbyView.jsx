@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { Icon } from '../components/Icon.jsx';
 import { ServerAvatar } from '../components/ServerAvatar.jsx';
 import { NotificationCenter } from '../components/NotificationCenter.jsx';
@@ -28,7 +28,76 @@ export const ServerLobbyView = React.memo(({
     const [showPasscode, setShowPasscode] = useState(false);
     const [createError, setCreateError] = useState('');
     const [isCreating, setIsCreating] = useState(false);
+    const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+    const [accountRefreshTick, setAccountRefreshTick] = useState(0);
     const fileInputRef = useRef(null);
+    const accountMenuRef = useRef(null);
+
+    useEffect(() => {
+        if (!accountMenuOpen) return;
+        const onDown = (e) => {
+            if (accountMenuRef.current && !accountMenuRef.current.contains(e.target)) {
+                setAccountMenuOpen(false);
+            }
+        };
+        const onKey = (e) => { if (e.key === 'Escape') setAccountMenuOpen(false); };
+        document.addEventListener('mousedown', onDown);
+        document.addEventListener('touchstart', onDown, { passive: true });
+        window.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onDown);
+            document.removeEventListener('touchstart', onDown);
+            window.removeEventListener('keydown', onKey);
+        };
+    }, [accountMenuOpen]);
+
+    const activeAccounts = useMemo(() => {
+        const list = [];
+        const seen = new Set();
+        const serverMap = Object.fromEntries((servers || []).map(s => [String(s.id), s]));
+
+        // 1) 현재 로그인 유지 중인 서버 계정 우선
+        (servers || []).forEach(srv => {
+            try {
+                const raw = localStorage.getItem(`band_s_${srv.id}_current_user`);
+                const parsed = raw ? JSON.parse(raw) : null;
+                if (parsed?.name) {
+                    const sid = String(srv.id);
+                    seen.add(sid);
+                    list.push({ serverId: sid, serverName: srv.name, userName: String(parsed.name), server: srv });
+                }
+            } catch {}
+        });
+
+        // 2) 참여 서버 기록에서 확인된 계정 보강
+        (joinedServers || []).forEach(js => {
+            const sid = String(js.serverId || '');
+            if (!sid || seen.has(sid) || !js.userName) return;
+            try {
+                const raw = localStorage.getItem(`band_s_${sid}_current_user`);
+                const parsed = raw ? JSON.parse(raw) : null;
+                if (!parsed?.name) return;
+                seen.add(sid);
+                list.push({
+                    serverId: sid,
+                    serverName: serverMap[sid]?.name || js.serverName || sid,
+                    userName: String(parsed.name),
+                    server: serverMap[sid] || null
+                });
+            } catch {}
+        });
+
+        return list;
+    }, [servers, joinedServers, accountRefreshTick]);
+
+    const primaryAccount = activeAccounts[0] || null;
+
+    const handleLogoutServerAccount = (sid) => {
+        try {
+            localStorage.removeItem(`band_s_${sid}_current_user`);
+        } catch {}
+        setAccountRefreshTick(t => t + 1);
+    };
 
     const handleAvatarPick = async (e) => {
         const file = e.target.files?.[0];
@@ -99,7 +168,7 @@ export const ServerLobbyView = React.memo(({
                         </span>
                         <span className="text-[13px] font-semibold text-[#1D1D1F] tracking-tight">SYNC ON</span>
                     </div>
-                    <div className="flex items-center space-x-2">
+                    <div className="flex items-center space-x-1.5 sm:space-x-2">
                         <NotificationCenter
                             notifications={notifications}
                             unreadCount={unreadNotifCount}
@@ -108,14 +177,82 @@ export const ServerLobbyView = React.memo(({
                             onMarkAllRead={onMarkAllNotifsRead}
                             onToggleMuteServer={onToggleMuteServer}
                         />
+
+                        <div ref={accountMenuRef} className="relative">
+                            {primaryAccount ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setAccountMenuOpen(p => !p)}
+                                    aria-expanded={accountMenuOpen}
+                                    aria-label={`내 아이디: ${primaryAccount.userName}`}
+                                    title={`${primaryAccount.userName} (${primaryAccount.serverName})`}
+                                    className="inline-flex items-center space-x-1.5 px-2.5 py-1 h-8 rounded-lg bg-[#6EE7B7]/30 hover:bg-[#6EE7B7]/45 text-[#052E1E] text-[12px] font-semibold transition-colors max-w-[116px] sm:max-w-[150px]"
+                                >
+                                    <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" aria-hidden="true"></span>
+                                    <span className="truncate">{primaryAccount.userName}</span>
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => setAccountMenuOpen(p => !p)}
+                                    aria-expanded={accountMenuOpen}
+                                    className="inline-flex items-center px-2.5 py-1 h-8 rounded-lg bg-black/[0.04] hover:bg-black/[0.08] text-[12px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
+                                >
+                                    게스트
+                                </button>
+                            )}
+
+                            {accountMenuOpen && (
+                                <div className="absolute right-0 top-[calc(100%+8px)] w-64 rounded-2xl bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-xl shadow-black/[0.1] p-3 z-50 animate-zoom-in">
+                                    {activeAccounts.length === 0 ? (
+                                        <div className="py-2 text-center space-y-1">
+                                            <p className="text-xs font-semibold text-[#1D1D1F]">로그인된 아이디가 없습니다</p>
+                                            <p className="text-[11px] text-[#86868B]">아래 서버에 입장해 간편 로그인하면 상단에 내 아이디가 표시됩니다.</p>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-2">
+                                            <div className="flex items-center justify-between text-[11px] text-[#6E6E73] pb-1.5 border-b border-black/[0.06]">
+                                                <span className="font-semibold">로그인 중인 서버 아이디</span>
+                                                <span className="tabular-nums">{activeAccounts.length}개</span>
+                                            </div>
+                                            <div className="space-y-1.5 max-h-52 overflow-y-auto custom-scrollbar">
+                                                {activeAccounts.map(acc => (
+                                                    <div key={acc.serverId} className="p-2 rounded-xl bg-[#F5F5F7] flex items-center justify-between gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setAccountMenuOpen(false);
+                                                                if (acc.server) onEnterServer(acc.server);
+                                                            }}
+                                                            className="min-w-0 text-left flex-1"
+                                                        >
+                                                            <div className="text-xs font-semibold text-[#1D1D1F] truncate">{acc.userName}</div>
+                                                            <div className="text-[10px] text-[#86868B] truncate">{acc.serverName}</div>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleLogoutServerAccount(acc.serverId)}
+                                                            className="px-2 py-1 rounded-lg bg-white hover:bg-[#E8E8ED] text-[10px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] shrink-0"
+                                                        >
+                                                            로그아웃
+                                                        </button>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
                         {onOpenFeedback && (
                             <button
                                 type="button"
                                 onClick={onOpenFeedback}
-                                className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-[#6EE7B7] hover:bg-[#5EEAD4] text-[#052E1E] text-[12px] font-semibold transition-all active:scale-95"
+                                className="inline-flex items-center space-x-1 px-2.5 sm:px-3 py-1.5 h-8 rounded-lg bg-[#6EE7B7] hover:bg-[#5EEAD4] text-[#052E1E] text-[12px] font-semibold transition-all active:scale-95"
                             >
                                 <Icon name="message-square-plus" className="w-3.5 h-3.5" />
-                                <span>의견함</span>
+                                <span className="hidden sm:inline">의견함</span>
                             </button>
                         )}
                     </div>
