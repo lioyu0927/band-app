@@ -77,6 +77,8 @@ export const BandWorkspace = ({
         [pathname]
     );
     const [realtimeConnected, setRealtimeConnected] = useState(false);
+    const [chatLiveConnected, setChatLiveConnected] = useState(false);
+    const chatChannelRef = useRef(null);
     const [selectedResDate, setSelectedResDate] = useState(() => helpers.getDateOffsetStr(0));
     const [songAddTrigger, setSongAddTrigger] = useState(0);
 
@@ -356,6 +358,96 @@ export const BandWorkspace = ({
             supabaseClient.removeChannel(channel);
         };
     }, [serverId]);
+
+    // 초저지연 실시간 채팅 전용 Broadcast 채널 + 재연결·탭 복귀 시 누락 메시지 자동 동기화
+    const syncRecentMessages = useCallback(async () => {
+        if (!supabaseClient) return;
+        try {
+            const { data, error } = await supabaseClient
+                .from('messages')
+                .select('*')
+                .eq('server_id', String(serverId))
+                .order('time', { ascending: true });
+            if (!error && Array.isArray(data)) {
+                setMessages(dbMappers.toMessagesMap(data));
+            }
+        } catch {}
+    }, [serverId, setMessages]);
+
+    useEffect(() => {
+        if (!supabaseClient) return;
+        const chatChannel = supabaseClient
+            .channel(`band-chat-live-${serverId}`, {
+                config: { broadcast: { self: false, ack: false } }
+            })
+            .on('broadcast', { event: 'chat_message' }, ({ payload }) => {
+                const raw = payload?.msg;
+                if (!raw || !raw.id || !raw.text) return;
+                const rid = Number(payload?.roomId) || 1;
+                const incoming = {
+                    id: String(raw.id),
+                    sender: security.clampText(raw.sender || '', 30),
+                    text: security.clampText(raw.text || '', 500),
+                    time: Number(raw.time) || Date.now()
+                };
+                setMessages(prev => {
+                    const existing = prev[rid] || [];
+                    if (existing.some(m => String(m.id) === String(incoming.id))) return prev;
+                    const nextArr = [...existing, incoming].sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
+                    return { ...prev, [rid]: nextArr };
+                });
+            })
+            .on('broadcast', { event: 'chat_delete' }, ({ payload }) => {
+                const delId = payload?.msgId;
+                if (!delId) return;
+                setMessages(prev => {
+                    const next = {};
+                    Object.entries(prev || {}).forEach(([rid, arr]) => {
+                        next[rid] = (arr || []).filter(m => String(m.id) !== String(delId));
+                    });
+                    return next;
+                });
+            })
+            .subscribe((status) => {
+                const ok = status === 'SUBSCRIBED';
+                setChatLiveConnected(ok);
+                if (ok) syncRecentMessages();
+            });
+
+        chatChannelRef.current = chatChannel;
+
+        const handleWakeSync = () => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            syncRecentMessages();
+        };
+        if (typeof window !== 'undefined') {
+            window.addEventListener('online', handleWakeSync);
+            window.addEventListener('focus', handleWakeSync);
+        }
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', handleWakeSync);
+        }
+
+        return () => {
+            setChatLiveConnected(false);
+            if (chatChannelRef.current === chatChannel) chatChannelRef.current = null;
+            if (typeof window !== 'undefined') {
+                window.removeEventListener('online', handleWakeSync);
+                window.removeEventListener('focus', handleWakeSync);
+            }
+            if (typeof document !== 'undefined') {
+                document.removeEventListener('visibilitychange', handleWakeSync);
+            }
+            supabaseClient.removeChannel(chatChannel);
+        };
+    }, [serverId, setMessages, syncRecentMessages]);
+
+    // 웹소켓 미연결 시 안전 폴백 동기화 (연결 중일 때는 폴링 0회)
+    useEffect(() => {
+        if (!supabaseClient || chatLiveConnected) return;
+        const timer = setInterval(syncRecentMessages, 4000);
+        return () => clearInterval(timer);
+    }, [chatLiveConnected, syncRecentMessages]);
 
     // 서버별 실시간 접속자(Presence) 추적
     useEffect(() => {
@@ -1189,6 +1281,15 @@ export const BandWorkspace = ({
             ...prev,
             [defaultRoomId]: [...(prev[defaultRoomId] || []), newMsg]
         }));
+        if (chatChannelRef.current) {
+            Promise.resolve(
+                chatChannelRef.current.send({
+                    type: 'broadcast',
+                    event: 'chat_message',
+                    payload: { roomId: defaultRoomId, msg: newMsg }
+                })
+            ).catch(() => {});
+        }
         if (supabaseClient) {
             Promise.resolve(
                 supabaseClient.from('messages').insert([{
@@ -1234,6 +1335,15 @@ export const BandWorkspace = ({
             });
             return next;
         });
+        if (chatChannelRef.current) {
+            Promise.resolve(
+                chatChannelRef.current.send({
+                    type: 'broadcast',
+                    event: 'chat_delete',
+                    payload: { msgId: String(msgId) }
+                })
+            ).catch(() => {});
+        }
         if (supabaseClient) {
             Promise.resolve(
                 supabaseClient.from('messages').delete().eq('id', String(msgId)).eq('server_id', String(serverId))
@@ -1488,6 +1598,7 @@ export const BandWorkspace = ({
                         serverName={server.name}
                         ownerName={ownerName}
                         isServerOwner={isServerOwner}
+                        isLiveConnected={chatLiveConnected || realtimeConnected}
                         messages={allChatMessages}
                         onSendMessage={handleSendMessage}
                         onDeleteMessage={handleDeleteMessage}

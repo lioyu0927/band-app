@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon.jsx';
 import { LinkifiedText } from '../components/Common.jsx';
 import { STYLES, helpers } from '../utils/helpers.js';
 
-export const ChatRoomView = React.memo(({ serverName, ownerName = '', isServerOwner = false, messages, onSendMessage, onDeleteMessage, currentUserName }) => {
+export const ChatRoomView = React.memo(({ serverName, ownerName = '', isServerOwner = false, isLiveConnected = true, messages, onSendMessage, onDeleteMessage, currentUserName }) => {
     const [text, setText] = useState('');
     const scrollRef = useRef();
     useEffect(() => {
@@ -20,7 +20,11 @@ export const ChatRoomView = React.memo(({ serverName, ownerName = '', isServerOw
         <section className="max-w-[780px] mx-2.5 sm:mx-auto h-[calc(100dvh-146px)] md:h-[78vh] flex flex-col apple-glass rounded-2xl overflow-hidden my-2.5 md:my-6 animate-fade-in">
             <div className="px-4 py-3.5 sm:px-6 sm:py-4 border-b border-black/[0.06] bg-white flex items-center justify-between gap-3">
                 <div className="flex items-center space-x-2.5 min-w-0">
-                    <span className="w-2 h-2 rounded-full bg-[#10B981] shrink-0" aria-hidden="true"></span>
+                    <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${isLiveConnected ? 'bg-[#10B981] animate-pulse' : 'bg-amber-400'}`}
+                        title={isLiveConnected ? '실시간 연결됨' : '재연결 중'}
+                        aria-hidden="true"
+                    ></span>
                     <h2 className="font-semibold text-base text-[#1D1D1F] truncate tracking-tight">
                         {serverName ? `${serverName} 채팅` : '팀 실시간 채팅'}
                     </h2>
