@@ -30,7 +30,7 @@ export const StudioFinderModal = ({
             const res = await helpers.searchStudiosNaver(searchKeyword);
             setNaverResults(res.results || []);
             if (!res.configured) {
-                setNaverMsg('네이버 API 키 설정 전입니다. 아래 네이버지도/카카오맵 버튼으로 바로 찾을 수 있어요.');
+                setNaverMsg('지도 검색 API 키 설정 전입니다. 아래 카카오맵/네이버지도 버튼으로 바로 찾을 수 있어요.');
             } else if (res.error) {
                 setNaverMsg(res.error);
             } else if ((res.results || []).length === 0) {

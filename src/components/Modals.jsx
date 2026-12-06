@@ -297,7 +297,7 @@ export const ReservationModal = ({
             const res = await helpers.searchStudiosNaver(q);
             setStudioResults(res.results || []);
             if (!res.configured) {
-                setStudioSearchMsg('네이버 API 키 설정 전입니다. 아래 네이버지도로 바로 찾거나 직접 입력할 수 있어요.');
+                setStudioSearchMsg('지도 검색 API 키 설정 전입니다. 카카오맵으로 바로 찾거나 직접 입력할 수 있어요.');
             } else if (res.error) {
                 setStudioSearchMsg(res.error);
             } else if ((res.results || []).length === 0) {
@@ -396,21 +396,21 @@ export const ReservationModal = ({
                     </div>
                 )}
 
-                {/* 네이버 합주실 검색 */}
+                {/* 카카오맵 합주실 검색 */}
                 <div className="p-3 rounded-2xl bg-[#F5F5F7] space-y-2">
                     <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-semibold text-[#1D1D1F] inline-flex items-center space-x-1">
                             <Icon name="search" className="w-3.5 h-3.5 text-[#047857]" />
-                            <span>합주실 검색 (네이버 지역 검색)</span>
+                            <span>합주실 검색 (카카오맵)</span>
                         </span>
                         {(studioQuery.trim() || data.location?.trim()) && (
                             <a
-                                href={`https://map.naver.com/p/search/${encodeURIComponent((studioQuery || data.location || '').trim())}`}
+                                href={`https://map.kakao.com/?q=${encodeURIComponent((studioQuery || data.location || '').trim())}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="text-[11px] font-medium text-[#047857] hover:underline"
                             >
-                                네이버지도로 열기 →
+                                카카오맵으로 열기 →
                             </a>
                         )}
                     </div>

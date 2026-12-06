@@ -1,5 +1,6 @@
-// Same-origin Naver Local Search API proxy (Vercel Serverless + Express server.js)
-// Requires Vercel env vars: NAVER_CLIENT_ID, NAVER_CLIENT_SECRET (Naver Developers > 검색 > 지역 API)
+// Same-origin Studio Local Search API proxy (Vercel Serverless + Express server.js)
+// Primary: Kakao Local Keyword Search API (env: KAKAO_REST_API_KEY)
+// Fallback: Naver Local Search API (env: NAVER_CLIENT_ID, NAVER_CLIENT_SECRET)
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 150;
@@ -13,6 +14,12 @@ const stripHtml = (raw) => String(raw || '')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .trim();
+
+const toHttpsUrl = (raw) => {
+    const value = String(raw || '').trim();
+    if (!value) return '';
+    return value.replace(/^http:\/\//i, 'https://');
+};
 
 const getCached = (key) => {
     const hit = searchCache.get(key);
@@ -31,6 +38,76 @@ const setCached = (key, results) => {
     }
     searchCache.set(key, { ts: Date.now(), results });
 };
+
+async function searchKakao(query, kakaoKey, signal) {
+    const url = `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(query)}&size=8`;
+    const response = await fetch(url, {
+        signal,
+        headers: {
+            'Authorization': `KakaoAK ${kakaoKey}`,
+            'Accept': 'application/json'
+        }
+    });
+    const text = await response.text();
+    if (!response.ok) {
+        return { ok: false, status: response.status, results: [] };
+    }
+    const json = JSON.parse(text);
+    const docs = Array.isArray(json?.documents) ? json.documents : [];
+    const results = docs.map((doc) => {
+        const name = String(doc.place_name || '').trim().slice(0, 60);
+        const roadAddress = String(doc.road_address_name || '').trim().slice(0, 100);
+        const address = String(doc.address_name || '').trim().slice(0, 100);
+        const categoryRaw = String(doc.category_name || '').trim();
+        const category = (categoryRaw.split('>').pop() || categoryRaw).trim().slice(0, 40);
+        const mapUrl = toHttpsUrl(doc.place_url) || `https://map.kakao.com/?q=${encodeURIComponent(name)}`;
+        return {
+            id: `kakao-${doc.id || name}`,
+            name,
+            category,
+            address,
+            roadAddress,
+            phone: String(doc.phone || '').trim().slice(0, 30),
+            mapUrl
+        };
+    }).filter((r) => r.name);
+    return { ok: true, status: 200, results, source: 'kakao-local' };
+}
+
+async function searchNaver(query, clientId, clientSecret, signal) {
+    const url = `https://openapi.naver.com/v1/search/local.json?query=${encodeURIComponent(query)}&display=5&start=1&sort=random`;
+    const response = await fetch(url, {
+        signal,
+        headers: {
+            'X-Naver-Client-Id': clientId,
+            'X-Naver-Client-Secret': clientSecret,
+            'Accept': 'application/json'
+        }
+    });
+    const text = await response.text();
+    if (!response.ok) {
+        return { ok: false, status: response.status, results: [] };
+    }
+    const json = JSON.parse(text);
+    const items = Array.isArray(json?.items) ? json.items : [];
+    const results = items.map((item, idx) => {
+        const name = stripHtml(item.title).slice(0, 60);
+        const roadAddress = stripHtml(item.roadAddress).slice(0, 100);
+        const address = stripHtml(item.address).slice(0, 100);
+        const displayAddr = roadAddress || address;
+        const searchTarget = displayAddr ? `${name} ${displayAddr.split(' ').slice(0, 2).join(' ')}` : name;
+        return {
+            id: `naver-${idx}-${item.mapx || ''}-${item.mapy || ''}`,
+            name,
+            category: stripHtml(item.category).slice(0, 40),
+            address,
+            roadAddress,
+            phone: '',
+            mapUrl: `https://map.naver.com/p/search/${encodeURIComponent(searchTarget)}`
+        };
+    }).filter((r) => r.name);
+    return { ok: true, status: 200, results, source: 'naver-local' };
+}
 
 module.exports = async function handler(req, res) {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -51,24 +128,29 @@ module.exports = async function handler(req, res) {
         }
     } catch {}
 
+    const kakaoKey = (process.env.KAKAO_REST_API_KEY || '').trim();
+    const naverClientId = (process.env.NAVER_CLIENT_ID || '').trim();
+    const naverClientSecret = (process.env.NAVER_CLIENT_SECRET || '').trim();
+    const hasKakao = Boolean(kakaoKey);
+    const hasNaver = Boolean(naverClientId && naverClientSecret);
+    const configured = hasKakao || hasNaver;
+
     const query = rawQuery.trim().slice(0, 60);
     if (!query) {
         res.statusCode = 200;
-        return res.end(JSON.stringify({ results: [], configured: Boolean(process.env.NAVER_CLIENT_ID && process.env.NAVER_CLIENT_SECRET) }));
+        return res.end(JSON.stringify({ results: [], configured }));
     }
 
-    const clientId = (process.env.NAVER_CLIENT_ID || '').trim();
-    const clientSecret = (process.env.NAVER_CLIENT_SECRET || '').trim();
-    if (!clientId || !clientSecret) {
+    if (!configured) {
         res.statusCode = 200;
         return res.end(JSON.stringify({
             results: [],
             configured: false,
-            error: '네이버 검색 API 키(NAVER_CLIENT_ID, NAVER_CLIENT_SECRET)가 아직 설정되지 않았습니다.'
+            error: '지도 검색 API 키(KAKAO_REST_API_KEY)가 아직 설정되지 않았습니다.'
         }));
     }
 
-    const cacheKey = query.toLowerCase();
+    const cacheKey = `${hasKakao ? 'kakao' : 'naver'}:${query.toLowerCase()}`;
     const cached = getCached(cacheKey);
     if (cached) {
         res.statusCode = 200;
@@ -78,51 +160,28 @@ module.exports = async function handler(req, res) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6500);
     try {
-        const url = `https://openapi.naver.com/v1/search/local.json?query=${encodeURIComponent(query)}&display=5&start=1&sort=random`;
-        const response = await fetch(url, {
-            signal: controller.signal,
-            headers: {
-                'X-Naver-Client-Id': clientId,
-                'X-Naver-Client-Secret': clientSecret,
-                'Accept': 'application/json'
-            }
-        });
-        const text = await response.text();
-        if (!response.ok) {
+        const result = hasKakao
+            ? await searchKakao(query, kakaoKey, controller.signal)
+            : await searchNaver(query, naverClientId, naverClientSecret, controller.signal);
+
+        if (!result.ok) {
             res.statusCode = 502;
             return res.end(JSON.stringify({
                 results: [],
                 configured: true,
-                error: `네이버 검색 API 응답 오류 (HTTP ${response.status})`
+                error: `장소 검색 API 응답 오류 (HTTP ${result.status})`
             }));
         }
-        const json = JSON.parse(text);
-        const items = Array.isArray(json?.items) ? json.items : [];
-        const results = items.map((item, idx) => {
-            const name = stripHtml(item.title).slice(0, 60);
-            const roadAddress = stripHtml(item.roadAddress).slice(0, 100);
-            const address = stripHtml(item.address).slice(0, 100);
-            const displayAddr = roadAddress || address;
-            const searchTarget = displayAddr ? `${name} ${displayAddr.split(' ').slice(0, 2).join(' ')}` : name;
-            return {
-                id: `naver-${idx}-${item.mapx || ''}-${item.mapy || ''}`,
-                name,
-                category: stripHtml(item.category).slice(0, 40),
-                address,
-                roadAddress,
-                mapUrl: `https://map.naver.com/p/search/${encodeURIComponent(searchTarget)}`
-            };
-        }).filter(r => r.name);
 
-        setCached(cacheKey, results);
+        setCached(cacheKey, result.results);
         res.statusCode = 200;
-        return res.end(JSON.stringify({ results, configured: true, source: 'naver-local' }));
+        return res.end(JSON.stringify({ results: result.results, configured: true, source: result.source }));
     } catch {
         res.statusCode = 502;
         return res.end(JSON.stringify({
             results: [],
             configured: true,
-            error: '네이버 장소 검색에 일시적으로 연결할 수 없습니다.'
+            error: '장소 검색에 일시적으로 연결할 수 없습니다.'
         }));
     } finally {
         clearTimeout(timer);
