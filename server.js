@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const songSearchHandler = require('./api/songs/search.js');
+const studioSearchHandler = require('./api/studios/search.js');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -33,8 +34,9 @@ app.use((req, res, next) => {
     next();
 });
 
-// 동일 출처 음악 검색 프록시 API (CORS / Apple 403 회피 + 멀티 폴백)
+// 동일 출처 음악 검색 & 네이버 장소 검색 프록시 API
 app.get('/api/songs/search', songSearchHandler);
+app.get('/api/studios/search', studioSearchHandler);
 
 // 빌드된 정적 애셋(dist/)만 서빙 (서버 코드, SQL, package.json 등 프로젝트 루트 파일 노출 차단)
 app.use(express.static(DIST_DIR, {

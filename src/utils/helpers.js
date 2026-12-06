@@ -416,6 +416,29 @@ export const helpers = {
             trackViewUrl: item.trackViewUrl || ''
         }));
     },
+    searchStudiosNaver: async (query) => {
+        const q = (query || '').trim();
+        if (!q) return { results: [], configured: true };
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        try {
+            const res = await fetch(`/api/studios/search?query=${encodeURIComponent(q)}`, { signal: controller.signal });
+            const text = await res.text();
+            if (text.trim().startsWith('<')) {
+                return { results: [], configured: false, error: '로컬 개발 서버에서는 Vercel 배포 후 검색 API가 동작합니다.' };
+            }
+            const json = JSON.parse(text);
+            return {
+                results: Array.isArray(json?.results) ? json.results : [],
+                configured: json?.configured !== false,
+                error: json?.error || ''
+            };
+        } catch {
+            return { results: [], configured: true, error: '장소 검색 중 네트워크 오류가 발생했습니다.' };
+        } finally {
+            clearTimeout(timer);
+        }
+    },
     getServerSlug,
     findServerBySlug,
     parseAppLocation,

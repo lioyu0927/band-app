@@ -13,12 +13,33 @@ export const StudioFinderModal = ({
     onClose
 }) => {
     const [regionQuery, setRegionQuery] = useState('홍대 합정');
+    const [naverResults, setNaverResults] = useState([]);
+    const [isSearchingNaver, setIsSearchingNaver] = useState(false);
+    const [naverMsg, setNaverMsg] = useState('');
     const [showAddForm, setShowAddForm] = useState(false);
     const [form, setForm] = useState({ name: '', room: '', hourlyRate: '20000', mapUrl: '' });
     const [error, setError] = useState('');
 
     const q = (regionQuery || '').trim() || '홍대';
     const searchKeyword = q.includes('합주실') ? q : `${q} 합주실`;
+
+    const handleNaverSearch = async () => {
+        setIsSearchingNaver(true);
+        setNaverMsg('');
+        try {
+            const res = await helpers.searchStudiosNaver(searchKeyword);
+            setNaverResults(res.results || []);
+            if (!res.configured) {
+                setNaverMsg('네이버 API 키 설정 전입니다. 아래 네이버지도/카카오맵 버튼으로 바로 찾을 수 있어요.');
+            } else if (res.error) {
+                setNaverMsg(res.error);
+            } else if ((res.results || []).length === 0) {
+                setNaverMsg('검색 결과가 없습니다.');
+            }
+        } finally {
+            setIsSearchingNaver(false);
+        }
+    };
 
     const naverUrl = `https://map.naver.com/p/search/${encodeURIComponent(searchKeyword)}`;
     const kakaoUrl = `https://map.kakao.com/?q=${encodeURIComponent(searchKeyword)}`;
@@ -60,18 +81,69 @@ export const StudioFinderModal = ({
             footer={<button type="button" onClick={onClose} className={`w-full py-3.5 ${STYLES.buttonPrimary}`}>닫기</button>}
         >
             <div className="space-y-5">
-                {/* 1. 지역별 지도 바로 검색 */}
+                {/* 1. 지역별 지도 바로 검색 + 네이버 API 앱 내 검색 */}
                 <div className="space-y-2.5">
-                    <label htmlFor="studio-region-input" className={STYLES.label}>지역 / 역 이름으로 합주실 검색</label>
-                    <input
-                        id="studio-region-input"
-                        type="text"
-                        maxLength={40}
-                        className={STYLES.input}
-                        placeholder="예: 홍대입구, 사당역, 합정 합주실"
-                        value={regionQuery}
-                        onChange={e => setRegionQuery(e.target.value)}
-                    />
+                    <label htmlFor="studio-region-input" className={STYLES.label}>지역 / 합주실 이름으로 검색</label>
+                    <div className="flex gap-2">
+                        <input
+                            id="studio-region-input"
+                            type="text"
+                            maxLength={40}
+                            className={STYLES.input}
+                            placeholder="예: 홍대입구, 사당역, 합정 합주실"
+                            value={regionQuery}
+                            onChange={e => setRegionQuery(e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleNaverSearch(); } }}
+                        />
+                        <button
+                            type="button"
+                            onClick={handleNaverSearch}
+                            disabled={isSearchingNaver}
+                            className={`${STYLES.buttonAccent} px-4 shrink-0`}
+                        >
+                            {isSearchingNaver ? '검색중' : '검색'}
+                        </button>
+                    </div>
+                    {naverMsg && <p className="text-[11px] text-[#6E6E73]">{naverMsg}</p>}
+                    {naverResults.length > 0 && (
+                        <div className="space-y-1.5 max-h-44 overflow-y-auto custom-scrollbar">
+                            {naverResults.map(item => (
+                                <div key={item.id} className="p-2.5 rounded-xl bg-[#F5F5F7] flex items-center justify-between gap-2">
+                                    <div className="min-w-0 flex-1">
+                                        <div className="text-xs font-semibold text-[#1D1D1F] truncate">{item.name}</div>
+                                        {(item.roadAddress || item.address) && (
+                                            <div className="text-[10px] text-[#86868B] truncate">{item.roadAddress || item.address}</div>
+                                        )}
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                        {onSelectStudioForReservation && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    onClose();
+                                                    onSelectStudioForReservation({ name: item.name, room: '', mapUrl: item.mapUrl });
+                                                }}
+                                                className="px-2 py-1 rounded-lg bg-[#6EE7B7] text-[#052E1E] text-[10px] font-semibold"
+                                            >
+                                                일정 잡기
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (onSaveFavorites && !favoriteStudios.some(s => s.name === item.name)) {
+                                                    onSaveFavorites([{ id: helpers.generateId(), name: item.name, room: '', hourlyRate: 0, mapUrl: item.mapUrl }, ...favoriteStudios].slice(0, 20));
+                                                }
+                                            }}
+                                            className="px-2 py-1 rounded-lg bg-white text-[10px] font-medium text-[#6E6E73] hover:text-[#1D1D1F]"
+                                        >
+                                            ★ 저장
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     <div className="flex flex-wrap gap-1.5">
                         {STUDIO_REGIONS.map(r => (
                             <button

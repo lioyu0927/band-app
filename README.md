@@ -37,6 +37,7 @@
 - [index.html](file:///Users/lio/개발/들불앱/index.html) — 모바일 viewport(`user-scalable=no`, `viewport-fit=cover`) 및 메타 태그
 - [server.js](file:///Users/lio/개발/들불앱/server.js) / [vercel.json](file:///Users/lio/개발/들불앱/vercel.json) — Strict CSP 헤더, SPA rewrite, `/api/songs/search` 연결
 - [api/songs/search.js](file:///Users/lio/개발/들불앱/api/songs/search.js) — 동일 출처 음악 검색 프록시 (5분 메모리 캐시)
+- [api/studios/search.js](file:///Users/lio/개발/들불앱/api/studios/search.js) — 네이버 지역 검색 API 프록시 (`NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` 환경변수 사용, 5분 메모리 캐시)
 - [supabase_schema.sql](file:///Users/lio/개발/들불앱/supabase_schema.sql) — 10개 테이블 + `adjust_song_likes` RPC + RLS + Realtime publication
 
 ### 코어 (`src/`)

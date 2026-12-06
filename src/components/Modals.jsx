@@ -280,6 +280,33 @@ export const ReservationModal = ({
         name: lockedUserName || tempData.name || ''
     }));
     const [error, setError] = useState('');
+    const [studioQuery, setStudioQuery] = useState('');
+    const [studioResults, setStudioResults] = useState([]);
+    const [isSearchingStudio, setIsSearchingStudio] = useState(false);
+    const [studioSearchMsg, setStudioSearchMsg] = useState('');
+
+    const handleSearchStudio = async () => {
+        const q = (studioQuery || data.location || '').trim();
+        if (!q) {
+            setStudioSearchMsg('검색할 합주실 이름이나 지역을 입력해 주세요.');
+            return;
+        }
+        setIsSearchingStudio(true);
+        setStudioSearchMsg('');
+        try {
+            const res = await helpers.searchStudiosNaver(q);
+            setStudioResults(res.results || []);
+            if (!res.configured) {
+                setStudioSearchMsg('네이버 API 키 설정 전입니다. 아래 네이버지도로 바로 찾거나 직접 입력할 수 있어요.');
+            } else if (res.error) {
+                setStudioSearchMsg(res.error);
+            } else if ((res.results || []).length === 0) {
+                setStudioSearchMsg('검색 결과가 없습니다. 다른 키워드로 시도하거나 직접 입력해 주세요.');
+            }
+        } finally {
+            setIsSearchingStudio(false);
+        }
+    };
 
     const conflicts = useMemo(
         () => helpers.findOverlappingReservations(existingReservations, data.date, data.time, isEdit ? data.id : null),
@@ -368,6 +395,75 @@ export const ReservationModal = ({
                         </div>
                     </div>
                 )}
+
+                {/* 네이버 합주실 검색 */}
+                <div className="p-3 rounded-2xl bg-[#F5F5F7] space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-[#1D1D1F] inline-flex items-center space-x-1">
+                            <Icon name="search" className="w-3.5 h-3.5 text-[#047857]" />
+                            <span>합주실 검색 (네이버 지역 검색)</span>
+                        </span>
+                        {(studioQuery.trim() || data.location?.trim()) && (
+                            <a
+                                href={`https://map.naver.com/p/search/${encodeURIComponent((studioQuery || data.location || '').trim())}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-[11px] font-medium text-[#047857] hover:underline"
+                            >
+                                네이버지도로 열기 →
+                            </a>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                        <input
+                            type="text"
+                            maxLength={60}
+                            className={`${STYLES.input} bg-white py-2 text-xs min-h-[38px]`}
+                            placeholder="예: 홍대 드림합주실, 합정 합주실"
+                            value={studioQuery}
+                            onChange={e => { setStudioQuery(e.target.value); if (studioSearchMsg) setStudioSearchMsg(''); }}
+                            onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); handleSearchStudio(); } }}
+                        />
+                        <button
+                            type="button"
+                            onClick={handleSearchStudio}
+                            disabled={isSearchingStudio}
+                            className="px-3.5 py-2 rounded-xl bg-[#6EE7B7] hover:bg-[#5EEAD4] text-[#052E1E] text-xs font-semibold shrink-0 min-h-[38px] disabled:opacity-50"
+                        >
+                            {isSearchingStudio ? '검색중' : '검색'}
+                        </button>
+                    </div>
+                    {studioSearchMsg && <p className="text-[11px] text-[#6E6E73]">{studioSearchMsg}</p>}
+                    {studioResults.length > 0 && (
+                        <div className="space-y-1 max-h-40 overflow-y-auto custom-scrollbar">
+                            {studioResults.map(item => (
+                                <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => {
+                                        setData(prev => ({
+                                            ...prev,
+                                            location: item.name,
+                                            mapUrl: item.mapUrl || prev.mapUrl
+                                        }));
+                                        setStudioResults([]);
+                                        setStudioQuery('');
+                                        setStudioSearchMsg('');
+                                    }}
+                                    className="w-full px-3 py-2 rounded-xl bg-white hover:bg-[#6EE7B7]/25 text-left transition-colors flex items-center justify-between gap-2"
+                                >
+                                    <div className="min-w-0">
+                                        <div className="text-xs font-semibold text-[#1D1D1F] truncate">{item.name}</div>
+                                        {(item.roadAddress || item.address) && (
+                                            <div className="text-[10px] text-[#86868B] truncate">{item.roadAddress || item.address}</div>
+                                        )}
+                                    </div>
+                                    <span className="text-[10px] font-semibold text-[#047857] shrink-0">선택</span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                     <div className="sm:col-span-7">
