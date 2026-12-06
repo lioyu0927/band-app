@@ -79,6 +79,7 @@ export const BandWorkspace = ({
     const [realtimeConnected, setRealtimeConnected] = useState(false);
     const [chatLiveConnected, setChatLiveConnected] = useState(false);
     const chatChannelRef = useRef(null);
+    const latestChatTimeRef = useRef(0);
     const [selectedResDate, setSelectedResDate] = useState(() => helpers.getDateOffsetStr(0));
     const [songAddTrigger, setSongAddTrigger] = useState(0);
 
@@ -442,12 +443,50 @@ export const BandWorkspace = ({
         };
     }, [serverId, setMessages, syncRecentMessages]);
 
-    // 웹소켓 미연결 시 안전 폴백 동기화 (연결 중일 때는 폴링 0회)
+    // 초경량 증분 메시지 동기화 (웹소켓이 모바일/네트워크 환경에서 조용히 끊겨도 절대 누락되지 않도록 보장)
+    const syncIncrementalMessages = useCallback(async () => {
+        if (!supabaseClient) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        try {
+            const since = Number(latestChatTimeRef.current) || 0;
+            const query = supabaseClient
+                .from('messages')
+                .select('id, room_id, sender, text, time')
+                .eq('server_id', String(serverId))
+                .order('time', { ascending: true });
+            const { data, error } = since > 0
+                ? await query.gt('time', since).limit(50)
+                : await query.limit(100);
+            if (error || !Array.isArray(data) || data.length === 0) return;
+            setMessages(prev => {
+                let changed = false;
+                const next = { ...(prev || {}) };
+                for (const row of data) {
+                    const rid = Number(row.room_id) || 1;
+                    const existing = Array.isArray(next[rid]) ? next[rid] : [];
+                    if (existing.some(m => String(m.id) === String(row.id))) continue;
+                    changed = true;
+                    next[rid] = [
+                        ...existing,
+                        {
+                            id: row.id,
+                            sender: security.clampText(row.sender, 30),
+                            text: security.clampText(row.text, 500),
+                            time: Number(row.time) || Date.now()
+                        }
+                    ].sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
+                }
+                return changed ? next : prev;
+            });
+        } catch {}
+    }, [serverId, setMessages]);
+
+    // 화면 활성 상태일 때 2초 간격 초경량 증분 체크 (웹소켓 누락·차단·모바일 절전 완벽 대응)
     useEffect(() => {
-        if (!supabaseClient || chatLiveConnected) return;
-        const timer = setInterval(syncRecentMessages, 4000);
+        if (!supabaseClient) return;
+        const timer = setInterval(syncIncrementalMessages, 2000);
         return () => clearInterval(timer);
-    }, [chatLiveConnected, syncRecentMessages]);
+    }, [syncIncrementalMessages]);
 
     // 서버별 실시간 접속자(Presence) 추적
     useEffect(() => {
@@ -1412,6 +1451,11 @@ export const BandWorkspace = ({
         });
         return combined.sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
     }, [messages]);
+
+    useEffect(() => {
+        const last = allChatMessages[allChatMessages.length - 1];
+        latestChatTimeRef.current = Number(last?.time) || 0;
+    }, [allChatMessages, serverId]);
 
     const serverMembers = useMemo(() => {
         const seen = new Set();
