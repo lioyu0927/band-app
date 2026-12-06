@@ -69,6 +69,7 @@ export const BandWorkspace = ({
     const [coordinations, setCoordinations] = useStorage(`${prefix}coordinations`, []);
     const [messages, setMessages] = useStorage(`${prefix}messages`, {});
     const [lastReadChatAt, setLastReadChatAt] = useStorage(`${prefix}chat_last_read`, 0, { syncTabs: false });
+    const [chatReadMap, setChatReadMap] = useStorage(`${prefix}chat_read_map`, {});
     const [remoteMembers, setRemoteMembers] = useStorage(`${prefix}members_list`, []);
     const [onlineMemberNames, setOnlineMemberNames] = useState([]);
 
@@ -80,6 +81,7 @@ export const BandWorkspace = ({
     const [chatLiveConnected, setChatLiveConnected] = useState(false);
     const chatChannelRef = useRef(null);
     const latestChatTimeRef = useRef(0);
+    const lastReadPersistedRef = useRef(0);
     const [selectedResDate, setSelectedResDate] = useState(() => helpers.getDateOffsetStr(0));
     const [songAddTrigger, setSongAddTrigger] = useState(0);
 
@@ -360,6 +362,68 @@ export const BandWorkspace = ({
         };
     }, [serverId]);
 
+    // 읽음 표시 동기화 (coordinations.__chat_reads__ + Broadcast)
+    const syncChatReads = useCallback(async () => {
+        if (!supabaseClient) return;
+        try {
+            const { data, error } = await supabaseClient
+                .from('coordinations')
+                .select('id, slots')
+                .eq('server_id', '__chat_reads__')
+                .eq('name', String(serverId));
+            if (error || !Array.isArray(data) || data.length === 0) return;
+            setChatReadMap(prev => {
+                let changed = false;
+                const next = { ...(prev || {}) };
+                for (const row of data) {
+                    const u = security.clampText(row?.slots?.userName || '', 24);
+                    const t = Number(row?.slots?.readAt) || 0;
+                    if (u && t > (Number(next[u]) || 0)) {
+                        next[u] = t;
+                        changed = true;
+                    }
+                }
+                return changed ? next : prev;
+            });
+        } catch {}
+    }, [serverId, setChatReadMap]);
+
+    const markChatRead = useCallback((targetTime) => {
+        const nextMark = Number(targetTime) || Date.now();
+        if (nextMark > (Number(lastReadChatAt) || 0)) {
+            setLastReadChatAt(nextMark);
+        }
+        const userName = latestUserRef.current?.name;
+        if (!userName) return;
+        setChatReadMap(prev => {
+            if ((Number(prev?.[userName]) || 0) >= nextMark) return prev;
+            return { ...(prev || {}), [userName]: nextMark };
+        });
+        if (nextMark <= lastReadPersistedRef.current) return;
+        lastReadPersistedRef.current = nextMark;
+        if (chatChannelRef.current) {
+            Promise.resolve(
+                chatChannelRef.current.send({
+                    type: 'broadcast',
+                    event: 'chat_read',
+                    payload: { userName, readAt: nextMark }
+                })
+            ).catch(() => {});
+        }
+        if (supabaseClient) {
+            Promise.resolve(
+                supabaseClient.from('coordinations').upsert([{
+                    id: `cr:${serverId}:${userName}`,
+                    server_id: '__chat_reads__',
+                    name: String(serverId),
+                    created_by: userName,
+                    members: [],
+                    slots: { userName, readAt: nextMark }
+                }])
+            ).catch(() => {});
+        }
+    }, [lastReadChatAt, setLastReadChatAt, setChatReadMap, serverId]);
+
     // 초저지연 실시간 채팅 전용 Broadcast 채널 + 재연결·탭 복귀 시 누락 메시지 자동 동기화
     const syncRecentMessages = useCallback(async () => {
         if (!supabaseClient) return;
@@ -373,7 +437,8 @@ export const BandWorkspace = ({
                 setMessages(dbMappers.toMessagesMap(data));
             }
         } catch {}
-    }, [serverId, setMessages]);
+        syncChatReads();
+    }, [serverId, setMessages, syncChatReads]);
 
     useEffect(() => {
         if (!supabaseClient) return;
@@ -407,6 +472,15 @@ export const BandWorkspace = ({
                         next[rid] = (arr || []).filter(m => String(m.id) !== String(delId));
                     });
                     return next;
+                });
+            })
+            .on('broadcast', { event: 'chat_read' }, ({ payload }) => {
+                const u = security.clampText(payload?.userName || '', 24);
+                const t = Number(payload?.readAt) || 0;
+                if (!u || !t) return;
+                setChatReadMap(prev => {
+                    if ((Number(prev?.[u]) || 0) >= t) return prev;
+                    return { ...(prev || {}), [u]: t };
                 });
             })
             .subscribe((status) => {
@@ -484,9 +558,14 @@ export const BandWorkspace = ({
     // 화면 활성 상태일 때 2초 간격 초경량 증분 체크 (웹소켓 누락·차단·모바일 절전 완벽 대응)
     useEffect(() => {
         if (!supabaseClient) return;
-        const timer = setInterval(syncIncrementalMessages, 2000);
+        let tick = 0;
+        const timer = setInterval(() => {
+            syncIncrementalMessages();
+            tick += 1;
+            if (tick % 2 === 0) syncChatReads();
+        }, 2000);
         return () => clearInterval(timer);
-    }, [syncIncrementalMessages]);
+    }, [syncIncrementalMessages, syncChatReads]);
 
     // 서버별 실시간 접속자(Presence) 추적
     useEffect(() => {
@@ -1320,6 +1399,7 @@ export const BandWorkspace = ({
             ...prev,
             [defaultRoomId]: [...(prev[defaultRoomId] || []), newMsg]
         }));
+        markChatRead(newMsg.time);
         if (chatChannelRef.current) {
             Promise.resolve(
                 chatChannelRef.current.send({
@@ -1348,7 +1428,7 @@ export const BandWorkspace = ({
             detail: text.slice(0, 60)
         });
         return true;
-    }, [server, serverId, setMessages, requireAuth, addToast]);
+    }, [server, serverId, setMessages, markChatRead, requireAuth, addToast]);
 
     const handleDeleteMessage = useCallback((msgId) => {
         const user = latestUserRef.current;
@@ -1492,14 +1572,14 @@ export const BandWorkspace = ({
         return mapped;
     }, [remoteMembers, guestUsers, currentUser?.name, primarySchedule, reservations, songs, notices, onlineMemberNames]);
 
+    const memberNames = useMemo(() => serverMembers.map(m => m.name).filter(Boolean), [serverMembers]);
+
     useEffect(() => {
         if (currentView !== 'chat') return;
         const latestTime = allChatMessages.reduce((max, m) => Math.max(max, Number(m.time) || 0), 0);
         const nextMark = Math.max(Date.now(), latestTime);
-        if (nextMark > (Number(lastReadChatAt) || 0)) {
-            setLastReadChatAt(nextMark);
-        }
-    }, [currentView, allChatMessages, lastReadChatAt, setLastReadChatAt]);
+        markChatRead(nextMark);
+    }, [currentView, allChatMessages, markChatRead]);
 
     const unreadChatCount = useMemo(() => {
         if (currentView === 'chat') return 0;
@@ -1644,8 +1724,9 @@ export const BandWorkspace = ({
                         isServerOwner={isServerOwner}
                         isLiveConnected={chatLiveConnected || realtimeConnected}
                         messages={allChatMessages}
+                        chatReadMap={chatReadMap}
+                        memberNames={memberNames}
                         onSendMessage={handleSendMessage}
-                        onDeleteMessage={handleDeleteMessage}
                         currentUserName={currentUser?.name || ''}
                     />
                 )}
@@ -1699,16 +1780,16 @@ export const BandWorkspace = ({
                 currentView={currentView}
                 selectedDate={selectedResDate}
                 messages={allChatMessages}
+                chatReadMap={chatReadMap}
+                memberNames={memberNames}
                 unreadCount={unreadChatCount}
                 currentUserName={currentUser?.name || ''}
                 liftedForFab={currentView === 'schedule' || currentView === 'songs' || currentView === 'notices'}
                 liftedForPlayer={isPlayerOpen}
                 onSendMessage={handleSendMessage}
-                onDeleteMessage={handleDeleteMessage}
                 onMarkRead={() => {
                     const latestTime = allChatMessages.reduce((max, m) => Math.max(max, Number(m.time) || 0), 0);
-                    const nextMark = Math.max(Date.now(), latestTime);
-                    if (nextMark > (Number(lastReadChatAt) || 0)) setLastReadChatAt(nextMark);
+                    markChatRead(Math.max(Date.now(), latestTime));
                 }}
                 onOpenFullChat={() => navigateTo('chat')}
             />

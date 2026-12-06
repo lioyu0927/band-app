@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon.jsx';
 import { LinkifiedText } from '../components/Common.jsx';
 import { STYLES, helpers } from '../utils/helpers.js';
 
-export const ChatRoomView = React.memo(({ serverName, ownerName = '', isServerOwner = false, isLiveConnected = true, messages, onSendMessage, onDeleteMessage, currentUserName }) => {
+export const ChatRoomView = React.memo(({ serverName, ownerName = '', isLiveConnected = true, messages, chatReadMap = {}, memberNames = [], onSendMessage, currentUserName }) => {
     const [text, setText] = useState('');
     const scrollRef = useRef();
     useEffect(() => {
@@ -42,6 +42,8 @@ export const ChatRoomView = React.memo(({ serverName, ownerName = '', isServerOw
                 ) : messages.map((m, i) => {
                     const isMineMsg = Boolean(currentUserName && m.sender === currentUserName);
                     const timeStr = m.time ? new Date(m.time).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+                    const msgTime = Number(m.time) || 0;
+                    const unreadByCount = memberNames.filter(n => n && n !== m.sender && (Number(chatReadMap?.[n]) || 0) < msgTime).length;
                     const msgDateKey = m.time ? helpers.formatDateKey(new Date(m.time)) : '';
                     const prevDateKey = i > 0 && messages[i - 1]?.time ? helpers.formatDateKey(new Date(messages[i - 1].time)) : '';
                     const showDateDivider = Boolean(msgDateKey && msgDateKey !== prevDateKey);
@@ -72,19 +74,13 @@ export const ChatRoomView = React.memo(({ serverName, ownerName = '', isServerOw
                                             <LinkifiedText text={m.text} />
                                         </div>
                                     </div>
-                                    <div className={`flex items-center gap-1 shrink-0 pb-0.5 ${isMineMsg ? 'flex-row-reverse' : 'flex-row'}`}>
-                                        {timeStr && <span className="text-[11px] text-[#86868B] tabular-nums">{timeStr}</span>}
-                                        {(isMineMsg || isServerOwner) && onDeleteMessage && m.id && (
-                                            <button
-                                                type="button"
-                                                onClick={() => onDeleteMessage(m.id)}
-                                                aria-label="메시지 삭제"
-                                                title="메시지 삭제"
-                                                className="text-[#86868B] hover:text-[#FF3B30] p-0.5 transition-colors"
-                                            >
-                                                <Icon name="x" className="w-3 h-3" />
-                                            </button>
+                                    <div className={`flex flex-col justify-end shrink-0 pb-0.5 ${isMineMsg ? 'items-end' : 'items-start'}`}>
+                                        {unreadByCount > 0 && (
+                                            <span className="text-[10px] font-bold text-[#047857] leading-none tabular-nums mb-0.5">
+                                                {unreadByCount}
+                                            </span>
                                         )}
+                                        {timeStr && <span className="text-[11px] text-[#86868B] leading-none tabular-nums">{timeStr}</span>}
                                     </div>
                                 </div>
                             </div>

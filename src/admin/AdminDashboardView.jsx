@@ -130,7 +130,7 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
             }
             (safeRead(`${p}reservations`, []) || []).forEach(r => reservations.push({ ...r, server_id: srv.id }));
             (safeRead(`${p}coordinations`, []) || [])
-                .filter(c => String(c.server_id || srv.id) !== '__server_meta__')
+                .filter(c => !String(c.server_id || srv.id).startsWith('__'))
                 .forEach(c => coordinations.push({ ...c, server_id: srv.id }));
             (safeRead(`${p}songs`, []) || []).forEach(s => songs.push({ ...s, server_id: srv.id }));
             (safeRead(`${p}notices`, []) || []).forEach(n => notices.push({ ...n, server_id: srv.id }));
@@ -221,7 +221,7 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                         : tbl.id === 'feedback'
                             ? [...rows, ...localSnap.feedback.filter(f => !rows.some(r => r.id === f.id))].slice(0, 300)
                             : tbl.id === 'coordinations'
-                                ? rows.filter(r => String(r.server_id || '') !== '__server_meta__')
+                                ? rows.filter(r => !String(r.server_id || '').startsWith('__'))
                                 : tbl.id === 'notifications'
                                     ? [...rows, ...localSnap.notifications.filter(n => !rows.some(r => r.id === n.id))].slice(0, 300)
                                     : rows;

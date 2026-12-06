@@ -6,16 +6,16 @@ import { helpers } from '../utils/helpers.js';
 export const FloatingChatWidget = React.memo(({
     serverName = '',
     ownerName = '',
-    isServerOwner = false,
     currentView = 'home',
     selectedDate = '',
     messages = [],
+    chatReadMap = {},
+    memberNames = [],
     unreadCount = 0,
     currentUserName = '',
     liftedForFab = false,
     liftedForPlayer = false,
     onSendMessage,
-    onDeleteMessage,
     onMarkRead,
     onOpenFullChat
 }) => {
@@ -213,7 +213,8 @@ export const FloatingChatWidget = React.memo(({
                     messages.slice(-80).map((m, idx) => {
                         const isMine = Boolean(currentUserName && m.sender === currentUserName);
                         const isSenderOwner = Boolean(ownerName && m.sender === ownerName);
-                        const canDelete = Boolean((isMine || isServerOwner) && onDeleteMessage && m.id);
+                        const msgTime = Number(m.time) || 0;
+                        const unreadByCount = memberNames.filter(n => n && n !== m.sender && (Number(chatReadMap?.[n]) || 0) < msgTime).length;
                         const timeStr = m.time
                             ? new Date(m.time).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })
                             : '';
@@ -233,18 +234,13 @@ export const FloatingChatWidget = React.memo(({
                                     }`}>
                                         <LinkifiedText text={m.text} />
                                     </div>
-                                    <div className={`flex items-center gap-0.5 shrink-0 pb-0.5 ${isMine ? 'flex-row-reverse' : 'flex-row'}`}>
-                                        {timeStr && <span className="text-[10px] text-[#86868B] tabular-nums">{timeStr}</span>}
-                                        {canDelete && (
-                                            <button
-                                                type="button"
-                                                onClick={() => onDeleteMessage(m.id)}
-                                                aria-label="메시지 삭제"
-                                                className="text-[#86868B] hover:text-[#FF3B30] p-0.5"
-                                            >
-                                                <Icon name="x" className="w-2.5 h-2.5" />
-                                            </button>
+                                    <div className={`flex flex-col justify-end shrink-0 pb-0.5 ${isMine ? 'items-end' : 'items-start'}`}>
+                                        {unreadByCount > 0 && (
+                                            <span className="text-[9px] font-bold text-[#047857] leading-none tabular-nums mb-0.5">
+                                                {unreadByCount}
+                                            </span>
                                         )}
+                                        {timeStr && <span className="text-[10px] text-[#86868B] leading-none tabular-nums">{timeStr}</span>}
                                     </div>
                                 </div>
                             </div>
