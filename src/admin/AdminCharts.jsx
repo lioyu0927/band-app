@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Icon } from '../components/Icon.jsx';
 import { ServerAvatar } from '../components/ServerAvatar.jsx';
-import { STYLES, CALENDAR_DAYS } from '../utils/helpers.js';
+import { STYLES, CALENDAR_DAYS, helpers } from '../utils/helpers.js';
 
 export const ADMIN_TABLES = [
     { id: 'servers', label: '서버', color: '#10B981' },
@@ -498,7 +498,7 @@ export const AllTablesVisualizationBoard = React.memo(({
 
     const reservationStats = useMemo(() => {
         const list = scoped.reservations || [];
-        const today = new Date().toISOString().slice(0, 10);
+        const today = helpers.getDateOffsetStr(0);
         const upcoming = list.filter(r => r.date && r.date >= today).length;
         const weekdayCounts = [0, 0, 0, 0, 0, 0, 0];
         list.forEach(r => {
@@ -775,7 +775,7 @@ export const AllTablesVisualizationBoard = React.memo(({
                             <div className="mt-3 pt-3 border-t border-black/[0.05] flex items-center gap-2 overflow-x-auto custom-scrollbar">
                                 {(scoped.servers || []).slice(0, 6).map(s => (
                                     <div key={s.id} className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-[#F5F5F7] shrink-0">
-                                        <ServerAvatar server={s} size="xs" />
+                                        <ServerAvatar server={{ ...s, avatarUrl: s.avatarUrl || s.avatar_url || '' }} size="xs" />
                                         <span className="text-[11px] font-medium text-[#1D1D1F] max-w-[80px] truncate">{s.name}</span>
                                     </div>
                                 ))}

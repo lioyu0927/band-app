@@ -316,6 +316,7 @@ export const helpers = {
     generateId: () => `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
     formatDateKey,
     getDateOffsetStr,
+    parseTimeRangeMinutes,
     isDateKey: (str) => /^\d{4}-\d{2}-\d{2}$/.test(String(str || '')),
     formatKoreanDate: (dateKey) => {
         if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return dateKey || '';

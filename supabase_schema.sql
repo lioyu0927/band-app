@@ -276,6 +276,7 @@ do $$ begin alter table public.feedback add constraint chk_feedback_len check (c
 -- 전체 테이블 Supabase Realtime 활성화 + 스키마 캐시 즉시 갱신
 -- ============================================================
 do $$ begin alter publication supabase_realtime add table public.servers; exception when duplicate_object then null; when undefined_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table public.server_members; exception when duplicate_object then null; when undefined_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.reservations; exception when duplicate_object then null; when undefined_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.coordinations; exception when duplicate_object then null; when undefined_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.songs; exception when duplicate_object then null; when undefined_object then null; end $$;

@@ -110,7 +110,7 @@ export const NotificationCenter = React.memo(({
             </button>
 
             {isOpen && (
-                <div className="absolute right-0 top-[calc(100%+8px)] w-[min(22rem,calc(100vw-1.5rem))] sm:w-96 rounded-2xl bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-2xl shadow-black/[0.12] z-[90] animate-zoom-in overflow-hidden">
+                <div className="fixed inset-x-3 top-14 sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+8px)] sm:w-96 rounded-2xl bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-2xl shadow-black/[0.12] z-[90] animate-zoom-in overflow-hidden">
                     <div className="px-4 py-3 border-b border-black/[0.06] flex items-center justify-between gap-2">
                         <div className="flex items-center space-x-2">
                             <span className="text-sm font-semibold text-[#1D1D1F]">참여 서버 알림</span>

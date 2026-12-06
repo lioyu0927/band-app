@@ -178,7 +178,7 @@ export const NoticeSection = React.memo(({
                                             type="button"
                                             className="text-xs font-semibold text-[#047857] hover:underline"
                                             onClick={() => {
-                                                setOpenCommentIds(prev => ({ ...prev, [n.id]: true }));
+                                                setOpenCommentIds(prev => ({ ...prev, [n.id]: !prev[n.id] }));
                                                 setReplyTargets(prev => ({ ...prev, [n.id]: null }));
                                             }}
                                         >

@@ -407,6 +407,7 @@ body {
 }
 
 .animate-highlight-pulse {
+    opacity: 1 !important;
     animation: highlightPulse 1.5s var(--ease-apple) 2;
 }
 

@@ -59,7 +59,7 @@ export const PullToRefresh = ({ onRefresh, disabled = false, children }) => {
             if (window.scrollY > 2) return;
             if (document.querySelector('[role="dialog"]')) return;
             const target = e.target;
-            if (target instanceof Element && target.closest('[data-date-key], .touch-none, input[type="range"], textarea, select')) {
+            if (target instanceof Element && target.closest('[data-date-key], [data-no-ptr], aside, .touch-none, input[type="range"], textarea, select')) {
                 return;
             }
             if (hasScrolledAncestor(target)) return;

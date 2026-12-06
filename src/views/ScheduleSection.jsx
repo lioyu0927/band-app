@@ -129,14 +129,23 @@ export const ScheduleSection = React.memo(({
             }
         };
 
+        const cancelDrag = () => {
+            const st = dragRef.current;
+            if (!st.active) return;
+            st.active = false;
+            st.dates = [];
+            st.set = new Set();
+            setDragPreview(null);
+        };
+
         window.addEventListener('pointermove', handlePointerMove);
         window.addEventListener('pointerup', finishDrag);
-        window.addEventListener('pointercancel', finishDrag);
+        window.addEventListener('pointercancel', cancelDrag);
         return () => {
             if (skipTimerRef.current) clearTimeout(skipTimerRef.current);
             window.removeEventListener('pointermove', handlePointerMove);
             window.removeEventListener('pointerup', finishDrag);
-            window.removeEventListener('pointercancel', finishDrag);
+            window.removeEventListener('pointercancel', cancelDrag);
         };
     }, []);
 

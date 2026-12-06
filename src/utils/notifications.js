@@ -353,8 +353,12 @@ export const mergeAndDecorateNotifications = ({
         if (!item || !item.id || !item.serverId) return;
         if (!joinedMap[item.serverId]) return;
         const existing = dedupMap.get(item.id);
-        if (!existing || item.createdAt > existing.createdAt) {
+        if (!existing) {
             dedupMap.set(item.id, item);
+        } else if (item.createdAt > existing.createdAt) {
+            dedupMap.set(item.id, { ...item, commentId: item.commentId || existing.commentId || '' });
+        } else if (!existing.commentId && item.commentId) {
+            dedupMap.set(item.id, { ...existing, commentId: item.commentId });
         }
     });
 

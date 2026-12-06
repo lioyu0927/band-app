@@ -109,10 +109,22 @@ export const BandWorkspace = ({
     latestUserRef.current = currentUser;
     const guestUsersRef = useRef(guestUsers);
     guestUsersRef.current = guestUsers;
+    const reservationsRef = useRef(reservations);
+    reservationsRef.current = reservations;
+    const coordinationsRef = useRef(coordinations);
+    coordinationsRef.current = coordinations;
     const noticesRef = useRef(notices);
     noticesRef.current = notices;
     const songsRef = useRef(songs);
     songsRef.current = songs;
+    const likedSongIdsRef = useRef(likedSongIds);
+    likedSongIdsRef.current = likedSongIds;
+    const lastReadChatAtRef = useRef(lastReadChatAt);
+    lastReadChatAtRef.current = lastReadChatAt;
+    const ownerNameRef = useRef(ownerName);
+    ownerNameRef.current = ownerName;
+    const kickedMembersRef = useRef(kickedMembers);
+    kickedMembersRef.current = kickedMembers;
     const membersDbDisabledRef = useRef(false);
     const songsCommentsMissingRef = useRef(false);
     const prevViewRef = useRef(null);
@@ -177,7 +189,7 @@ export const BandWorkspace = ({
                 supabaseClient.from('coordinations').select('*').eq('server_id', String(serverId)),
                 supabaseClient.from('songs').select('*').eq('server_id', String(serverId)),
                 supabaseClient.from('notices').select('*').eq('server_id', String(serverId)).order('created_at', { ascending: false }),
-                supabaseClient.from('messages').select('*').eq('server_id', String(serverId)).order('time', { ascending: true }),
+                supabaseClient.from('messages').select('*').eq('server_id', String(serverId)).order('time', { ascending: false }).limit(500),
                 supabaseClient
                     .from('server_members')
                     .select('id, name, created_at')
@@ -208,7 +220,14 @@ export const BandWorkspace = ({
                 setNotices(noticeQ.data.map(dbMappers.toNotice));
             }
             if (!msgQ.error && Array.isArray(msgQ.data)) {
-                setMessages(dbMappers.toMessagesMap(msgQ.data));
+                const ordered = [...msgQ.data].reverse();
+                setMessages(dbMappers.toMessagesMap(ordered));
+                if (!lastReadChatAtRef.current) {
+                    const maxT = ordered.reduce((m, row) => Math.max(m, Number(row.time) || 0), 0);
+                    const initCutoff = maxT || Date.now();
+                    lastReadChatAtRef.current = initCutoff;
+                    setLastReadChatAt(initCutoff);
+                }
             }
             if (memberQ && !memberQ.error && Array.isArray(memberQ.data)) {
                 const mappedMembers = memberQ.data
@@ -389,8 +408,10 @@ export const BandWorkspace = ({
     }, [serverId, setChatReadMap]);
 
     const markChatRead = useCallback((targetTime) => {
-        const nextMark = Number(targetTime) || Date.now();
-        if (nextMark > (Number(lastReadChatAt) || 0)) {
+        const nextMark = Number(targetTime) || 0;
+        if (nextMark <= 0) return;
+        if (nextMark > (Number(lastReadChatAtRef.current) || 0)) {
+            lastReadChatAtRef.current = nextMark;
             setLastReadChatAt(nextMark);
         }
         const userName = latestUserRef.current?.name;
@@ -422,7 +443,16 @@ export const BandWorkspace = ({
                 }])
             ).catch(() => {});
         }
-    }, [lastReadChatAt, setLastReadChatAt, setChatReadMap, serverId]);
+    }, [setLastReadChatAt, setChatReadMap, serverId]);
+
+    const handleMarkLatestChatRead = useCallback(() => {
+        const latest = Number(latestChatTimeRef.current) || 0;
+        if (latest > 0) {
+            markChatRead(latest);
+        } else if (!lastReadChatAtRef.current) {
+            markChatRead(Date.now());
+        }
+    }, [markChatRead]);
 
     // 초저지연 실시간 채팅 전용 Broadcast 채널 + 재연결·탭 복귀 시 누락 메시지 자동 동기화
     const syncRecentMessages = useCallback(async () => {
@@ -432,9 +462,25 @@ export const BandWorkspace = ({
                 .from('messages')
                 .select('*')
                 .eq('server_id', String(serverId))
-                .order('time', { ascending: true });
+                .order('time', { ascending: false })
+                .limit(500);
             if (!error && Array.isArray(data)) {
-                setMessages(dbMappers.toMessagesMap(data));
+                const remoteMap = dbMappers.toMessagesMap([...data].reverse());
+                const recentCutoff = Date.now() - 15000;
+                setMessages(prev => {
+                    const merged = { ...remoteMap };
+                    // 아직 DB 커밋 중인 최근 15초 이내 로컬 낙관적 메시지 보존
+                    Object.entries(prev || {}).forEach(([rid, arr]) => {
+                        if (!Array.isArray(arr)) return;
+                        const remoteArr = Array.isArray(merged[rid]) ? merged[rid] : [];
+                        const remoteIds = new Set(remoteArr.map(m => String(m.id)));
+                        const pending = arr.filter(m => m?.id && !remoteIds.has(String(m.id)) && (Number(m.time) || 0) >= recentCutoff);
+                        if (pending.length > 0) {
+                            merged[rid] = [...remoteArr, ...pending].sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
+                        }
+                    });
+                    return merged;
+                });
             }
         } catch {}
         syncChatReads();
@@ -528,8 +574,9 @@ export const BandWorkspace = ({
                 .select('id, room_id, sender, text, time')
                 .eq('server_id', String(serverId))
                 .order('time', { ascending: true });
+            // 기기 간 시계 오차(최대 5초)와 동일 ms 누락 방지를 위해 5초 겹침 구간으로 증분 조회
             const { data, error } = since > 0
-                ? await query.gt('time', since).limit(50)
+                ? await query.gte('time', Math.max(0, since - 5000)).limit(60)
                 : await query.limit(100);
             if (error || !Array.isArray(data) || data.length === 0) return;
             setMessages(prev => {
@@ -608,7 +655,7 @@ export const BandWorkspace = ({
     const handleGuestLogin = useCallback(async (rawName, password) => {
         const name = security.clampText((rawName || '').trim(), 24);
         if (!name) return { error: '사용할 이름(닉네임)을 입력해 주세요.' };
-        if (kickedMembers.includes(name)) {
+        if ((kickedMembersRef.current || []).includes(name)) {
             return { error: '서버장에 의해 이용이 제한된 계정입니다.' };
         }
         if (!password || password.length < 4) return { error: '비밀번호는 4자리 이상 입력해 주세요.' };
@@ -640,6 +687,7 @@ export const BandWorkspace = ({
 
         let remoteFound = null;
         let dbAvailable = Boolean(supabaseClient && !membersDbDisabledRef.current);
+        let dbReadFailed = false;
 
         if (dbAvailable) {
             try {
@@ -653,20 +701,22 @@ export const BandWorkspace = ({
                     if (isDbSetupError(error)) {
                         membersDbDisabledRef.current = true;
                         dbAvailable = false;
+                    } else {
+                        dbReadFailed = true;
                     }
                 } else if (data) {
                     remoteFound = { salt: data.salt, hash: data.password_hash };
                 }
             } catch {
-                dbAvailable = false;
+                dbReadFailed = true;
             }
         }
 
-            const finishLogin = (userObj, isNew) => {
+        const finishLogin = (userObj, isNew) => {
             latestUserRef.current = userObj;
             setCurrentUser(userObj);
             registerServerParticipation(server, userObj.name);
-            if (!ownerName && onUpdateServerMeta) {
+            if (!ownerNameRef.current && onUpdateServerMeta) {
                 onUpdateServerMeta(serverId, { ownerName: userObj.name });
             }
             setRemoteMembers(prev => {
@@ -703,7 +753,7 @@ export const BandWorkspace = ({
                 ? localRecord.hash
                 : await security.hashGuestPassword(password, salt);
             setGuestUsers(prev => ({ ...prev, [name]: { salt, hash, createdAt: localRecord.createdAt || Date.now() } }));
-            if (dbAvailable && supabaseClient) {
+            if (dbAvailable && !dbReadFailed && supabaseClient) {
                 Promise.resolve(supabaseClient.from('server_members').upsert([{
                     id: `${serverId}::${name}`,
                     server_id: String(serverId),
@@ -715,10 +765,14 @@ export const BandWorkspace = ({
             return finishLogin({ name }, false);
         }
 
+        // 2-b) 원격 DB 연결 오류가 발생했고 로컬 기록도 없으면 계정 탈취 방지를 위해 신규 생성 차단
+        if (dbReadFailed) {
+            return { error: '서버와 연결할 수 없어 계정을 확인할 수 없습니다. 네트워크 상태를 확인 후 다시 시도해 주세요.' };
+        }
+
         // 3) 신규 계정 생성
         const salt = security.createSalt();
         const hash = await security.hashGuestPassword(password, salt);
-        setGuestUsers(prev => ({ ...prev, [name]: { salt, hash, createdAt: Date.now() } }));
         if (dbAvailable && supabaseClient) {
             try {
                 const { error } = await supabaseClient.from('server_members').insert([{
@@ -728,13 +782,18 @@ export const BandWorkspace = ({
                     salt,
                     password_hash: hash
                 }]);
-                if (error && isDbSetupError(error)) {
-                    membersDbDisabledRef.current = true;
+                if (error) {
+                    if (isDbSetupError(error)) {
+                        membersDbDisabledRef.current = true;
+                    } else if (String(error.code || '') === '23505') {
+                        return { error: '이미 사용 중인 이름입니다. 기존 비밀번호를 확인해 주세요.' };
+                    }
                 }
             } catch {}
         }
+        setGuestUsers(prev => ({ ...prev, [name]: { salt, hash, createdAt: Date.now() } }));
         return finishLogin({ name }, true);
-    }, [serverId, setGuestUsers, setCurrentUser, addToast]);
+    }, [server, serverId, onUpdateServerMeta, setGuestUsers, setCurrentUser, setRemoteMembers, addToast]);
 
     const handleLogout = useCallback(() => {
         const prevName = latestUserRef.current?.name;
@@ -857,7 +916,7 @@ export const BandWorkspace = ({
         setTempRes(null);
         setIsEditingRes(false);
         addToast('합주 일정이 등록되었습니다.');
-    }, [isEditingRes, reservations, serverId, setReservations, addToast]);
+    }, [isEditingRes, reservations, serverId, isServerOwner, setReservations, addToast]);
 
     const handleDeleteReservation = useCallback((id) => {
         const target = reservations.find(r => String(r.id) === String(id));
@@ -883,13 +942,11 @@ export const BandWorkspace = ({
     }, [reservations, serverId, isServerOwner, setReservations, addToast]);
 
     const handleSaveSettlement = useCallback((resId, settlementPayload) => {
-        let updated = null;
-        setReservations(prev => prev.map(r => {
-            if (String(r.id) !== String(resId)) return r;
-            updated = { ...r, settlement: settlementPayload };
-            return updated;
-        }));
-        if (updated && supabaseClient) {
+        const current = (reservationsRef.current || []).find(r => String(r.id) === String(resId));
+        if (!current) return;
+        const updated = { ...current, settlement: settlementPayload };
+        setReservations(prev => prev.map(r => (String(r.id) === String(resId) ? updated : r)));
+        if (supabaseClient) {
             Promise.resolve(
                 supabaseClient.from('reservations').upsert([dbMappers.fromReservation(updated, serverId)])
             ).catch(() => {});
@@ -912,21 +969,20 @@ export const BandWorkspace = ({
     }, [coordinations, canonicalScheduleId, server.name]);
 
     const updatePrimarySchedule = useCallback((mutator) => {
-        let updatedRow = null;
-        setCoordinations(prev => {
-            const idx = prev.findIndex(c => String(c.id) === canonicalScheduleId);
-            const targetIdx = idx !== -1 ? idx : (prev.length > 0 ? 0 : -1);
-            const base = targetIdx !== -1
-                ? prev[targetIdx]
-                : { id: canonicalScheduleId, name: server.name, createdBy: '', members: [], slots: {} };
-            updatedRow = mutator(base);
-            if (!updatedRow) return prev;
-            if (targetIdx === -1) return [updatedRow];
-            const copy = [...prev];
-            copy[targetIdx] = updatedRow;
-            return copy;
-        });
-        if (updatedRow && supabaseClient) {
+        const currentList = Array.isArray(coordinationsRef.current) ? coordinationsRef.current : [];
+        const idx = currentList.findIndex(c => String(c.id) === canonicalScheduleId);
+        const targetIdx = idx !== -1 ? idx : (currentList.length > 0 ? 0 : -1);
+        const base = targetIdx !== -1
+            ? currentList[targetIdx]
+            : { id: canonicalScheduleId, name: server.name, createdBy: '', members: [], slots: {} };
+        const updatedRow = mutator(base);
+        if (!updatedRow) return null;
+        const nextList = targetIdx === -1
+            ? [updatedRow]
+            : currentList.map((item, i) => (i === targetIdx ? updatedRow : item));
+        coordinationsRef.current = nextList;
+        setCoordinations(nextList);
+        if (supabaseClient) {
             Promise.resolve(
                 supabaseClient.from('coordinations').upsert([dbMappers.fromCoordination(updatedRow, serverId)])
             ).catch(() => {});
@@ -1102,7 +1158,7 @@ export const BandWorkspace = ({
             setSongs(prev => [target, ...prev]);
             persistSongRow(target);
         });
-    }, [songs, serverId, setSongs, setLikedSongIds, persistSongRow, addToast]);
+    }, [songs, serverId, isServerOwner, setSongs, setLikedSongIds, persistSongRow, addToast]);
 
     const handleAddSongComment = useCallback((songId, rawText, replyTarget, onSuccess) => {
         const text = security.clampText((rawText || '').trim(), 300);
@@ -1163,19 +1219,20 @@ export const BandWorkspace = ({
         setSongs(prev => prev.map(s => String(s.id) === String(songId) ? updatedSong : s));
         persistSongRow(updatedSong);
         addToast('댓글이 삭제되었습니다.');
-    }, [songs, setSongs, persistSongRow, addToast]);
+    }, [songs, isServerOwner, setSongs, persistSongRow, addToast]);
 
     const handleToggleSongLike = useCallback((songId) => {
         if (!security.allowRate(`song_like_${serverId}`, 30, 60000)) return;
-        const alreadyLiked = likedSongIds.includes(songId);
+        const currentLiked = Array.isArray(likedSongIdsRef.current) ? likedSongIdsRef.current : [];
+        const alreadyLiked = currentLiked.includes(songId);
         const delta = alreadyLiked ? -1 : 1;
-        setLikedSongIds(prev => alreadyLiked ? prev.filter(id => id !== songId) : [...prev, songId]);
-        let nextLikes = 0;
-        setSongs(prev => prev.map(s => {
-            if (String(s.id) !== String(songId)) return s;
-            nextLikes = Math.max(0, (Number(s.likes) || 0) + delta);
-            return { ...s, likes: nextLikes };
-        }));
+        const nextLiked = alreadyLiked ? currentLiked.filter(id => id !== songId) : [...currentLiked, songId];
+        likedSongIdsRef.current = nextLiked;
+        setLikedSongIds(nextLiked);
+
+        const targetSong = (songsRef.current || []).find(s => String(s.id) === String(songId));
+        const nextLikes = Math.max(0, (Number(targetSong?.likes) || 0) + delta);
+        setSongs(prev => prev.map(s => (String(s.id) === String(songId) ? { ...s, likes: nextLikes } : s)));
         if (supabaseClient) {
             Promise.resolve(
                 supabaseClient.rpc('adjust_song_likes', {
@@ -1193,16 +1250,14 @@ export const BandWorkspace = ({
                 }
             }).catch(() => {});
         }
-    }, [likedSongIds, serverId, setLikedSongIds, setSongs]);
+    }, [serverId, setLikedSongIds, setSongs]);
 
     const handleUpdateSongMeta = useCallback((songId, patch) => {
-        let updatedSong = null;
-        setSongs(prev => prev.map(s => {
-            if (String(s.id) !== String(songId)) return s;
-            updatedSong = { ...s, ...patch };
-            return updatedSong;
-        }));
-        if (updatedSong) persistSongRow(updatedSong);
+        const target = (songsRef.current || []).find(s => String(s.id) === String(songId));
+        if (!target) return;
+        const updatedSong = { ...target, ...patch };
+        setSongs(prev => prev.map(s => (String(s.id) === String(songId) ? updatedSong : s)));
+        persistSongRow(updatedSong);
     }, [setSongs, persistSongRow]);
 
     // === 아지트 소식통 ===
@@ -1266,7 +1321,7 @@ export const BandWorkspace = ({
             ).catch(() => {});
         }
         addToast('게시글이 수정되었습니다.');
-    }, [notices, serverId, setNotices, addToast]);
+    }, [notices, serverId, isServerOwner, setNotices, addToast]);
 
     const handleTogglePinNotice = useCallback((id) => {
         const target = notices.find(n => String(n.id) === String(id));
@@ -1283,7 +1338,7 @@ export const BandWorkspace = ({
             ).catch(() => {});
         }
         addToast(updated.pinned ? '공지를 상단에 고정했습니다.' : '공지 고정을 해제했습니다.');
-    }, [notices, serverId, setNotices, addToast]);
+    }, [notices, serverId, isServerOwner, setNotices, addToast]);
 
     const handleDeleteNotice = useCallback((id) => {
         const target = notices.find(n => String(n.id) === String(id));
@@ -1306,7 +1361,7 @@ export const BandWorkspace = ({
                 ).catch(() => {});
             }
         });
-    }, [notices, serverId, setNotices, addToast]);
+    }, [notices, serverId, isServerOwner, setNotices, addToast]);
 
     const handleAddComment = useCallback((noticeId, rawText, replyTarget, onSuccess) => {
         const text = security.clampText((rawText || '').trim(), 500);
@@ -1371,7 +1426,7 @@ export const BandWorkspace = ({
             ).catch(() => {});
         }
         addToast('댓글이 삭제되었습니다.');
-    }, [notices, serverId, setNotices, addToast]);
+    }, [notices, serverId, isServerOwner, setNotices, addToast]);
 
     // === 채팅 ===
     const handleSendMessage = useCallback((rawText) => {
@@ -1487,7 +1542,7 @@ export const BandWorkspace = ({
                 ).catch(() => {});
             }
         });
-    }, [messages, serverId, setMessages, addToast]);
+    }, [messages, serverId, isServerOwner, setMessages, addToast]);
 
     const handleCopyServerLink = useCallback(async () => {
         const url = typeof window !== 'undefined'
@@ -1576,10 +1631,8 @@ export const BandWorkspace = ({
 
     useEffect(() => {
         if (currentView !== 'chat') return;
-        const latestTime = allChatMessages.reduce((max, m) => Math.max(max, Number(m.time) || 0), 0);
-        const nextMark = Math.max(Date.now(), latestTime);
-        markChatRead(nextMark);
-    }, [currentView, allChatMessages, markChatRead]);
+        handleMarkLatestChatRead();
+    }, [currentView, allChatMessages.length, handleMarkLatestChatRead]);
 
     const unreadChatCount = useMemo(() => {
         if (currentView === 'chat') return 0;
@@ -1607,6 +1660,7 @@ export const BandWorkspace = ({
     }), [reservations.length, participantsCount, songs.length, notices.length, allChatMessages.length, unreadChatCount, unreadNoticeCount]);
 
     return (
+        <>
         <PullToRefresh onRefresh={handlePullRefresh}>
         <div className="min-h-screen flex flex-col bg-[#F5F5F7]">
             <a href="#main-content" className="skip-link">본문으로 바로가기</a>
@@ -1688,6 +1742,7 @@ export const BandWorkspace = ({
                         isServerOwner={isServerOwner}
                         focusTarget={focusTarget}
                         externalAddTrigger={songAddTrigger}
+                        onConsumeAddTrigger={() => setSongAddTrigger(0)}
                         onRequestAddSong={(openFn) => requireAuth('곡 추천 올리기', openFn)}
                         onAddSong={handleAddSong}
                         onDeleteSong={handleDeleteSong}
@@ -1755,6 +1810,8 @@ export const BandWorkspace = ({
                     </button>
                 </div>
             </footer>
+        </div>
+        </PullToRefresh>
 
             {!activeModal && !tempRes && !authPrompt && (
                 <>
@@ -1776,21 +1833,16 @@ export const BandWorkspace = ({
             <FloatingChatWidget
                 serverName={server.name}
                 ownerName={ownerName}
-                isServerOwner={isServerOwner}
                 currentView={currentView}
                 selectedDate={selectedResDate}
                 messages={allChatMessages}
                 chatReadMap={chatReadMap}
-                memberNames={memberNames}
                 unreadCount={unreadChatCount}
                 currentUserName={currentUser?.name || ''}
                 liftedForFab={currentView === 'schedule' || currentView === 'songs' || currentView === 'notices'}
                 liftedForPlayer={isPlayerOpen}
                 onSendMessage={handleSendMessage}
-                onMarkRead={() => {
-                    const latestTime = allChatMessages.reduce((max, m) => Math.max(max, Number(m.time) || 0), 0);
-                    markChatRead(Math.max(Date.now(), latestTime));
-                }}
+                onMarkRead={handleMarkLatestChatRead}
                 onOpenFullChat={() => navigateTo('chat')}
             />
 
@@ -1922,7 +1974,6 @@ export const BandWorkspace = ({
                     }}
                 />
             )}
-        </div>
-        </PullToRefresh>
+        </>
     );
 };

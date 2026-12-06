@@ -99,8 +99,8 @@ export const HomeView = React.memo(({
                 <ServerAvatar
                     server={server}
                     size="xl"
-                    editable={Boolean(onOpenServerSettings)}
-                    onClick={onOpenServerSettings}
+                    editable={Boolean(onOpenServerSettings && (!ownerName || isServerOwner))}
+                    onClick={onOpenServerSettings && (!ownerName || isServerOwner) ? onOpenServerSettings : undefined}
                 />
 
                 <div className="min-w-0 flex-1 min-h-[112px] sm:min-h-[134px] flex flex-col justify-between items-start text-left py-0.5">

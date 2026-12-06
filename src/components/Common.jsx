@@ -76,6 +76,8 @@ export const LinkifiedText = React.memo(({ text, className = '' }) => {
     );
 });
 
+const activeModalStack = [];
+
 export const ModalLayout = ({ title, description, onClose, children, footer }) => {
     const dialogRef = useRef(null);
     const onCloseRef = useRef(onClose);
@@ -84,6 +86,7 @@ export const ModalLayout = ({ title, description, onClose, children, footer }) =
     useEffect(() => {
         const previousFocus = document.activeElement;
         const container = dialogRef.current;
+        if (container) activeModalStack.push(container);
 
         const getFocusable = () => {
             if (!container) return [];
@@ -101,7 +104,9 @@ export const ModalLayout = ({ title, description, onClose, children, footer }) =
         }, 10);
 
         const handleKeyDown = (e) => {
+            if (activeModalStack[activeModalStack.length - 1] !== container) return;
             if (e.key === 'Escape') {
+                e.stopPropagation();
                 onCloseRef.current();
                 return;
             }
@@ -123,6 +128,8 @@ export const ModalLayout = ({ title, description, onClose, children, footer }) =
         window.addEventListener('keydown', handleKeyDown);
         return () => {
             clearTimeout(focusTimer);
+            const idx = activeModalStack.indexOf(container);
+            if (idx !== -1) activeModalStack.splice(idx, 1);
             window.removeEventListener('keydown', handleKeyDown);
             if (previousFocus && typeof previousFocus.focus === 'function') {
                 previousFocus.focus();

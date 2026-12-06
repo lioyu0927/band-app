@@ -21,6 +21,7 @@ const parseSafe = (raw, initialValue) => {
 
 export const useStorage = (key, initialValue, { syncTabs = true } = {}) => {
     const initialRef = useRef(initialValue);
+    const activeKeyRef = useRef(key);
     const [state, setState] = useState(() => {
         try {
             return parseSafe(localStorage.getItem(key), initialValue);
@@ -29,7 +30,17 @@ export const useStorage = (key, initialValue, { syncTabs = true } = {}) => {
         }
     });
 
+    // key가 동적으로 바뀌면 이전 key 값을 새 key에 덮어쓰지 않고 새 key 값을 먼저 로드
     useEffect(() => {
+        if (activeKeyRef.current !== key) {
+            activeKeyRef.current = key;
+            try {
+                setState(parseSafe(localStorage.getItem(key), initialRef.current));
+            } catch {
+                setState(initialRef.current);
+            }
+            return;
+        }
         try {
             const serialized = JSON.stringify(state);
             if (localStorage.getItem(key) !== serialized) {

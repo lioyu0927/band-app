@@ -211,13 +211,14 @@ export const App = () => {
                 const localProfiles = serverProfilesRef.current || {};
                 const mergedProfiles = { ...localProfiles };
                 Object.entries(remoteMetaProfiles).forEach(([sid, prof]) => {
+                    // 원격 메타가 존재하면 빈 배열/빈 문자열 해제 상태도 그대로 반영 (강퇴 해제·즐겨찾기 전체 삭제 복원 방지)
                     mergedProfiles[sid] = {
-                        avatarUrl: prof.avatarUrl || localProfiles[sid]?.avatarUrl || '',
-                        description: prof.description || localProfiles[sid]?.description || '',
-                        ownerName: prof.ownerName || localProfiles[sid]?.ownerName || '',
-                        kickedMembers: prof.kickedMembers.length > 0 ? prof.kickedMembers : (localProfiles[sid]?.kickedMembers || []),
-                        favoriteStudios: prof.favoriteStudios.length > 0 ? prof.favoriteStudios : (localProfiles[sid]?.favoriteStudios || []),
-                        defaultAccount: prof.defaultAccount || localProfiles[sid]?.defaultAccount || null
+                        avatarUrl: prof.avatarUrl,
+                        description: prof.description,
+                        ownerName: prof.ownerName,
+                        kickedMembers: prof.kickedMembers,
+                        favoriteStudios: prof.favoriteStudios,
+                        defaultAccount: prof.defaultAccount
                     };
                 });
                 setServerProfiles(mergedProfiles);
@@ -407,14 +408,29 @@ export const App = () => {
             const sid = String(serverIdRaw || '');
             const srv = (serversRef.current || []).find(s => String(s.id) === sid) || { id: sid, name: '' };
             const jInfo = readJoinedServersMap()[sid];
+            const nowMs = Date.now();
             const fresh = derivedList.filter(item => item?.id && !seenLiveNotifIdsRef.current.has(String(item.id)));
             derivedList.forEach(item => {
                 if (item?.id) seenLiveNotifIdsRef.current.add(String(item.id));
             });
-            setRawNotifItems(prev => [...derivedList, ...prev]);
+            setRawNotifItems(prev => {
+                const map = new Map();
+                [...derivedList, ...prev].forEach(it => {
+                    if (!it?.id) return;
+                    const existing = map.get(it.id);
+                    if (!existing) {
+                        map.set(it.id, it);
+                    } else if (!existing.commentId && it.commentId) {
+                        map.set(it.id, { ...existing, commentId: it.commentId });
+                    }
+                });
+                return Array.from(map.values()).slice(0, 300);
+            });
 
-            if (fresh.length > 0 && jInfo && !jInfo.muted) {
-                const newest = [...fresh].sort((a, b) => b.createdAt - a.createdAt)[0];
+            // 최근 30초 내 새로 작성된 이벤트만 라이브 토스트/푸시 발행 (옛날 곡 좋아요 시 과거 댓글 알림 오발 방지)
+            const recentFresh = fresh.filter(item => Math.abs(nowMs - (Number(item.createdAt) || 0)) < 30000);
+            if (recentFresh.length > 0 && jInfo && !jInfo.muted) {
+                const newest = [...recentFresh].sort((a, b) => b.createdAt - a.createdAt)[0];
                 if (newest && newest.actor && newest.actor !== jInfo.userName) {
                     const sName = srv.name || jInfo.serverName || '밴드 서버';
                     const meta = getNotificationMeta(newest.type);
@@ -428,6 +444,13 @@ export const App = () => {
         const contentChannel = supabaseClient
             .channel('band-joined-content-live')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'notices' }, (payload) => {
+                if (payload.eventType === 'DELETE') {
+                    const delId = payload.old?.id;
+                    if (delId) {
+                        setRawNotifItems(prev => prev.filter(it => !(it.targetView === 'notices' && String(it.targetId) === String(delId))));
+                    }
+                    return;
+                }
                 const row = payload.new;
                 if (!row || !joinedSet.has(String(row.server_id || ''))) return;
                 const srv = (serversRef.current || []).find(s => String(s.id) === String(row.server_id)) || { id: row.server_id, name: '' };
@@ -619,7 +642,7 @@ export const App = () => {
     const handleEnterServer = useCallback((srv, { bypassPasscode = false } = {}) => {
         if (!srv) return;
         const targetPath = helpers.buildServerPath(srv, 'home');
-        const locked = Boolean(srv.isLocked || srv.passcodeHash);
+        const locked = Boolean(srv.isLocked || srv.passcodeHash || srv.passcode_hash);
         if (locked && !bypassPasscode && !isServerUnlocked(srv.id)) {
             setPendingPasscodeTarget({ server: srv, targetPath });
             return;
@@ -647,12 +670,15 @@ export const App = () => {
             return { error: '서버 입장 비밀번호가 일치하지 않습니다.' };
         }
         markServerUnlocked(srv.id);
-        const targetPath = pendingPasscodeTarget?.server?.id === srv.id
-            ? pendingPasscodeTarget.targetPath
-            : pathname;
+        const pendingMatch = pendingPasscodeTarget?.server?.id === srv.id ? pendingPasscodeTarget : null;
+        const targetPath = pendingMatch ? pendingMatch.targetPath : pathname;
+        const pendingFocus = pendingMatch?.focusTarget || null;
         setPendingPasscodeTarget(null);
         if (targetPath && window.location.pathname !== targetPath) {
             navigatePath(targetPath);
+        }
+        if (pendingFocus) {
+            setFocusTarget({ ...pendingFocus, ts: Date.now() });
         }
         trafficTracker.track('server_enter', {
             serverId: srv.id,
@@ -684,11 +710,21 @@ export const App = () => {
         const cleanAvatar = security.sanitizeAvatarUrl(avatarUrl || '');
         const cleanDesc = security.clampText((description || '').trim(), 160);
         const sid = String(serverId);
+        const currentSrv = (serversRef.current || []).find(s => String(s.id) === sid);
+        const prevProf = serverProfilesRef.current?.[sid] || {};
+        const nextProf = {
+            ownerName: currentSrv?.ownerName ?? prevProf.ownerName ?? '',
+            kickedMembers: currentSrv?.kickedMembers ?? prevProf.kickedMembers ?? [],
+            favoriteStudios: currentSrv?.favoriteStudios ?? prevProf.favoriteStudios ?? [],
+            defaultAccount: currentSrv?.defaultAccount ?? prevProf.defaultAccount ?? null,
+            avatarUrl: cleanAvatar,
+            description: cleanDesc
+        };
 
         setServers(prev => prev.map(s => String(s.id) === sid ? { ...s, name: cleanName, avatarUrl: cleanAvatar, description: cleanDesc } : s));
         setServerProfiles(prev => ({
             ...prev,
-            [sid]: { ...(prev[sid] || {}), avatarUrl: cleanAvatar, description: cleanDesc }
+            [sid]: nextProf
         }));
 
         if (supabaseClient) {
@@ -705,7 +741,7 @@ export const App = () => {
                 } else {
                     await supabaseClient.from('servers').update({ name: cleanName }).eq('id', sid);
                 }
-                await persistServerMetaFallback({ id: sid, name: cleanName, avatarUrl: cleanAvatar, description: cleanDesc });
+                await persistServerMetaFallback({ id: sid, name: cleanName, ...nextProf });
             } catch {}
         }
 
@@ -724,9 +760,12 @@ export const App = () => {
         const currentSrv = (serversRef.current || []).find(s => String(s.id) === sid);
         const prevProf = serverProfilesRef.current?.[sid] || {};
         const nextProf = {
-            ...prevProf,
             avatarUrl: currentSrv?.avatarUrl ?? prevProf.avatarUrl ?? '',
             description: currentSrv?.description ?? prevProf.description ?? '',
+            ownerName: currentSrv?.ownerName ?? prevProf.ownerName ?? '',
+            kickedMembers: currentSrv?.kickedMembers ?? prevProf.kickedMembers ?? [],
+            favoriteStudios: currentSrv?.favoriteStudios ?? prevProf.favoriteStudios ?? [],
+            defaultAccount: currentSrv?.defaultAccount ?? prevProf.defaultAccount ?? null,
             ...patch
         };
         setServerProfiles(prev => ({ ...prev, [sid]: nextProf }));
@@ -779,13 +818,14 @@ export const App = () => {
         const view = item.targetView === 'songs' ? 'songs' : 'notices';
         const targetPath = helpers.buildServerPath(targetSrv, view);
         const locked = Boolean(targetSrv.isLocked || targetSrv.passcodeHash);
+        const nextFocus = { view, targetId: item.targetId, commentId: item.commentId || '', ts: Date.now() };
         if (locked && !isServerUnlocked(targetSrv.id)) {
-            setPendingPasscodeTarget({ server: targetSrv, targetPath });
+            setPendingPasscodeTarget({ server: targetSrv, targetPath, focusTarget: nextFocus });
             return;
         }
         setIsAdminOpen(false);
         navigatePath(targetPath);
-        setFocusTarget({ view, targetId: item.targetId, commentId: item.commentId || '', ts: Date.now() });
+        setFocusTarget(nextFocus);
         trafficTracker.track('notification_click', {
             serverId: targetSrv.id,
             path: targetPath,
@@ -795,36 +835,52 @@ export const App = () => {
     }, [readNotifIds, isServerUnlocked, navigatePath, addToast]);
 
     const handlePurgeServer = useCallback(async (serverId, serverName = '') => {
-        setServers(prev => prev.filter(s => String(s.id) !== String(serverId)));
+        const sid = String(serverId);
+        setServers(prev => prev.filter(s => String(s.id) !== sid));
+        setServerProfiles(prev => {
+            if (!prev || !(sid in prev)) return prev;
+            const copy = { ...prev };
+            delete copy[sid];
+            return copy;
+        });
+        setRawNotifItems(prev => prev.filter(it => String(it.serverId) !== sid));
         clearServerUnlocked(serverId);
-        if (matchedServer && String(matchedServer.id) === String(serverId)) {
+        if (matchedServer && String(matchedServer.id) === sid) {
             navigatePath('/', { replace: true });
         }
 
         try {
-            const p = `band_s_${serverId}_`;
+            const p = `band_s_${sid}_`;
             const keysToRemove = [];
             for (let i = 0; i < localStorage.length; i++) {
                 const k = localStorage.key(i);
                 if (k && k.startsWith(p)) keysToRemove.push(k);
             }
             keysToRemove.forEach(k => localStorage.removeItem(k));
+            const joined = readJoinedServersMap();
+            if (joined && sid in joined) {
+                delete joined[sid];
+                localStorage.setItem('band_joined_servers', JSON.stringify(joined));
+                setJoinedMap({ ...joined });
+            }
         } catch {}
 
         if (supabaseClient) {
-            const sid = String(serverId);
             await Promise.allSettled([
                 supabaseClient.from('servers').delete().eq('id', sid),
                 supabaseClient.from('server_members').delete().eq('server_id', sid),
                 supabaseClient.from('reservations').delete().eq('server_id', sid),
                 supabaseClient.from('coordinations').delete().eq('server_id', sid),
+                supabaseClient.from('coordinations').delete().eq('id', `srvmeta-${sid}`),
+                supabaseClient.from('coordinations').delete().eq('server_id', '__chat_reads__').eq('name', sid),
                 supabaseClient.from('songs').delete().eq('server_id', sid),
                 supabaseClient.from('notices').delete().eq('server_id', sid),
-                supabaseClient.from('messages').delete().eq('server_id', sid)
+                supabaseClient.from('messages').delete().eq('server_id', sid),
+                supabaseClient.from('notifications').delete().eq('server_id', sid)
             ]);
         }
         addToast(`'${serverName || serverId}' 서버와 관련 데이터가 삭제되었습니다.`);
-    }, [matchedServer, clearServerUnlocked, navigatePath, setServers, addToast]);
+    }, [matchedServer, clearServerUnlocked, navigatePath, setServers, setServerProfiles, addToast]);
 
     const handleOpenAdmin = useCallback(() => {
         setIsAdminOpen(true);

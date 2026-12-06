@@ -116,7 +116,7 @@ async function searchNaver(query, clientId, clientSecret, signal) {
 
 module.exports = async function handler(req, res) {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300');
+    res.setHeader('Cache-Control', 'no-store');
 
     if (req.method && req.method !== 'GET') {
         res.statusCode = 405;
@@ -171,6 +171,7 @@ module.exports = async function handler(req, res) {
     const cacheKey = `${hasKakao ? 'kakao' : 'naver'}:${query.toLowerCase()}${coordTag}`;
     const cached = getCached(cacheKey);
     if (cached) {
+        res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300');
         res.statusCode = 200;
         return res.end(JSON.stringify({ results: cached, configured: true, source: 'cache' }));
     }
@@ -178,20 +179,33 @@ module.exports = async function handler(req, res) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6500);
     try {
-        const result = hasKakao
-            ? await searchKakao(query, kakaoKey, controller.signal, coords)
-            : await searchNaver(query, naverClientId, naverClientSecret, controller.signal);
+        let result = null;
+        if (hasKakao) {
+            try {
+                result = await searchKakao(query, kakaoKey, controller.signal, coords);
+            } catch {
+                result = { ok: false, status: 502, results: [] };
+            }
+            if ((!result || !result.ok) && hasNaver) {
+                result = await searchNaver(query, naverClientId, naverClientSecret, controller.signal);
+            }
+        } else {
+            result = await searchNaver(query, naverClientId, naverClientSecret, controller.signal);
+        }
 
-        if (!result.ok) {
+        if (!result || !result.ok) {
             res.statusCode = 502;
             return res.end(JSON.stringify({
                 results: [],
                 configured: true,
-                error: `장소 검색 API 응답 오류 (HTTP ${result.status})`
+                error: `장소 검색 API 응답 오류 (HTTP ${result?.status || 502})`
             }));
         }
 
-        setCached(cacheKey, result.results);
+        if (result.results.length > 0) {
+            setCached(cacheKey, result.results);
+            res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300');
+        }
         res.statusCode = 200;
         return res.end(JSON.stringify({ results: result.results, configured: true, source: result.source }));
     } catch {

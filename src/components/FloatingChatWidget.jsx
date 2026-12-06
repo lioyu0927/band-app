@@ -25,6 +25,7 @@ export const FloatingChatWidget = React.memo(({
     const [bubblePos, setBubblePos] = useState({ side: 'right', bottomOffset: 0 });
     const scrollRef = useRef(null);
     const prevMsgCountRef = useRef(messages.length);
+    const previewTimerRef = useRef(null);
     const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, startOffset: 0 });
 
     const visibleMessages = useMemo(() => (messages || []).slice(-80), [messages]);
@@ -73,13 +74,16 @@ export const FloatingChatWidget = React.memo(({
             const latest = messages[messages.length - 1];
             if (!isOpen && currentView !== 'chat' && latest && latest.sender && latest.sender !== currentUserName) {
                 setPreviewToast(latest);
-                const t = setTimeout(() => setPreviewToast(null), 3200);
-                prevMsgCountRef.current = messages.length;
-                return () => clearTimeout(t);
+                if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+                previewTimerRef.current = setTimeout(() => setPreviewToast(null), 3200);
             }
         }
         prevMsgCountRef.current = messages.length;
     }, [messages, isOpen, currentView, currentUserName]);
+
+    useEffect(() => () => {
+        if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
+    }, []);
 
     if (currentView === 'chat') return null;
 
@@ -112,6 +116,8 @@ export const FloatingChatWidget = React.memo(({
         e.currentTarget.setPointerCapture?.(e.pointerId);
     };
 
+    const baseBottomPx = liftedForPlayer && liftedForFab ? 298 : liftedForPlayer ? 250 : liftedForFab ? 136 : 82;
+
     const handleBubblePointerMove = (e) => {
         const st = dragRef.current;
         if (!st.active) return;
@@ -119,7 +125,10 @@ export const FloatingChatWidget = React.memo(({
         const dy = e.clientY - st.startY;
         if (Math.hypot(dx, dy) > 6) st.moved = true;
         if (!st.moved) return;
-        const nextOffset = Math.max(-40, Math.min(260, st.startOffset - dy));
+        const maxBottom = Math.max(80, (window.innerHeight || 700) - 110);
+        const minOffset = 16 - baseBottomPx;
+        const maxOffset = Math.max(minOffset, maxBottom - baseBottomPx);
+        const nextOffset = Math.max(minOffset, Math.min(maxOffset, st.startOffset - dy));
         const nextSide = e.clientX < window.innerWidth / 2 ? 'left' : 'right';
         setBubblePos({ side: nextSide, bottomOffset: nextOffset });
     };
@@ -136,12 +145,17 @@ export const FloatingChatWidget = React.memo(({
         }
     };
 
-    const baseBottomPx = liftedForPlayer ? 250 : liftedForFab ? 136 : 82;
+    const handleBubblePointerCancel = () => {
+        dragRef.current.active = false;
+        dragRef.current.moved = false;
+    };
+
     const computedBottom = `calc(${Math.max(16, baseBottomPx + bubblePos.bottomOffset)}px + env(safe-area-inset-bottom, 0px))`;
 
     if (!isOpen) {
         return (
             <div
+                data-no-ptr="true"
                 className={`fixed z-[75] flex items-center gap-2 select-none ${bubblePos.side === 'left' ? 'left-4 flex-row-reverse' : 'right-4 flex-row'}`}
                 style={{ bottom: computedBottom }}
             >
@@ -160,7 +174,14 @@ export const FloatingChatWidget = React.memo(({
                     onPointerDown={handleBubblePointerDown}
                     onPointerMove={handleBubblePointerMove}
                     onPointerUp={handleBubblePointerUp}
-                    onPointerCancel={handleBubblePointerUp}
+                    onPointerCancel={handleBubblePointerCancel}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setPreviewToast(null);
+                            setIsOpen(true);
+                        }
+                    }}
                     aria-label={`실시간 채팅 열기${unreadCount > 0 ? ` (안 읽은 메시지 ${unreadCount}개)` : ''}`}
                     title="실시간 채팅 버블 (드래그 이동 · 클릭 열기)"
                     className="relative w-12 h-12 sm:w-13 sm:h-13 rounded-full bg-[#1D1D1F] hover:bg-[#333336] text-[#6EE7B7] shadow-xl shadow-black/20 border border-white/15 flex items-center justify-center transition-transform active:scale-95 touch-none cursor-grab active:cursor-grabbing"
@@ -178,6 +199,7 @@ export const FloatingChatWidget = React.memo(({
 
     return (
         <aside
+            data-no-ptr="true"
             aria-label="실시간 미니 채팅"
             className={`fixed z-[85] inset-x-2.5 sm:inset-x-auto sm:right-5 bottom-[calc(4.4rem+env(safe-area-inset-bottom,0px))] md:bottom-5 sm:w-[360px] flex flex-col rounded-2xl bg-white/95 backdrop-blur-2xl border border-black/[0.1] shadow-2xl shadow-black/[0.16] overflow-hidden animate-zoom-in ${
                 isTall ? 'h-[74dvh] sm:h-[560px]' : 'h-[45dvh] sm:h-[460px]'

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Icon } from './Icon.jsx';
 import { ModalLayout } from './Common.jsx';
 import { STYLES, helpers } from '../utils/helpers.js';
@@ -18,6 +18,7 @@ export const StudioFinderModal = ({
     const [isLocatingNearby, setIsLocatingNearby] = useState(false);
     const [naverMsg, setNaverMsg] = useState('');
     const [copiedId, setCopiedId] = useState(null);
+    const searchSeqRef = useRef(0);
     const [showAddForm, setShowAddForm] = useState(false);
     const [form, setForm] = useState({ name: '', room: '', hourlyRate: '20000', mapUrl: '' });
     const [error, setError] = useState('');
@@ -26,10 +27,12 @@ export const StudioFinderModal = ({
     const searchKeyword = q.includes('합주실') ? q : `${q} 합주실`;
 
     const runSearch = async (keyword, coords = null) => {
+        const reqId = ++searchSeqRef.current;
         setIsSearchingNaver(true);
         setNaverMsg('');
         try {
             const res = await helpers.searchStudiosNaver(keyword, coords);
+            if (reqId !== searchSeqRef.current) return;
             setNaverResults(res.results || []);
             if (!res.configured) {
                 setNaverMsg('지도 검색 API 키 설정 전입니다. 아래 카카오맵/네이버지도 버튼으로 바로 찾을 수 있어요.');
@@ -39,7 +42,7 @@ export const StudioFinderModal = ({
                 setNaverMsg('검색 결과가 없습니다.');
             }
         } finally {
-            setIsSearchingNaver(false);
+            if (reqId === searchSeqRef.current) setIsSearchingNaver(false);
         }
     };
 
@@ -67,31 +70,15 @@ export const StudioFinderModal = ({
 
     useEffect(() => {
         const trimmed = (regionQuery || '').trim();
-        if (trimmed.length < 2) return;
+        if (trimmed.length < 2) {
+            setNaverResults([]);
+            return;
+        }
         const kw = trimmed.includes('합주실') ? trimmed : `${trimmed} 합주실`;
-        let cancelled = false;
-        const timer = setTimeout(async () => {
-            setIsSearchingNaver(true);
-            setNaverMsg('');
-            try {
-                const res = await helpers.searchStudiosNaver(kw);
-                if (cancelled) return;
-                setNaverResults(res.results || []);
-                if (!res.configured) {
-                    setNaverMsg('지도 검색 API 키 설정 전입니다. 아래 카카오맵/네이버지도 버튼으로 바로 찾을 수 있어요.');
-                } else if (res.error) {
-                    setNaverMsg(res.error);
-                } else if ((res.results || []).length === 0) {
-                    setNaverMsg('검색 결과가 없습니다.');
-                }
-            } finally {
-                if (!cancelled) setIsSearchingNaver(false);
-            }
+        const timer = setTimeout(() => {
+            runSearch(kw);
         }, 350);
-        return () => {
-            cancelled = true;
-            clearTimeout(timer);
-        };
+        return () => clearTimeout(timer);
     }, [regionQuery]);
 
     const naverUrl = `https://map.naver.com/p/search/${encodeURIComponent(searchKeyword)}`;
@@ -441,7 +428,12 @@ export const SettlementModal = ({
     const [mode, setMode] = useState(existing?.mode || 'hourly'); // 'hourly' | 'total'
     const [hourlyRate, setHourlyRate] = useState(String(existing?.hourlyRate ?? matchedStudio?.hourlyRate ?? 20000));
     const [hours, setHours] = useState(String(existing?.hours ?? defaultHours));
-    const [directTotal, setDirectTotal] = useState(String(existing?.totalAmount ?? Math.round((matchedStudio?.hourlyRate ?? 20000) * defaultHours)));
+    const initialDirectTotal = existing
+        ? (existing.directTotal !== undefined
+            ? existing.directTotal
+            : Math.max(0, (Number(existing.totalAmount) || 0) - (Number(existing.extraCost) || 0)))
+        : Math.round((matchedStudio?.hourlyRate ?? 20000) * defaultHours);
+    const [directTotal, setDirectTotal] = useState(String(initialDirectTotal));
     const [extraCost, setExtraCost] = useState(String(existing?.extraCost ?? 0));
     const [roundMode, setRoundMode] = useState(existing?.roundMode || 'ceil100'); // 'exact' | 'ceil100'
     const [payer, setPayer] = useState(existing?.payer || defaultAccount?.holder || currentUserName || '');
@@ -527,6 +519,7 @@ export const SettlementModal = ({
             mode,
             hourlyRate: Math.max(0, Number(hourlyRate) || 0),
             hours: Math.max(0, Number(hours) || 0),
+            directTotal: Math.max(0, Number(directTotal) || 0),
             totalAmount,
             extraCost: Math.max(0, Number(extraCost) || 0),
             roundMode,

@@ -286,6 +286,7 @@ export const ReservationModal = ({
     const [isLocatingNearby, setIsLocatingNearby] = useState(false);
     const [studioSearchMsg, setStudioSearchMsg] = useState('');
     const [copiedStudioId, setCopiedStudioId] = useState(null);
+    const studioSearchSeqRef = useRef(0);
 
     const recentStudios = useMemo(() => {
         const favNames = new Set((favoriteStudios || []).map(f => (f.name || '').trim().toLowerCase()));
@@ -310,10 +311,12 @@ export const ReservationModal = ({
             setStudioSearchMsg('검색할 합주실 이름이나 지역을 입력해 주세요.');
             return;
         }
+        const reqId = ++studioSearchSeqRef.current;
         setIsSearchingStudio(true);
         setStudioSearchMsg('');
         try {
             const res = await helpers.searchStudiosNaver(q, coords);
+            if (reqId !== studioSearchSeqRef.current) return;
             setStudioResults(res.results || []);
             if (!res.configured) {
                 setStudioSearchMsg('지도 검색 API 키 설정 전입니다. 카카오맵으로 바로 찾거나 직접 입력할 수 있어요.');
@@ -323,7 +326,7 @@ export const ReservationModal = ({
                 setStudioSearchMsg('검색 결과가 없습니다. 다른 키워드로 시도하거나 직접 입력해 주세요.');
             }
         } finally {
-            setIsSearchingStudio(false);
+            if (reqId === studioSearchSeqRef.current) setIsSearchingStudio(false);
         }
     };
 
@@ -351,30 +354,15 @@ export const ReservationModal = ({
 
     useEffect(() => {
         const q = studioQuery.trim();
+        if (q.length === 0) {
+            setStudioResults([]);
+            return;
+        }
         if (q.length < 2) return;
-        let cancelled = false;
-        const timer = setTimeout(async () => {
-            setIsSearchingStudio(true);
-            setStudioSearchMsg('');
-            try {
-                const res = await helpers.searchStudiosNaver(q);
-                if (cancelled) return;
-                setStudioResults(res.results || []);
-                if (!res.configured) {
-                    setStudioSearchMsg('지도 검색 API 키 설정 전입니다. 카카오맵으로 바로 찾거나 직접 입력할 수 있어요.');
-                } else if (res.error) {
-                    setStudioSearchMsg(res.error);
-                } else if ((res.results || []).length === 0) {
-                    setStudioSearchMsg('검색 결과가 없습니다.');
-                }
-            } finally {
-                if (!cancelled) setIsSearchingStudio(false);
-            }
+        const timer = setTimeout(() => {
+            runStudioSearch(q);
         }, 350);
-        return () => {
-            cancelled = true;
-            clearTimeout(timer);
-        };
+        return () => clearTimeout(timer);
     }, [studioQuery]);
 
     const conflicts = useMemo(
@@ -1164,7 +1152,7 @@ export const ServerProfileModal = ({ server, onSave, onClose }) => {
             const res = await onSave({
                 name: cleanName,
                 avatarUrl: security.sanitizeAvatarUrl(avatarUrl),
-                description: ''
+                description: server?.description || ''
             });
             if (res && res.error) {
                 setError(res.error);

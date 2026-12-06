@@ -143,15 +143,18 @@ export const AppleGlobalNav = React.memo(({
                 </nav>
 
                 {/* 우측: 알림, 링크 공유, 참여자 목록, 내 아이디, 의견함 */}
-                <div ref={popoverRef} className="relative flex items-center gap-1 sm:gap-1.5 shrink-0">
-                    <NotificationCenter
-                        notifications={notifications}
-                        unreadCount={unreadNotifCount}
-                        joinedServers={joinedServers}
-                        onSelectNotification={onSelectNotification}
-                        onMarkAllRead={onMarkAllNotifsRead}
-                        onToggleMuteServer={onToggleMuteServer}
-                    />
+                <div className="relative flex items-center gap-1 sm:gap-1.5 shrink-0">
+                    <div onClick={() => setOpenPopover(null)}>
+                        <NotificationCenter
+                            notifications={notifications}
+                            unreadCount={unreadNotifCount}
+                            joinedServers={joinedServers}
+                            onSelectNotification={onSelectNotification}
+                            onMarkAllRead={onMarkAllNotifsRead}
+                            onToggleMuteServer={onToggleMuteServer}
+                        />
+                    </div>
+                    <div ref={popoverRef} className="relative flex items-center gap-1 sm:gap-1.5 shrink-0">
 
                     {onOpenShareModal && (
                         <button
@@ -275,6 +278,7 @@ export const AppleGlobalNav = React.memo(({
                             </button>
                         </div>
                     )}
+                    </div>
                 </div>
             </div>
         </header>

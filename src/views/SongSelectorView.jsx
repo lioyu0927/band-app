@@ -29,6 +29,7 @@ export const SongSelectorView = React.memo(({
     isServerOwner = false,
     focusTarget = null,
     externalAddTrigger = 0,
+    onConsumeAddTrigger,
     onRequestAddSong,
     onAddSong,
     onDeleteSong,
@@ -53,6 +54,7 @@ export const SongSelectorView = React.memo(({
     const [volume, setVolume] = useState(0.8);
     const [isMuted, setIsMuted] = useState(false);
     const audioRef = useRef(null);
+    const heartPopTimerRef = useRef(null);
     const playRequestIdRef = useRef(0);
 
     const sortedSongs = useMemo(() => {
@@ -161,8 +163,13 @@ export const SongSelectorView = React.memo(({
             if (isPlaying) {
                 audioRef.current.pause();
                 setIsPlaying(false);
+            } else if (audioError) {
+                setAudioError('');
+                playSongObject(song);
             } else {
-                audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {});
+                audioRef.current.play().then(() => { setIsPlaying(true); setAudioError(''); }).catch(() => {
+                    playSongObject(song);
+                });
             }
             return;
         }
@@ -238,8 +245,15 @@ export const SongSelectorView = React.memo(({
     }, [currentUser, onRequestAddSong, isPlaying]);
 
     useEffect(() => {
-        if (externalAddTrigger > 0) openAddModal();
+        if (externalAddTrigger > 0) {
+            openAddModal();
+            if (onConsumeAddTrigger) onConsumeAddTrigger();
+        }
     }, [externalAddTrigger]);
+
+    useEffect(() => () => {
+        if (heartPopTimerRef.current) clearTimeout(heartPopTimerRef.current);
+    }, []);
 
     useEffect(() => {
         if (!focusTarget || focusTarget.view !== 'songs' || !focusTarget.targetId) return;
@@ -369,7 +383,8 @@ export const SongSelectorView = React.memo(({
                                             type="button"
                                             onClick={() => {
                                                 setHeartPopId(song.id);
-                                                setTimeout(() => setHeartPopId(null), 400);
+                                                if (heartPopTimerRef.current) clearTimeout(heartPopTimerRef.current);
+                                                heartPopTimerRef.current = setTimeout(() => setHeartPopId(null), 400);
                                                 onToggleLike(song.id);
                                             }}
                                             aria-pressed={isLiked}

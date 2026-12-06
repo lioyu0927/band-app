@@ -85,7 +85,7 @@ const setCached = (key, results) => {
 
 module.exports = async function handler(req, res) {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300');
+    res.setHeader('Cache-Control', 'no-store');
 
     if (req.method && req.method !== 'GET') {
         res.statusCode = 405;
@@ -116,6 +116,7 @@ module.exports = async function handler(req, res) {
     const cacheKey = `${term.toLowerCase()}::${limit}`;
     const cached = getCached(cacheKey);
     if (cached) {
+        res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300');
         res.statusCode = 200;
         return res.end(JSON.stringify({ results: cached, source: 'cache' }));
     }
@@ -154,6 +155,7 @@ module.exports = async function handler(req, res) {
 
     if (results.length > 0) {
         setCached(cacheKey, results);
+        res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300');
         res.statusCode = 200;
         return res.end(JSON.stringify({ results, source }));
     }
