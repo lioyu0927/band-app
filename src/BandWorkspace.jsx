@@ -104,6 +104,10 @@ export const BandWorkspace = ({
     latestUserRef.current = currentUser;
     const guestUsersRef = useRef(guestUsers);
     guestUsersRef.current = guestUsers;
+    const noticesRef = useRef(notices);
+    noticesRef.current = notices;
+    const songsRef = useRef(songs);
+    songsRef.current = songs;
     const membersDbDisabledRef = useRef(false);
     const songsCommentsMissingRef = useRef(false);
     const prevViewRef = useRef(null);
@@ -906,29 +910,27 @@ export const BandWorkspace = ({
                 parentId: replyTarget?.parentId ? String(replyTarget.parentId) : null,
                 replyTo: replyTarget?.replyTo ? security.clampText(replyTarget.replyTo, 30) : ''
             };
-            let updatedSong = null;
-            setSongs(prev => prev.map(s => {
-                if (String(s.id) !== String(songId)) return s;
-                const nextComments = [...(Array.isArray(s.comments) ? s.comments : []), newComment];
-                updatedSong = { ...s, comments: nextComments };
-                return updatedSong;
-            }));
-            if (updatedSong) {
-                persistSongRow(updatedSong);
-                emitServerNotification({
-                    id: `sc:${updatedSong.id}:${newComment.id}`,
-                    serverId,
-                    serverName: server.name,
-                    type: replyTarget ? 'song_reply' : 'song_comment',
-                    actor: user.name,
-                    targetUser: replyTarget?.replyTo || updatedSong.recommendedBy || '',
-                    targetView: 'songs',
-                    targetId: String(updatedSong.id),
-                    title: updatedSong.artist ? `${updatedSong.title} - ${updatedSong.artist}` : updatedSong.title,
-                    preview: text,
-                    createdAt: newComment.time
-                });
-            }
+            const currentSong = (songsRef.current || []).find(s => String(s.id) === String(songId));
+            if (!currentSong) return;
+            const updatedSong = {
+                ...currentSong,
+                comments: [...(Array.isArray(currentSong.comments) ? currentSong.comments : []), newComment]
+            };
+            setSongs(prev => prev.map(s => String(s.id) === String(songId) ? updatedSong : s));
+            persistSongRow(updatedSong);
+            emitServerNotification({
+                id: `sc:${updatedSong.id}:${newComment.id}`,
+                serverId,
+                serverName: server.name,
+                type: replyTarget ? 'song_reply' : 'song_comment',
+                actor: user.name,
+                targetUser: replyTarget?.replyTo || updatedSong.recommendedBy || '',
+                targetView: 'songs',
+                targetId: String(updatedSong.id),
+                title: updatedSong.artist ? `${updatedSong.title} - ${updatedSong.artist}` : updatedSong.title,
+                preview: text,
+                createdAt: newComment.time
+            });
             if (typeof onSuccess === 'function') onSuccess();
             addToast(replyTarget ? '답글이 등록되었습니다.' : '곡에 댓글이 등록되었습니다.');
         });
@@ -1108,33 +1110,31 @@ export const BandWorkspace = ({
                 parentId: replyTarget?.parentId ? String(replyTarget.parentId) : null,
                 replyTo: replyTarget?.replyTo ? security.clampText(replyTarget.replyTo, 30) : ''
             };
-            let updatedNotice = null;
-            setNotices(prev => prev.map(n => {
-                if (String(n.id) !== String(noticeId)) return n;
-                const nextComments = [...(n.comments || []), newComment];
-                updatedNotice = { ...n, comments: nextComments };
-                return updatedNotice;
-            }));
-            if (updatedNotice && supabaseClient) {
+            const currentNotice = (noticesRef.current || []).find(n => String(n.id) === String(noticeId));
+            if (!currentNotice) return;
+            const updatedNotice = {
+                ...currentNotice,
+                comments: [...(Array.isArray(currentNotice.comments) ? currentNotice.comments : []), newComment]
+            };
+            setNotices(prev => prev.map(n => String(n.id) === String(noticeId) ? updatedNotice : n));
+            if (supabaseClient) {
                 Promise.resolve(
                     supabaseClient.from('notices').upsert([dbMappers.fromNotice(updatedNotice, serverId)])
                 ).catch(() => {});
             }
-            if (updatedNotice) {
-                emitServerNotification({
-                    id: `nc:${updatedNotice.id}:${newComment.id}`,
-                    serverId,
-                    serverName: server.name,
-                    type: replyTarget ? 'notice_reply' : 'notice_comment',
-                    actor: user.name,
-                    targetUser: replyTarget?.replyTo || updatedNotice.author || '',
-                    targetView: 'notices',
-                    targetId: String(updatedNotice.id),
-                    title: updatedNotice.title,
-                    preview: text,
-                    createdAt: newComment.time
-                });
-            }
+            emitServerNotification({
+                id: `nc:${updatedNotice.id}:${newComment.id}`,
+                serverId,
+                serverName: server.name,
+                type: replyTarget ? 'notice_reply' : 'notice_comment',
+                actor: user.name,
+                targetUser: replyTarget?.replyTo || updatedNotice.author || '',
+                targetView: 'notices',
+                targetId: String(updatedNotice.id),
+                title: updatedNotice.title,
+                preview: text,
+                createdAt: newComment.time
+            });
             if (typeof onSuccess === 'function') onSuccess();
             addToast(replyTarget ? '답글이 등록되었습니다.' : '댓글이 등록되었습니다.');
         });

@@ -127,7 +127,7 @@ export const registerServerParticipation = (server, userName = '') => {
 
     const baseline = readNotifBaselineMap();
     if (!baseline[sid]) {
-        baseline[sid] = Date.now() - 60000;
+        baseline[sid] = Date.now() - 24 * 60 * 60 * 1000;
         writeNotifBaselineMap(baseline);
     }
     window.dispatchEvent(new CustomEvent('band-joined-servers-updated'));
@@ -176,7 +176,7 @@ export const syncJoinedServersFromStorage = (servers = []) => {
         }
 
         if (map[sid] && !baseline[sid]) {
-            baseline[sid] = Date.now() - 60000;
+            baseline[sid] = Date.now() - 24 * 60 * 60 * 1000;
             baselineChanged = true;
         }
     });

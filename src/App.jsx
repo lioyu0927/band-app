@@ -96,6 +96,7 @@ export const App = () => {
     const serverProfilesRef = useRef(serverProfiles);
     serverProfilesRef.current = serverProfiles;
     const serverColsMissingRef = useRef(false);
+    const seenLiveNotifIdsRef = useRef(new Set());
 
     const markServerUnlocked = useCallback((serverId) => {
         const idStr = String(serverId);
@@ -362,6 +363,9 @@ export const App = () => {
             } catch {}
         }
 
+        collected.forEach(it => {
+            if (it?.id) seenLiveNotifIdsRef.current.add(String(it.id));
+        });
         setRawNotifItems(collected);
     }, []);
 
@@ -398,42 +402,49 @@ export const App = () => {
         if (joinedIds.length === 0) return;
         const joinedSet = new Set(joinedIds);
 
-        const notifChannel = supabaseClient
-            .channel('band-joined-notifications-live')
+        const handleIncomingDerived = (serverIdRaw, derivedList) => {
+            if (!Array.isArray(derivedList) || derivedList.length === 0) return;
+            const sid = String(serverIdRaw || '');
+            const srv = (serversRef.current || []).find(s => String(s.id) === sid) || { id: sid, name: '' };
+            const jInfo = readJoinedServersMap()[sid];
+            const fresh = derivedList.filter(item => item?.id && !seenLiveNotifIdsRef.current.has(String(item.id)));
+            derivedList.forEach(item => {
+                if (item?.id) seenLiveNotifIdsRef.current.add(String(item.id));
+            });
+            setRawNotifItems(prev => [...derivedList, ...prev]);
+
+            if (fresh.length > 0 && jInfo && !jInfo.muted) {
+                const newest = [...fresh].sort((a, b) => b.createdAt - a.createdAt)[0];
+                if (newest && newest.actor && newest.actor !== jInfo.userName) {
+                    const sName = srv.name || jInfo.serverName || '밴드 서버';
+                    const meta = getNotificationMeta(newest.type);
+                    addToast(`[${sName}] ${newest.actor}: ${meta.label}`);
+                    maybeTriggerBrowserNotification({ ...newest, serverName: sName });
+                }
+            }
+        };
+
+        // notices / songs 전용 Realtime 채널 (notifications 테이블 미생성 환경에서도 안정 동작 보장)
+        const contentChannel = supabaseClient
+            .channel('band-joined-content-live')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'notices' }, (payload) => {
                 const row = payload.new;
                 if (!row || !joinedSet.has(String(row.server_id || ''))) return;
                 const srv = (serversRef.current || []).find(s => String(s.id) === String(row.server_id)) || { id: row.server_id, name: '' };
                 const derived = deriveNotificationsFromWorkspace({ server: srv, notices: [row], songs: [] });
-                if (derived.length > 0) {
-                    setRawNotifItems(prev => [...derived, ...prev]);
-                    const latest = [...derived].sort((a, b) => b.createdAt - a.createdAt)[0];
-                    const jInfo = readJoinedServersMap()[String(row.server_id)];
-                    if (latest && jInfo && !jInfo.muted && latest.actor && latest.actor !== jInfo.userName) {
-                        const meta = getNotificationMeta(latest.type);
-                        addToast(`[${srv.name || jInfo.serverName}] ${latest.actor}: ${meta.label}`);
-                        maybeTriggerBrowserNotification({ ...latest, serverName: srv.name || jInfo.serverName });
-                    }
-                }
+                handleIncomingDerived(row.server_id, derived);
             })
             .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'songs' }, (payload) => {
                 const row = payload.new;
                 if (!row || !joinedSet.has(String(row.server_id || ''))) return;
                 const srv = (serversRef.current || []).find(s => String(s.id) === String(row.server_id)) || { id: row.server_id, name: '' };
                 const derived = deriveNotificationsFromWorkspace({ server: srv, notices: [], songs: [row] });
-                if (derived.length > 0) {
-                    setRawNotifItems(prev => [...derived, ...prev]);
-                }
-            })
-            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications' }, (payload) => {
-                const row = payload.new;
-                if (!row || !joinedSet.has(String(row.server_id || ''))) return;
-                setRawNotifItems(prev => [row, ...prev]);
+                handleIncomingDerived(row.server_id, derived);
             })
             .subscribe();
 
         return () => {
-            supabaseClient.removeChannel(notifChannel);
+            supabaseClient.removeChannel(contentChannel);
         };
     }, [Object.keys(joinedMap || {}).join(','), addToast]);
 

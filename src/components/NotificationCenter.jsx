@@ -16,6 +16,7 @@ export const NotificationCenter = React.memo(({
     const [filterTab, setFilterTab] = useState('all'); // 'all' | 'for_me' | 'posts' | 'comments'
     const [showSettings, setShowSettings] = useState(false);
     const [browserNotif, setBrowserNotif] = useState(() => getBrowserNotifEnabled());
+    const [browserNotifMsg, setBrowserNotifMsg] = useState('');
     const containerRef = useRef(null);
 
     useEffect(() => {
@@ -46,12 +47,18 @@ export const NotificationCenter = React.memo(({
     }, [notifications, filterTab]);
 
     const handleToggleBrowserNotif = async () => {
+        setBrowserNotifMsg('');
         if (browserNotif) {
             setBrowserNotifEnabled(false);
             setBrowserNotif(false);
             return;
         }
         if (typeof window === 'undefined' || !('Notification' in window)) {
+            setBrowserNotifMsg('현재 브라우저에서는 푸시 알림을 지원하지 않습니다.');
+            return;
+        }
+        if (Notification.permission === 'denied') {
+            setBrowserNotifMsg('브라우저 설정에서 이 사이트의 알림 권한을 허용해 주세요.');
             return;
         }
         if (Notification.permission === 'granted') {
@@ -64,7 +71,10 @@ export const NotificationCenter = React.memo(({
             const ok = perm === 'granted';
             setBrowserNotifEnabled(ok);
             setBrowserNotif(ok);
-        } catch {}
+            if (!ok) setBrowserNotifMsg('알림 권한이 거부되었습니다.');
+        } catch {
+            setBrowserNotifMsg('알림 권한 요청에 실패했습니다.');
+        }
     };
 
     const filterTabs = [
@@ -100,7 +110,7 @@ export const NotificationCenter = React.memo(({
             </button>
 
             {isOpen && (
-                <div className="fixed sm:absolute inset-x-3 sm:inset-x-auto sm:right-0 top-14 sm:top-[calc(100%+8px)] sm:w-96 rounded-2xl bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-2xl shadow-black/[0.12] z-[90] animate-zoom-in overflow-hidden">
+                <div className="absolute right-0 top-[calc(100%+8px)] w-[min(22rem,calc(100vw-1.5rem))] sm:w-96 rounded-2xl bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-2xl shadow-black/[0.12] z-[90] animate-zoom-in overflow-hidden">
                     <div className="px-4 py-3 border-b border-black/[0.06] flex items-center justify-between gap-2">
                         <div className="flex items-center space-x-2">
                             <span className="text-sm font-semibold text-[#1D1D1F]">참여 서버 알림</span>
@@ -149,6 +159,9 @@ export const NotificationCenter = React.memo(({
                                     {browserNotif ? '켜짐' : '꺼짐'}
                                 </button>
                             </div>
+                            {browserNotifMsg && (
+                                <p className="text-[11px] text-[#FF3B30] px-1">{browserNotifMsg}</p>
+                            )}
 
                             <div className="space-y-1.5">
                                 <div className="text-[11px] font-semibold text-[#6E6E73] px-1">
