@@ -10,6 +10,7 @@ export const FloatingChatWidget = React.memo(({
     selectedDate = '',
     messages = [],
     chatReadMap = {},
+    lastReadChatAt = 0,
     unreadCount = 0,
     currentUserName = '',
     liftedForFab = false,
@@ -24,7 +25,8 @@ export const FloatingChatWidget = React.memo(({
     const [previewToast, setPreviewToast] = useState(null);
     const [bubblePos, setBubblePos] = useState({ side: 'right', bottomOffset: 0 });
     const scrollRef = useRef(null);
-    const prevMsgCountRef = useRef(messages.length);
+    const latestMsgTime = Number(messages[messages.length - 1]?.time) || 0;
+    const prevLatestTimeRef = useRef(latestMsgTime);
     const previewTimerRef = useRef(null);
     const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, startOffset: 0 });
 
@@ -66,20 +68,31 @@ export const FloatingChatWidget = React.memo(({
             scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
         }
         if (onMarkRead) onMarkRead();
-    }, [isOpen, messages.length, onMarkRead]);
+    }, [isOpen, latestMsgTime, onMarkRead]);
 
-    // 접혀 있을 때 새 메시지 미리보기 팝업 (페메 스타일)
+    // 접혀 있을 때 새 메시지 미리보기 팝업 (이미 읽은 메시지·초기 로드 제외)
     useEffect(() => {
-        if (messages.length > prevMsgCountRef.current) {
+        if (latestMsgTime > prevLatestTimeRef.current) {
             const latest = messages[messages.length - 1];
-            if (!isOpen && currentView !== 'chat' && latest && latest.sender && latest.sender !== currentUserName) {
+            const isAlreadyRead = lastReadChatAt > 0 && latestMsgTime <= lastReadChatAt;
+            const isRecent = Math.abs(Date.now() - latestMsgTime) < 30000;
+            if (
+                prevLatestTimeRef.current > 0 &&
+                !isAlreadyRead &&
+                isRecent &&
+                !isOpen &&
+                currentView !== 'chat' &&
+                latest &&
+                latest.sender &&
+                latest.sender !== currentUserName
+            ) {
                 setPreviewToast(latest);
                 if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
                 previewTimerRef.current = setTimeout(() => setPreviewToast(null), 3200);
             }
         }
-        prevMsgCountRef.current = messages.length;
-    }, [messages, isOpen, currentView, currentUserName]);
+        prevLatestTimeRef.current = latestMsgTime;
+    }, [latestMsgTime, messages, lastReadChatAt, isOpen, currentView, currentUserName]);
 
     useEffect(() => () => {
         if (previewTimerRef.current) clearTimeout(previewTimerRef.current);

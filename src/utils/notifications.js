@@ -7,6 +7,7 @@ export const READ_NOTIF_IDS_KEY = 'band_read_notif_ids';
 export const NOTIF_BASELINE_KEY = 'band_notif_baseline';
 export const LOCAL_NOTIFS_KEY = 'band_local_notifications';
 export const BROWSER_NOTIF_KEY = 'band_browser_notif_enabled';
+export const NOTIF_READS_SERVER_ID = '__notif_reads__';
 
 let notificationsDbDisabled = false;
 
@@ -62,6 +63,58 @@ export const readReadNotifIds = () => {
 export const writeReadNotifIds = (ids) => {
     try {
         localStorage.setItem(READ_NOTIF_IDS_KEY, JSON.stringify(Array.from(new Set(ids)).slice(-600)));
+    } catch {}
+};
+
+export const mergeNotifBaselineMaps = (a = {}, b = {}) => {
+    const merged = {};
+    const keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
+    keys.forEach(k => {
+        const va = Number(a?.[k]) || 0;
+        const vb = Number(b?.[k]) || 0;
+        const maxVal = Math.max(va, vb);
+        if (maxVal > 0) merged[String(k)] = maxVal;
+    });
+    return merged;
+};
+
+export const fetchRemoteNotifReads = async (accountName) => {
+    const cleanName = security.clampText((accountName || '').trim(), 24);
+    if (!supabaseClient || !cleanName) return null;
+    try {
+        const { data, error } = await supabaseClient
+            .from('coordinations')
+            .select('id, slots')
+            .eq('server_id', NOTIF_READS_SERVER_ID)
+            .eq('id', `nr:${cleanName}`)
+            .maybeSingle();
+        if (error || !data || !data.slots) return null;
+        return {
+            readIds: Array.isArray(data.slots.readIds) ? data.slots.readIds.map(String) : [],
+            baselineMap: data.slots.baselineMap && typeof data.slots.baselineMap === 'object' ? data.slots.baselineMap : {}
+        };
+    } catch {
+        return null;
+    }
+};
+
+export const saveRemoteNotifReads = async (accountName, { readIds = [], baselineMap = {} } = {}) => {
+    const cleanName = security.clampText((accountName || '').trim(), 24);
+    if (!supabaseClient || !cleanName) return;
+    try {
+        await supabaseClient.from('coordinations').upsert([{
+            id: `nr:${cleanName}`,
+            server_id: NOTIF_READS_SERVER_ID,
+            name: cleanName,
+            created_by: cleanName,
+            members: [],
+            slots: {
+                userName: cleanName,
+                readIds: Array.from(new Set((readIds || []).map(String))).slice(-350),
+                baselineMap: baselineMap && typeof baselineMap === 'object' ? baselineMap : {},
+                updatedAt: Date.now()
+            }
+        }]);
     } catch {}
 };
 

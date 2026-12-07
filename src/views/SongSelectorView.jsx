@@ -39,6 +39,7 @@ export const SongSelectorView = React.memo(({
     onToggleDislike,
     onAddSongComment,
     onDeleteSongComment,
+    onOpenComments,
     onUpdateSongMeta,
     onPlayerOpenChange
 }) => {
@@ -276,6 +277,13 @@ export const SongSelectorView = React.memo(({
             clearTimeout(clearTimer);
         };
     }, [focusTarget]);
+
+    useEffect(() => {
+        if (!onOpenComments) return;
+        Object.entries(openCommentIds).forEach(([id, open]) => {
+            if (open) onOpenComments(id);
+        });
+    }, [openCommentIds, songs, onOpenComments]);
 
     const toggleSongComments = (songId) => {
         setOpenCommentIds(prev => ({ ...prev, [songId]: !prev[songId] }));

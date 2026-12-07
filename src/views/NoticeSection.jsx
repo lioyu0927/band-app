@@ -31,6 +31,7 @@ export const NoticeSection = React.memo(({
     onAddNotice,
     onAddComment,
     onDeleteComment,
+    onOpenComments,
     onDeleteNotice,
     onEditNotice,
     onTogglePinNotice
@@ -63,6 +64,13 @@ export const NoticeSection = React.memo(({
             return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
         });
     }, [notices]);
+
+    useEffect(() => {
+        if (!onOpenComments) return;
+        Object.entries(openCommentIds).forEach(([id, open]) => {
+            if (open) onOpenComments(id);
+        });
+    }, [openCommentIds, notices, onOpenComments]);
 
     const toggleComments = (id) => {
         setOpenCommentIds(prev => ({ ...prev, [id]: !prev[id] }));

@@ -59,6 +59,7 @@ export const BandWorkspace = ({
     joinedServers = [],
     onSelectNotification,
     onMarkAllNotifsRead,
+    onMarkNotifsRead,
     onToggleMuteServer,
     focusTarget = null,
     addToast
@@ -76,7 +77,7 @@ export const BandWorkspace = ({
     const [notices, setNotices] = useStorage(`${prefix}notices`, []);
     const [coordinations, setCoordinations] = useStorage(`${prefix}coordinations`, []);
     const [messages, setMessages] = useStorage(`${prefix}messages`, {});
-    const [lastReadChatAt, setLastReadChatAt] = useStorage(`${prefix}chat_last_read`, 0, { syncTabs: false });
+    const [lastReadChatAt, setLastReadChatAt] = useStorage(`${prefix}chat_last_read`, 0);
     const [chatReadMap, setChatReadMap] = useStorage(`${prefix}chat_read_map`, {});
     const [remoteMembers, setRemoteMembers] = useStorage(`${prefix}members_list`, []);
     const [onlineMemberNames, setOnlineMemberNames] = useState([]);
@@ -472,12 +473,17 @@ export const BandWorkspace = ({
                 .eq('server_id', '__chat_reads__')
                 .eq('name', String(serverId));
             if (error || !Array.isArray(data) || data.length === 0) return;
+            let myRemoteReadAt = 0;
+            const myName = latestUserRef.current?.name || '';
             setChatReadMap(prev => {
                 let changed = false;
                 const next = { ...(prev || {}) };
                 for (const row of data) {
                     const u = security.clampText(row?.slots?.userName || '', 24);
                     const t = Number(row?.slots?.readAt) || 0;
+                    if (myName && u === myName && t > myRemoteReadAt) {
+                        myRemoteReadAt = t;
+                    }
                     if (u && t > (Number(next[u]) || 0)) {
                         next[u] = t;
                         changed = true;
@@ -485,6 +491,10 @@ export const BandWorkspace = ({
                 }
                 return changed ? next : prev;
             });
+            if (myRemoteReadAt > (Number(lastReadChatAtRef.current) || 0)) {
+                lastReadChatAtRef.current = myRemoteReadAt;
+                setLastReadChatAt(myRemoteReadAt);
+            }
         } catch {}
     }, [serverId, setChatReadMap]);
 
@@ -610,6 +620,10 @@ export const BandWorkspace = ({
                     if ((Number(prev?.[u]) || 0) >= t) return prev;
                     return { ...(prev || {}), [u]: t };
                 });
+                if (latestUserRef.current?.name && u === latestUserRef.current.name && t > (Number(lastReadChatAtRef.current) || 0)) {
+                    lastReadChatAtRef.current = t;
+                    setLastReadChatAt(t);
+                }
             })
             .on('broadcast', { event: 'coord_sync' }, ({ payload }) => {
                 const incoming = payload?.row;
@@ -1328,6 +1342,9 @@ export const BandWorkspace = ({
                 preview: text,
                 createdAt: newComment.time
             });
+            if (onMarkNotifsRead) {
+                onMarkNotifsRead({ serverId, targetView: 'songs', targetId: String(updatedSong.id) });
+            }
             if (typeof onSuccess === 'function') onSuccess();
             addToast(replyTarget ? '답글이 등록되었습니다.' : '곡에 댓글이 등록되었습니다.');
         });
@@ -1606,6 +1623,9 @@ export const BandWorkspace = ({
                 preview: text,
                 createdAt: newComment.time
             });
+            if (onMarkNotifsRead) {
+                onMarkNotifsRead({ serverId, targetView: 'notices', targetId: String(updatedNotice.id) });
+            }
             if (typeof onSuccess === 'function') onSuccess();
             addToast(replyTarget ? '답글이 등록되었습니다.' : '댓글이 등록되었습니다.');
         });
@@ -1793,10 +1813,17 @@ export const BandWorkspace = ({
         return combined.sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
     }, [messages]);
 
-    useEffect(() => {
+    const latestChatTime = useMemo(() => {
         const last = allChatMessages[allChatMessages.length - 1];
-        latestChatTimeRef.current = Number(last?.time) || 0;
-    }, [allChatMessages, serverId]);
+        return Number(last?.time) || 0;
+    }, [allChatMessages]);
+    latestChatTimeRef.current = latestChatTime;
+
+    const effectiveLastReadChatAt = useMemo(() => {
+        const localVal = Number(lastReadChatAt) || 0;
+        const remoteVal = currentUser?.name ? (Number(chatReadMap?.[currentUser.name]) || 0) : 0;
+        return Math.max(localVal, remoteVal);
+    }, [lastReadChatAt, chatReadMap, currentUser?.name]);
 
     const serverMembers = useMemo(() => {
         const seen = new Set();
@@ -1838,16 +1865,32 @@ export const BandWorkspace = ({
     useEffect(() => {
         if (currentView !== 'chat') return;
         handleMarkLatestChatRead();
-    }, [currentView, allChatMessages.length, handleMarkLatestChatRead]);
+    }, [currentView, latestChatTime, handleMarkLatestChatRead]);
+
+    const handleOpenNoticeComments = useCallback((noticeId) => {
+        if (isAdminStealth || !onMarkNotifsRead) return;
+        onMarkNotifsRead({ serverId, targetView: 'notices', targetId: noticeId });
+    }, [isAdminStealth, onMarkNotifsRead, serverId]);
+
+    const handleOpenSongComments = useCallback((songId) => {
+        if (isAdminStealth || !onMarkNotifsRead) return;
+        onMarkNotifsRead({ serverId, targetView: 'songs', targetId: songId });
+    }, [isAdminStealth, onMarkNotifsRead, serverId]);
+
+    // 공지사항 화면에 직접 진입해 게시글을 본 경우 새 게시글 알림 자동 읽음 처리
+    useEffect(() => {
+        if (isAdminStealth || currentView !== 'notices' || !onMarkNotifsRead) return;
+        onMarkNotifsRead({ serverId, targetView: 'notices', types: ['notice_post'] });
+    }, [isAdminStealth, currentView, serverId, notifications, onMarkNotifsRead]);
 
     const unreadChatCount = useMemo(() => {
         if (currentView === 'chat') return 0;
-        const cutoff = Number(lastReadChatAt) || 0;
+        const cutoff = effectiveLastReadChatAt;
         if (cutoff === 0) return 0;
         return allChatMessages.filter(m =>
             (Number(m.time) || 0) > cutoff && (!currentUser?.name || m.sender !== currentUser.name)
         ).length;
-    }, [currentView, allChatMessages, lastReadChatAt, currentUser?.name]);
+    }, [currentView, allChatMessages, effectiveLastReadChatAt, currentUser?.name]);
 
     const unreadNoticeCount = useMemo(() => {
         return (notifications || []).filter(n =>
@@ -1964,6 +2007,7 @@ export const BandWorkspace = ({
                         onToggleDislike={handleToggleSongDislike}
                         onAddSongComment={handleAddSongComment}
                         onDeleteSongComment={handleDeleteSongComment}
+                        onOpenComments={handleOpenSongComments}
                         onUpdateSongMeta={handleUpdateSongMeta}
                         onPlayerOpenChange={setIsPlayerOpen}
                     />
@@ -1980,6 +2024,7 @@ export const BandWorkspace = ({
                             onAddNotice={handleOpenAddNotice}
                             onAddComment={handleAddComment}
                             onDeleteComment={handleDeleteComment}
+                            onOpenComments={handleOpenNoticeComments}
                             onDeleteNotice={handleDeleteNotice}
                             onEditNotice={handleEditNotice}
                             onTogglePinNotice={handleTogglePinNotice}
@@ -2064,6 +2109,7 @@ export const BandWorkspace = ({
                 selectedDate={selectedResDate}
                 messages={allChatMessages}
                 chatReadMap={chatReadMap}
+                lastReadChatAt={effectiveLastReadChatAt}
                 unreadCount={unreadChatCount}
                 currentUserName={effectiveUser?.name || ''}
                 liftedForFab={currentView === 'schedule' || currentView === 'songs' || currentView === 'notices'}

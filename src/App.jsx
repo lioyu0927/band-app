@@ -14,12 +14,19 @@ import {
     readReadNotifIds,
     writeReadNotifIds,
     readNotifBaselineMap,
+    writeNotifBaselineMap,
+    mergeNotifBaselineMaps,
+    fetchRemoteNotifReads,
+    saveRemoteNotifReads,
     readLocalNotifications,
     deriveNotificationsFromWorkspace,
     mergeAndDecorateNotifications,
     getNotificationMeta,
     maybeTriggerBrowserNotification,
-    JOINED_SERVERS_KEY
+    JOINED_SERVERS_KEY,
+    READ_NOTIF_IDS_KEY,
+    NOTIF_BASELINE_KEY,
+    NOTIF_READS_SERVER_ID
 } from './utils/notifications.js';
 import {
     GLOBAL_ACCOUNT_SERVER_ID,
@@ -108,10 +115,15 @@ export const App = () => {
     const [toasts, setToasts] = useState([]);
     const [joinedMap, setJoinedMap] = useState(() => readJoinedServersMap());
     const [readNotifIds, setReadNotifIds] = useState(() => readReadNotifIds());
+    const [notifBaselineMap, setNotifBaselineMap] = useState(() => readNotifBaselineMap());
     const [rawNotifItems, setRawNotifItems] = useState(() => readLocalNotifications());
     const [focusTarget, setFocusTarget] = useState(null);
 
     const toastTimersRef = useRef({});
+    const readNotifIdsRef = useRef(readNotifIds);
+    readNotifIdsRef.current = readNotifIds;
+    const notifBaselineMapRef = useRef(notifBaselineMap);
+    notifBaselineMapRef.current = notifBaselineMap;
     const serversRef = useRef(servers);
     serversRef.current = servers;
     const globalUserRef = useRef(globalUser);
@@ -523,6 +535,17 @@ export const App = () => {
         };
         const onStorage = (e) => {
             if (e.key === JOINED_SERVERS_KEY) setJoinedMap(readJoinedServersMap());
+            if (e.key === READ_NOTIF_IDS_KEY) {
+                const diskIds = readReadNotifIds();
+                setReadNotifIds(prev => {
+                    const merged = Array.from(new Set([...prev, ...diskIds])).slice(-600);
+                    return merged.length === prev.length ? prev : merged;
+                });
+            }
+            if (e.key === NOTIF_BASELINE_KEY) {
+                const diskBase = readNotifBaselineMap();
+                setNotifBaselineMap(prev => mergeNotifBaselineMaps(prev, diskBase));
+            }
         };
         window.addEventListener('band-joined-servers-updated', onJoinedUpdated);
         window.addEventListener('band-notification-event', onLocalNotif);
@@ -620,16 +643,69 @@ export const App = () => {
         return filtered;
     }, [joinedMap, myServers, globalUser?.name]);
 
+    // 로그인 계정의 알림 읽음 기록을 Supabase(__notif_reads__)와 양방향 동기화 (기기/탭 간 이미 본 알림 재표시 방지)
+    useEffect(() => {
+        const accountName = globalUser?.name;
+        if (!accountName || !supabaseClient) return;
+        let cancelled = false;
+        const applyRemoteReads = (remote) => {
+            if (cancelled || !remote) return;
+            if (Array.isArray(remote.readIds) && remote.readIds.length > 0) {
+                const nextIds = Array.from(new Set([...readNotifIdsRef.current, ...remote.readIds])).slice(-600);
+                if (nextIds.length !== readNotifIdsRef.current.length) {
+                    readNotifIdsRef.current = nextIds;
+                    setReadNotifIds(nextIds);
+                    writeReadNotifIds(nextIds);
+                }
+            }
+            if (remote.baselineMap && Object.keys(remote.baselineMap).length > 0) {
+                const mergedBase = mergeNotifBaselineMaps(notifBaselineMapRef.current, remote.baselineMap);
+                const changed = Object.keys(mergedBase).some(
+                    k => Number(mergedBase[k]) !== Number(notifBaselineMapRef.current[k] || 0)
+                );
+                if (changed) {
+                    notifBaselineMapRef.current = mergedBase;
+                    setNotifBaselineMap(mergedBase);
+                    writeNotifBaselineMap(mergedBase);
+                }
+            }
+        };
+
+        fetchRemoteNotifReads(accountName).then(applyRemoteReads).catch(() => {});
+
+        const notifReadChannel = supabaseClient
+            .channel(`band-notif-reads-${accountName}`)
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'coordinations',
+                filter: `server_id=eq.${NOTIF_READS_SERVER_ID}`
+            }, (payload) => {
+                const row = payload.new;
+                if (!row || String(row.id) !== `nr:${accountName}` || !row.slots) return;
+                applyRemoteReads({
+                    readIds: Array.isArray(row.slots.readIds) ? row.slots.readIds.map(String) : [],
+                    baselineMap: row.slots.baselineMap && typeof row.slots.baselineMap === 'object' ? row.slots.baselineMap : {}
+                });
+            })
+            .subscribe();
+
+        return () => {
+            cancelled = true;
+            supabaseClient.removeChannel(notifReadChannel);
+        };
+    }, [globalUser?.name]);
+
     const notifications = useMemo(() => {
         const srvMap = Object.fromEntries((servers || []).map(s => [String(s.id), s]));
         return mergeAndDecorateNotifications({
             rawItems: rawNotifItems,
             joinedMap: effectiveJoinedMap,
             readIds: readNotifIds,
-            baselineMap: readNotifBaselineMap(),
+            baselineMap: mergeNotifBaselineMaps(readNotifBaselineMap(), notifBaselineMap),
             serversMap: srvMap
         });
-    }, [rawNotifItems, effectiveJoinedMap, readNotifIds, servers]);
+    }, [rawNotifItems, effectiveJoinedMap, readNotifIds, notifBaselineMap, servers]);
 
     const unreadNotifCount = useMemo(
         () => notifications.filter(n => n.isUnread).length,
@@ -641,12 +717,81 @@ export const App = () => {
         [effectiveJoinedMap]
     );
 
+    const persistNotifReads = useCallback((idsToAdd = [], baselinePatch = null) => {
+        const cleanAdd = (idsToAdd || []).map(String).filter(Boolean);
+        let nextIds = readNotifIdsRef.current;
+        let idsChanged = false;
+        if (cleanAdd.length > 0) {
+            const existingSet = new Set(nextIds);
+            const actuallyNew = cleanAdd.filter(id => !existingSet.has(id));
+            if (actuallyNew.length > 0) {
+                nextIds = Array.from(new Set([...nextIds, ...actuallyNew])).slice(-600);
+                readNotifIdsRef.current = nextIds;
+                setReadNotifIds(nextIds);
+                writeReadNotifIds(nextIds);
+                idsChanged = true;
+            }
+        }
+        let nextBase = notifBaselineMapRef.current;
+        let baseChanged = false;
+        if (baselinePatch && typeof baselinePatch === 'object' && Object.keys(baselinePatch).length > 0) {
+            const mergedBase = mergeNotifBaselineMaps(mergeNotifBaselineMaps(readNotifBaselineMap(), nextBase), baselinePatch);
+            baseChanged = Object.keys(mergedBase).some(
+                k => Number(mergedBase[k]) !== Number(nextBase[k] || 0)
+            );
+            if (baseChanged) {
+                nextBase = mergedBase;
+                notifBaselineMapRef.current = nextBase;
+                setNotifBaselineMap(nextBase);
+                writeNotifBaselineMap(nextBase);
+            }
+        }
+        if ((idsChanged || baseChanged) && globalUserRef.current?.name) {
+            saveRemoteNotifReads(globalUserRef.current.name, {
+                readIds: nextIds,
+                baselineMap: nextBase
+            });
+        }
+    }, []);
+
+    const notificationsRef = useRef(notifications);
+    notificationsRef.current = notifications;
+
     const handleMarkAllNotifsRead = useCallback(() => {
-        const allIds = notifications.map(n => n.id);
-        const merged = Array.from(new Set([...readNotifIds, ...allIds]));
-        setReadNotifIds(merged);
-        writeReadNotifIds(merged);
-    }, [notifications, readNotifIds]);
+        const list = notificationsRef.current || [];
+        const allIds = list.map(n => n.id);
+        const now = Date.now();
+        const baselinePatch = {};
+        Object.keys(effectiveJoinedMap || {}).forEach(sid => {
+            baselinePatch[sid] = now;
+        });
+        list.forEach(n => {
+            if (!n?.serverId) return;
+            const sid = String(n.serverId);
+            baselinePatch[sid] = Math.max(Number(baselinePatch[sid]) || 0, Number(n.createdAt) || 0, now);
+        });
+        persistNotifReads(allIds, baselinePatch);
+    }, [effectiveJoinedMap, persistNotifReads]);
+
+    const handleMarkNotifsByTargetRead = useCallback(({ serverId, targetView = null, targetId = null, types = null } = {}) => {
+        if (!serverId) return;
+        const sid = String(serverId);
+        const tid = targetId != null ? String(targetId) : null;
+        const typeSet = Array.isArray(types) && types.length > 0 ? new Set(types) : null;
+        const matchedIds = (notificationsRef.current || [])
+            .filter(n => {
+                if (!n.isUnread) return false;
+                if (String(n.serverId) !== sid) return false;
+                if (targetView && n.targetView !== targetView) return false;
+                if (tid && String(n.targetId) !== tid) return false;
+                if (typeSet && !typeSet.has(n.type)) return false;
+                return true;
+            })
+            .map(n => n.id);
+        if (matchedIds.length > 0) {
+            persistNotifReads(matchedIds);
+        }
+    }, [persistNotifReads]);
 
     const handleToggleMuteServer = useCallback((sid) => {
         const next = toggleJoinedServerMute(sid);
@@ -1128,9 +1273,14 @@ export const App = () => {
 
     const handleSelectNotification = useCallback((item) => {
         if (!item) return;
-        const mergedRead = Array.from(new Set([...readNotifIds, item.id]));
-        setReadNotifIds(mergedRead);
-        writeReadNotifIds(mergedRead);
+        const relatedIds = (notificationsRef.current || [])
+            .filter(n =>
+                String(n.serverId) === String(item.serverId) &&
+                n.targetView === item.targetView &&
+                String(n.targetId) === String(item.targetId)
+            )
+            .map(n => n.id);
+        persistNotifReads([item.id, ...relatedIds]);
 
         const targetSrv = (serversRef.current || []).find(s => String(s.id) === String(item.serverId));
         if (!targetSrv) {
@@ -1154,7 +1304,7 @@ export const App = () => {
             actor: 'user',
             detail: item.title || '알림 이동'
         });
-    }, [readNotifIds, isServerUnlocked, navigatePath, addToast]);
+    }, [persistNotifReads, isServerUnlocked, navigatePath, addToast]);
 
     const handlePurgeServer = useCallback(async (serverId, serverName = '') => {
         const sid = String(serverId);
@@ -1295,6 +1445,7 @@ export const App = () => {
                     joinedServers={isAdminStealth ? [] : joinedServersList}
                     onSelectNotification={handleSelectNotification}
                     onMarkAllNotifsRead={handleMarkAllNotifsRead}
+                    onMarkNotifsRead={isAdminStealth ? undefined : handleMarkNotifsByTargetRead}
                     onToggleMuteServer={handleToggleMuteServer}
                     focusTarget={focusTarget}
                     addToast={addToast}
