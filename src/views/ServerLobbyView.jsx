@@ -135,8 +135,20 @@ export const ServerLobbyView = React.memo(({
 
     const handleJoinSubmit = async (e) => {
         if (e) e.preventDefault();
-        if (!onJoinServerByCode) return;
         const raw = joinCode.trim();
+        if (raw && onAdminAccess) {
+            const adminRes = await tryAdminPasscode(raw);
+            if (adminRes === true) {
+                setJoinCode('');
+                setJoinError('');
+                return;
+            }
+            if (adminRes === 'rate_limit') {
+                setJoinError('시도 횟수가 많습니다. 1분 후 다시 시도해 주세요.');
+                return;
+            }
+        }
+        if (!onJoinServerByCode) return;
         if (!raw) {
             setJoinError('서버 코드를 입력해 주세요. (예: ABC123)');
             return;
@@ -508,8 +520,18 @@ export const ServerLobbyView = React.memo(({
                                             placeholder="서버 코드 입력 (예: ABC123)"
                                             value={joinCode}
                                             onChange={e => {
-                                                setJoinCode(e.target.value.replace(/^#+/, ''));
+                                                const val = e.target.value.replace(/^#+/, '');
+                                                setJoinCode(val);
                                                 if (joinError) setJoinError('');
+                                                if (val.length === 6 && onAdminAccess) {
+                                                    security.verifyAdminPasscode(val).then((ok) => {
+                                                        if (ok) {
+                                                            setJoinCode('');
+                                                            setJoinError('');
+                                                            onAdminAccess();
+                                                        }
+                                                    });
+                                                }
                                             }}
                                         />
                                     </div>
