@@ -11,6 +11,9 @@ export const ScheduleSection = React.memo(({
     schedule,
     currentUser,
     isServerOwner = false,
+    isCheckMode: controlledCheckMode,
+    onChangeCheckMode,
+    finishCheckRef,
     selectedDate: controlledDate,
     onSelectDate,
     onConfirmReservation,
@@ -25,7 +28,13 @@ export const ScheduleSection = React.memo(({
     addToast
 }) => {
     const todayKey = helpers.getDateOffsetStr(0);
-    const [isCheckMode, setIsCheckMode] = useState(false);
+    const [internalCheckMode, setInternalCheckMode] = useState(false);
+    const isCheckMode = controlledCheckMode !== undefined ? controlledCheckMode : internalCheckMode;
+    const setIsCheckMode = (next) => {
+        const val = typeof next === 'function' ? next(isCheckMode) : next;
+        setInternalCheckMode(val);
+        if (onChangeCheckMode) onChangeCheckMode(val);
+    };
     const [filterMember, setFilterMember] = useState(null);
     const [showPastConfirmed, setShowPastConfirmed] = useState(false);
     const [confirmClearSelf, setConfirmClearSelf] = useState(false);
@@ -301,6 +310,10 @@ export const ScheduleSection = React.memo(({
         }
     };
 
+    if (finishCheckRef) {
+        finishCheckRef.current = handleFinishCheckMode;
+    }
+
     const handleCellPointerDown = (e, dateKey) => {
         if (!isCheckMode || !currentUser?.name) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -418,20 +431,39 @@ export const ScheduleSection = React.memo(({
                             <button
                                 type="button"
                                 onClick={onOpenStudioFinder}
-                                className="px-4 py-2.5 rounded-xl bg-white border border-black/[0.08] hover:bg-[#F5F5F7] text-[#1D1D1F] text-sm font-medium flex items-center space-x-1.5 transition-all active:scale-[0.98]"
+                                className="px-3 py-2 rounded-xl bg-white border border-black/[0.08] hover:bg-[#F5F5F7] text-[#6E6E73] hover:text-[#1D1D1F] text-xs font-medium flex items-center space-x-1 transition-all active:scale-[0.98]"
                             >
-                                <Icon name="map" className="w-4 h-4 text-[#047857]" />
+                                <Icon name="map" className="w-3.5 h-3.5 text-[#047857]" />
                                 <span>합주실 찾기</span>
                             </button>
                         )}
                         <button
                             type="button"
                             onClick={handleOpenConfirmForSelected}
-                            className={`${STYLES.buttonAccent} px-5 py-2.5 flex items-center space-x-1.5`}
+                            className="px-3 py-2 rounded-xl bg-white border border-black/[0.08] hover:bg-[#F5F5F7] text-[#6E6E73] hover:text-[#1D1D1F] text-xs font-medium flex items-center space-x-1 transition-all active:scale-[0.98]"
                         >
-                            <Icon name="plus" className="w-4 h-4" />
+                            <Icon name="plus" className="w-3.5 h-3.5" />
                             <span>합주 확정</span>
                         </button>
+                        {isCheckMode ? (
+                            <button
+                                type="button"
+                                onClick={handleFinishCheckMode}
+                                className="px-5 py-2.5 rounded-xl bg-[#052E1E] hover:bg-black text-[#6EE7B7] text-sm font-semibold flex items-center space-x-1.5 shadow-sm transition-all active:scale-[0.98]"
+                            >
+                                <Icon name="check" className="w-4 h-4" />
+                                <span>체크 완료{myCheckedCount > 0 ? ` (${myCheckedCount}일)` : ''}</span>
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={handleEnableCheckMode}
+                                className={`${STYLES.buttonAccent} px-5 py-2.5 flex items-center space-x-1.5`}
+                            >
+                                <Icon name="check" className="w-4 h-4" />
+                                <span>내 가능일 체크</span>
+                            </button>
+                        )}
                     </div>
                 }
             />
@@ -541,24 +573,24 @@ export const ScheduleSection = React.memo(({
                     </div>
 
                     <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar">
-                        {isCheckMode && (
-                            <button
-                                type="button"
-                                onClick={handleFinishCheckMode}
-                                className="inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full bg-[#052E1E] hover:bg-black text-[#6EE7B7] text-xs sm:text-sm font-semibold shadow-sm transition-all active:scale-95 shrink-0"
-                            >
-                                <Icon name="check" className="w-3.5 h-3.5" />
-                                <span>체크 완료{myCheckedCount > 0 ? ` (${myCheckedCount}일)` : ''}</span>
-                            </button>
-                        )}
                         {onOpenStudioFinder && !isCheckMode && (
                             <button
                                 type="button"
                                 onClick={onOpenStudioFinder}
-                                className="sm:hidden inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-full bg-white border border-black/[0.08] text-xs font-medium text-[#1D1D1F] shrink-0"
+                                className="sm:hidden inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-full bg-white border border-black/[0.08] text-xs font-medium text-[#6E6E73] shrink-0"
                             >
                                 <Icon name="map" className="w-3.5 h-3.5 text-[#047857]" />
-                                <span>합주실 찾기</span>
+                                <span>합주실</span>
+                            </button>
+                        )}
+                        {!isCheckMode && (
+                            <button
+                                type="button"
+                                onClick={handleOpenConfirmForSelected}
+                                className="sm:hidden inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-full bg-white border border-black/[0.08] text-xs font-medium text-[#6E6E73] shrink-0"
+                            >
+                                <Icon name="plus" className="w-3 h-3" />
+                                <span>합주 확정</span>
                             </button>
                         )}
                         {!isCheckMode && (topInfo.topDates.length > 0 ? (

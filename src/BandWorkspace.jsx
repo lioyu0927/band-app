@@ -91,6 +91,8 @@ export const BandWorkspace = ({
     const latestChatTimeRef = useRef(0);
     const lastReadPersistedRef = useRef(0);
     const [selectedResDate, setSelectedResDate] = useState(() => helpers.getDateOffsetStr(0));
+    const [isScheduleCheckMode, setIsScheduleCheckMode] = useState(false);
+    const scheduleFinishCheckRef = useRef(null);
     const [songAddTrigger, setSongAddTrigger] = useState(0);
 
     const [activeModal, setActiveModal] = useState(null);
@@ -609,6 +611,17 @@ export const BandWorkspace = ({
                     return { ...(prev || {}), [u]: t };
                 });
             })
+            .on('broadcast', { event: 'coord_sync' }, ({ payload }) => {
+                const incoming = payload?.row;
+                if (!incoming || !incoming.id) return;
+                setCoordinations(prev => {
+                    const list = Array.isArray(prev) ? prev : [];
+                    const idx = list.findIndex(c => String(c.id) === String(incoming.id));
+                    const next = idx === -1 ? [incoming, ...list] : list.map((c, i) => (i === idx ? incoming : c));
+                    coordinationsRef.current = next;
+                    return next;
+                });
+            })
             .subscribe((status) => {
                 const ok = status === 'SUBSCRIBED';
                 setChatLiveConnected(ok);
@@ -682,6 +695,21 @@ export const BandWorkspace = ({
         } catch {}
     }, [serverId, setMessages]);
 
+    const syncCoordinations = useCallback(async () => {
+        if (!supabaseClient) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+        try {
+            const { data, error } = await supabaseClient
+                .from('coordinations')
+                .select('*')
+                .eq('server_id', String(serverId));
+            if (error || !Array.isArray(data)) return;
+            const mapped = data.map(dbMappers.toCoordination);
+            coordinationsRef.current = mapped;
+            setCoordinations(mapped);
+        } catch {}
+    }, [serverId, setCoordinations]);
+
     // 화면 활성 상태일 때 2초 간격 초경량 증분 체크 (웹소켓 누락·차단·모바일 절전 완벽 대응)
     useEffect(() => {
         if (!supabaseClient) return;
@@ -689,10 +717,13 @@ export const BandWorkspace = ({
         const timer = setInterval(() => {
             syncIncrementalMessages();
             tick += 1;
-            if (tick % 2 === 0) syncChatReads();
+            if (tick % 2 === 0) {
+                syncChatReads();
+                if (currentView === 'schedule') syncCoordinations();
+            }
         }, 2000);
         return () => clearInterval(timer);
-    }, [syncIncrementalMessages, syncChatReads]);
+    }, [syncIncrementalMessages, syncChatReads, syncCoordinations, currentView]);
 
     // 서버별 실시간 접속자(Presence) 추적 (어드민 스텔스 모드에서는 track하지 않아 비노출)
     useEffect(() => {
@@ -1069,6 +1100,15 @@ export const BandWorkspace = ({
             : currentList.map((item, i) => (i === targetIdx ? updatedRow : item));
         coordinationsRef.current = nextList;
         setCoordinations(nextList);
+        if (chatChannelRef.current) {
+            Promise.resolve(
+                chatChannelRef.current.send({
+                    type: 'broadcast',
+                    event: 'coord_sync',
+                    payload: { row: updatedRow }
+                })
+            ).catch(() => {});
+        }
         if (supabaseClient) {
             Promise.resolve(
                 supabaseClient.from('coordinations').upsert([dbMappers.fromCoordination(updatedRow, serverId)])
@@ -1888,6 +1928,9 @@ export const BandWorkspace = ({
                         schedule={primarySchedule}
                         currentUser={effectiveUser}
                         isServerOwner={isServerOwner}
+                        isCheckMode={isScheduleCheckMode}
+                        onChangeCheckMode={setIsScheduleCheckMode}
+                        finishCheckRef={scheduleFinishCheckRef}
                         selectedDate={selectedResDate}
                         onSelectDate={setSelectedResDate}
                         onConfirmReservation={handleOpenConfirmReservation}
@@ -1988,7 +2031,19 @@ export const BandWorkspace = ({
             {!activeModal && !tempRes && !authPrompt && (
                 <>
                     {currentView === 'schedule' && (
-                        <MobileActionFab label="합주 확정" onClick={() => handleOpenConfirmReservation({ date: selectedResDate })} />
+                        <MobileActionFab
+                            label={isScheduleCheckMode ? '체크 완료' : '내 가능일 체크'}
+                            icon="check"
+                            variant={isScheduleCheckMode ? 'dark' : 'mint'}
+                            onClick={() => {
+                                if (isScheduleCheckMode) {
+                                    if (scheduleFinishCheckRef.current) scheduleFinishCheckRef.current();
+                                    else setIsScheduleCheckMode(false);
+                                } else {
+                                    requireAuth('가능 날짜 체크', () => setIsScheduleCheckMode(true));
+                                }
+                            }}
+                        />
                     )}
                     {currentView === 'songs' && (
                         <MobileActionFab label="곡 추천" onClick={() => setSongAddTrigger(n => n + 1)} lifted={isPlayerOpen} />

@@ -347,18 +347,22 @@ export const MobileBottomNav = React.memo(({ server, currentView, onNavigate, un
     );
 });
 
-export const MobileActionFab = React.memo(({ label, onClick, lifted = false }) => (
+export const MobileActionFab = React.memo(({ label, onClick, lifted = false, icon = 'plus', variant = 'mint' }) => (
     <button
         type="button"
         onClick={onClick}
         aria-label={label}
-        className={`sm:hidden fixed right-4 z-40 flex items-center space-x-1.5 px-4 py-3 rounded-xl bg-[#6EE7B7] text-[#052E1E] font-semibold text-sm shadow-lg shadow-black/10 hover:bg-[#5EEAD4] active:scale-95 transition-all ${
+        className={`sm:hidden fixed right-4 z-40 flex items-center space-x-1.5 px-4 py-3 rounded-xl font-semibold text-sm shadow-lg shadow-black/10 active:scale-95 transition-all ${
+            variant === 'dark'
+                ? 'bg-[#052E1E] text-[#6EE7B7] hover:bg-black'
+                : 'bg-[#6EE7B7] text-[#052E1E] hover:bg-[#5EEAD4]'
+        } ${
             lifted
                 ? 'bottom-[calc(14.5rem+env(safe-area-inset-bottom,0px))]'
                 : 'bottom-[calc(4.85rem+env(safe-area-inset-bottom,0px))]'
         }`}
     >
-        <Icon name="plus" className="w-4 h-4" />
+        <Icon name={icon} className="w-4 h-4" />
         <span>{label}</span>
     </button>
 ));
