@@ -65,6 +65,8 @@ export const BandWorkspace = ({
     const [reservations, setReservations] = useStorage(`${prefix}reservations`, []);
     const [songs, setSongs] = useStorage(`${prefix}songs`, []);
     const [likedSongIds, setLikedSongIds] = useStorage(`${prefix}liked_songs`, [], { syncTabs: false });
+    const [dislikedSongIds, setDislikedSongIds] = useStorage(`${prefix}disliked_songs`, [], { syncTabs: false });
+    const [songDislikesMap, setSongDislikesMap] = useStorage(`${prefix}song_dislikes_map`, {});
     const [notices, setNotices] = useStorage(`${prefix}notices`, []);
     const [coordinations, setCoordinations] = useStorage(`${prefix}coordinations`, []);
     const [messages, setMessages] = useStorage(`${prefix}messages`, {});
@@ -119,6 +121,10 @@ export const BandWorkspace = ({
     songsRef.current = songs;
     const likedSongIdsRef = useRef(likedSongIds);
     likedSongIdsRef.current = likedSongIds;
+    const dislikedSongIdsRef = useRef(dislikedSongIds);
+    dislikedSongIdsRef.current = dislikedSongIds;
+    const songDislikesMapRef = useRef(songDislikesMap);
+    songDislikesMapRef.current = songDislikesMap;
     const lastReadChatAtRef = useRef(lastReadChatAt);
     lastReadChatAtRef.current = lastReadChatAt;
     const ownerNameRef = useRef(ownerName);
@@ -184,7 +190,7 @@ export const BandWorkspace = ({
     const loadWorkspaceData = useCallback(async () => {
         if (!supabaseClient) return;
         try {
-            const [resQ, coordQ, songQ, noticeQ, msgQ, memberQ] = await Promise.all([
+            const [resQ, coordQ, songQ, noticeQ, msgQ, memberQ, dislikeQ] = await Promise.all([
                 supabaseClient.from('reservations').select('*').eq('server_id', String(serverId)),
                 supabaseClient.from('coordinations').select('*').eq('server_id', String(serverId)),
                 supabaseClient.from('songs').select('*').eq('server_id', String(serverId)),
@@ -195,6 +201,13 @@ export const BandWorkspace = ({
                     .select('id, name, created_at')
                     .eq('server_id', String(serverId))
                     .order('created_at', { ascending: true })
+                    .then(r => r)
+                    .catch(() => ({ data: null, error: true })),
+                supabaseClient
+                    .from('coordinations')
+                    .select('id, slots')
+                    .eq('server_id', '__song_dislikes__')
+                    .eq('name', String(serverId))
                     .then(r => r)
                     .catch(() => ({ data: null, error: true }))
             ]);
@@ -239,8 +252,17 @@ export const BandWorkspace = ({
                     .filter(m => m.name);
                 setRemoteMembers(mappedMembers);
             }
+            if (dislikeQ && !dislikeQ.error && Array.isArray(dislikeQ.data)) {
+                const nextDislikes = {};
+                dislikeQ.data.forEach(row => {
+                    const sid = String(row?.slots?.songId || '');
+                    const cnt = Math.max(0, Number(row?.slots?.dislikes) || 0);
+                    if (sid) nextDislikes[sid] = cnt;
+                });
+                setSongDislikesMap(nextDislikes);
+            }
         } catch {}
-    }, [serverId, setReservations, setCoordinations, setSongs, setNotices, setMessages, setRemoteMembers]);
+    }, [serverId, setReservations, setCoordinations, setSongs, setNotices, setMessages, setRemoteMembers, setSongDislikesMap]);
 
     useEffect(() => {
         loadWorkspaceData();
@@ -370,6 +392,23 @@ export const BandWorkspace = ({
                         return [...prev, mapped];
                     });
                 }
+            })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'coordinations', filter: 'server_id=eq.__song_dislikes__' }, (payload) => {
+                const row = payload.new || payload.old;
+                if (!row || String(row.name || '') !== String(serverId)) return;
+                const sid = String(row?.slots?.songId || String(row.id || '').split(':').slice(2).join(':'));
+                if (!sid) return;
+                if (payload.eventType === 'DELETE') {
+                    setSongDislikesMap(prev => {
+                        if (!(sid in (prev || {}))) return prev;
+                        const copy = { ...(prev || {}) };
+                        delete copy[sid];
+                        return copy;
+                    });
+                    return;
+                }
+                const cnt = Math.max(0, Number(row?.slots?.dislikes) || 0);
+                setSongDislikesMap(prev => ({ ...(prev || {}), [sid]: cnt }));
             })
             .subscribe((status) => {
                 setRealtimeConnected(status === 'SUBSCRIBED');
@@ -1149,9 +1188,13 @@ export const BandWorkspace = ({
         }
         setSongs(prev => prev.filter(s => String(s.id) !== String(id)));
         setLikedSongIds(prev => prev.filter(x => String(x) !== String(id)));
+        setDislikedSongIds(prev => prev.filter(x => String(x) !== String(id)));
         if (supabaseClient) {
             Promise.resolve(
                 supabaseClient.from('songs').delete().eq('id', String(id)).eq('server_id', String(serverId))
+            ).catch(() => {});
+            Promise.resolve(
+                supabaseClient.from('coordinations').delete().eq('id', `sd:${serverId}:${id}`)
             ).catch(() => {});
         }
         addToast(`'${target.title}' 곡이 삭제되었습니다.`, () => {
@@ -1221,8 +1264,23 @@ export const BandWorkspace = ({
         addToast('댓글이 삭제되었습니다.');
     }, [songs, isServerOwner, setSongs, persistSongRow, addToast]);
 
+    const persistSongDislikes = useCallback((songId, nextCount) => {
+        if (!supabaseClient) return;
+        Promise.resolve(
+            supabaseClient.from('coordinations').upsert([{
+                id: `sd:${serverId}:${songId}`,
+                server_id: '__song_dislikes__',
+                name: String(serverId),
+                created_by: latestUserRef.current?.name || '',
+                members: [],
+                slots: { songId: String(songId), dislikes: Math.max(0, Number(nextCount) || 0) }
+            }])
+        ).catch(() => {});
+    }, [serverId]);
+
     const handleToggleSongLike = useCallback((songId) => {
         if (!security.allowRate(`song_like_${serverId}`, 30, 60000)) return;
+        const sid = String(songId);
         const currentLiked = Array.isArray(likedSongIdsRef.current) ? likedSongIdsRef.current : [];
         const alreadyLiked = currentLiked.includes(songId);
         const delta = alreadyLiked ? -1 : 1;
@@ -1230,27 +1288,87 @@ export const BandWorkspace = ({
         likedSongIdsRef.current = nextLiked;
         setLikedSongIds(nextLiked);
 
-        const targetSong = (songsRef.current || []).find(s => String(s.id) === String(songId));
+        // 싫어요 상태에서 좋아요를 누르면 싫어요 자동 해제
+        if (!alreadyLiked) {
+            const currentDisliked = Array.isArray(dislikedSongIdsRef.current) ? dislikedSongIdsRef.current : [];
+            if (currentDisliked.includes(songId)) {
+                const nextDislikedIds = currentDisliked.filter(id => id !== songId);
+                dislikedSongIdsRef.current = nextDislikedIds;
+                setDislikedSongIds(nextDislikedIds);
+                const nextDislikeCount = Math.max(0, (Number(songDislikesMapRef.current?.[sid]) || 0) - 1);
+                songDislikesMapRef.current = { ...(songDislikesMapRef.current || {}), [sid]: nextDislikeCount };
+                setSongDislikesMap(songDislikesMapRef.current);
+                persistSongDislikes(songId, nextDislikeCount);
+            }
+        }
+
+        const targetSong = (songsRef.current || []).find(s => String(s.id) === sid);
         const nextLikes = Math.max(0, (Number(targetSong?.likes) || 0) + delta);
-        setSongs(prev => prev.map(s => (String(s.id) === String(songId) ? { ...s, likes: nextLikes } : s)));
+        setSongs(prev => prev.map(s => (String(s.id) === sid ? { ...s, likes: nextLikes } : s)));
         if (supabaseClient) {
             Promise.resolve(
                 supabaseClient.rpc('adjust_song_likes', {
-                    p_song_id: String(songId),
+                    p_song_id: sid,
                     p_server_id: String(serverId),
                     p_delta: delta
                 })
             ).then(({ data, error }) => {
                 if (!error && typeof data === 'number') {
-                    setSongs(prev => prev.map(s => String(s.id) === String(songId) ? { ...s, likes: data } : s));
+                    setSongs(prev => prev.map(s => String(s.id) === sid ? { ...s, likes: data } : s));
                 } else if (error) {
                     Promise.resolve(
-                        supabaseClient.from('songs').update({ likes: nextLikes }).eq('id', String(songId)).eq('server_id', String(serverId))
+                        supabaseClient.from('songs').update({ likes: nextLikes }).eq('id', sid).eq('server_id', String(serverId))
                     ).catch(() => {});
                 }
             }).catch(() => {});
         }
-    }, [serverId, setLikedSongIds, setSongs]);
+    }, [serverId, setLikedSongIds, setDislikedSongIds, setSongDislikesMap, setSongs, persistSongDislikes]);
+
+    const handleToggleSongDislike = useCallback((songId) => {
+        if (!security.allowRate(`song_dislike_${serverId}`, 30, 60000)) return;
+        const sid = String(songId);
+        const currentDisliked = Array.isArray(dislikedSongIdsRef.current) ? dislikedSongIdsRef.current : [];
+        const alreadyDisliked = currentDisliked.includes(songId);
+        const delta = alreadyDisliked ? -1 : 1;
+        const nextDisliked = alreadyDisliked ? currentDisliked.filter(id => id !== songId) : [...currentDisliked, songId];
+        dislikedSongIdsRef.current = nextDisliked;
+        setDislikedSongIds(nextDisliked);
+
+        const nextDislikeCount = Math.max(0, (Number(songDislikesMapRef.current?.[sid]) || 0) + delta);
+        songDislikesMapRef.current = { ...(songDislikesMapRef.current || {}), [sid]: nextDislikeCount };
+        setSongDislikesMap(songDislikesMapRef.current);
+        persistSongDislikes(songId, nextDislikeCount);
+
+        // 좋아요 상태에서 싫어요를 누르면 좋아요 자동 해제
+        if (!alreadyDisliked) {
+            const currentLiked = Array.isArray(likedSongIdsRef.current) ? likedSongIdsRef.current : [];
+            if (currentLiked.includes(songId)) {
+                const nextLikedIds = currentLiked.filter(id => id !== songId);
+                likedSongIdsRef.current = nextLikedIds;
+                setLikedSongIds(nextLikedIds);
+                const targetSong = (songsRef.current || []).find(s => String(s.id) === sid);
+                const nextLikes = Math.max(0, (Number(targetSong?.likes) || 0) - 1);
+                setSongs(prev => prev.map(s => (String(s.id) === sid ? { ...s, likes: nextLikes } : s)));
+                if (supabaseClient) {
+                    Promise.resolve(
+                        supabaseClient.rpc('adjust_song_likes', {
+                            p_song_id: sid,
+                            p_server_id: String(serverId),
+                            p_delta: -1
+                        })
+                    ).then(({ data, error }) => {
+                        if (!error && typeof data === 'number') {
+                            setSongs(prev => prev.map(s => String(s.id) === sid ? { ...s, likes: data } : s));
+                        } else if (error) {
+                            Promise.resolve(
+                                supabaseClient.from('songs').update({ likes: nextLikes }).eq('id', sid).eq('server_id', String(serverId))
+                            ).catch(() => {});
+                        }
+                    }).catch(() => {});
+                }
+            }
+        }
+    }, [serverId, setDislikedSongIds, setSongDislikesMap, setLikedSongIds, setSongs, persistSongDislikes]);
 
     const handleUpdateSongMeta = useCallback((songId, patch) => {
         const target = (songsRef.current || []).find(s => String(s.id) === String(songId));
@@ -1738,6 +1856,8 @@ export const BandWorkspace = ({
                     <SongSelectorView
                         songs={songs}
                         likedSongIds={likedSongIds}
+                        dislikedSongIds={dislikedSongIds}
+                        songDislikesMap={songDislikesMap}
                         currentUser={currentUser}
                         isServerOwner={isServerOwner}
                         focusTarget={focusTarget}
@@ -1747,6 +1867,7 @@ export const BandWorkspace = ({
                         onAddSong={handleAddSong}
                         onDeleteSong={handleDeleteSong}
                         onToggleLike={handleToggleSongLike}
+                        onToggleDislike={handleToggleSongDislike}
                         onAddSongComment={handleAddSongComment}
                         onDeleteSongComment={handleDeleteSongComment}
                         onUpdateSongMeta={handleUpdateSongMeta}

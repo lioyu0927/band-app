@@ -873,6 +873,7 @@ export const App = () => {
                 supabaseClient.from('coordinations').delete().eq('server_id', sid),
                 supabaseClient.from('coordinations').delete().eq('id', `srvmeta-${sid}`),
                 supabaseClient.from('coordinations').delete().eq('server_id', '__chat_reads__').eq('name', sid),
+                supabaseClient.from('coordinations').delete().eq('server_id', '__song_dislikes__').eq('name', sid),
                 supabaseClient.from('songs').delete().eq('server_id', sid),
                 supabaseClient.from('notices').delete().eq('server_id', sid),
                 supabaseClient.from('messages').delete().eq('server_id', sid),

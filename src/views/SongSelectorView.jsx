@@ -25,6 +25,8 @@ const groupSongComments = (rawComments) => {
 export const SongSelectorView = React.memo(({
     songs,
     likedSongIds,
+    dislikedSongIds = [],
+    songDislikesMap = {},
     currentUser,
     isServerOwner = false,
     focusTarget = null,
@@ -34,6 +36,7 @@ export const SongSelectorView = React.memo(({
     onAddSong,
     onDeleteSong,
     onToggleLike,
+    onToggleDislike,
     onAddSongComment,
     onDeleteSongComment,
     onUpdateSongMeta,
@@ -59,11 +62,14 @@ export const SongSelectorView = React.memo(({
 
     const sortedSongs = useMemo(() => {
         return [...songs].sort((a, b) => {
-            const diff = (Number(b.likes) || 0) - (Number(a.likes) || 0);
-            if (diff !== 0) return diff;
+            const scoreA = (Number(a.likes) || 0) - (Number(songDislikesMap?.[String(a.id)]) || 0);
+            const scoreB = (Number(b.likes) || 0) - (Number(songDislikesMap?.[String(b.id)]) || 0);
+            if (scoreB !== scoreA) return scoreB - scoreA;
+            const likeDiff = (Number(b.likes) || 0) - (Number(a.likes) || 0);
+            if (likeDiff !== 0) return likeDiff;
             return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
         });
-    }, [songs]);
+    }, [songs, songDislikesMap]);
 
     const activeSong = useMemo(() => sortedSongs.find(s => s.id === activeSongId) || null, [sortedSongs, activeSongId]);
 
@@ -323,6 +329,8 @@ export const SongSelectorView = React.memo(({
                     {sortedSongs.map((song, idx) => {
                         const isSelected = activeSongId === song.id;
                         const isLiked = likedSongIds.includes(song.id);
+                        const isDisliked = dislikedSongIds.includes(song.id);
+                        const dislikeCount = Math.max(0, Number(songDislikesMap?.[String(song.id)]) || 0);
                         const rank = idx + 1;
                         const canDelete = security.isOwner(song.recommendedBy, currentUser) || isServerOwner;
                         const safeArtwork = security.sanitizeHttpsUrl(song.artworkUrl);
@@ -403,6 +411,27 @@ export const SongSelectorView = React.memo(({
                                             />
                                             <span>{song.likes || 0}</span>
                                         </button>
+                                        {onToggleDislike && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onToggleDislike(song.id)}
+                                                aria-pressed={isDisliked}
+                                                aria-label={isDisliked ? '싫어요 취소' : '싫어요'}
+                                                className={`touch-target flex items-center space-x-1 px-2 py-1.5 rounded-lg text-xs tabular-nums transition-colors hover:bg-[#F5F5F7] ${
+                                                    isDisliked
+                                                        ? 'text-[#FF3B30] font-semibold'
+                                                        : 'text-[#6E6E73] font-medium hover:text-[#1D1D1F]'
+                                                }`}
+                                            >
+                                                <Icon
+                                                    name="thumbs-down"
+                                                    className={`w-3.5 h-3.5 transition-transform ${
+                                                        isDisliked ? 'text-[#FF3B30] scale-110' : ''
+                                                    }`}
+                                                />
+                                                <span>{dislikeCount}</span>
+                                            </button>
+                                        )}
                                         <button
                                             type="button"
                                             onClick={() => toggleSongComments(song.id)}
