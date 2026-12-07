@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Icon } from './Icon.jsx';
+import { SyncOnMark } from './BrandLogo.jsx';
 import { ServerAvatar } from './ServerAvatar.jsx';
 import { NotificationCenter } from './NotificationCenter.jsx';
 import { helpers } from '../utils/helpers.js';
@@ -83,7 +84,14 @@ export const AppleGlobalNav = React.memo(({
                             aria-label={isHomeView ? (isAdminStealth ? '어드민 콘솔로 돌아가기' : '서버 목록으로 이동') : '서버 홈으로 이동'}
                         >
                             <Icon name="chevron-left" className="w-4 h-4 sm:w-3 sm:h-3" />
-                            <span className="hidden sm:inline ml-0.5">{isHomeView ? (isAdminStealth ? '어드민' : '서버 목록') : '서버 홈'}</span>
+                            {isHomeView && !isAdminStealth ? (
+                                <span className="hidden sm:inline-flex items-center gap-1 ml-1">
+                                    <SyncOnMark className="w-4 h-4" />
+                                    <span className="font-bold tracking-[0.04em] text-[#1D1D1F]">SYNC <span className="text-[#047857]">ON</span></span>
+                                </span>
+                            ) : (
+                                <span className="hidden sm:inline ml-0.5">{isHomeView ? '어드민' : '서버 홈'}</span>
+                            )}
                         </a>
                     )}
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Icon } from '../components/Icon.jsx';
+import { SyncOnMark } from '../components/BrandLogo.jsx';
 import { ModalLayout } from '../components/Common.jsx';
 import { ServerAvatar } from '../components/ServerAvatar.jsx';
 import { ServerProfileModal } from '../components/Modals.jsx';
@@ -871,8 +872,8 @@ export const AdminDashboardView = ({
             <header className="sticky top-0 z-30 apple-globalnav">
                 <div className="max-w-[1120px] mx-auto px-4 sm:px-6 h-12 flex items-center justify-between gap-3">
                     <div className="flex items-center space-x-2.5 min-w-0">
-                        <div className="w-7 h-7 rounded-lg bg-[#6EE7B7] text-[#052E1E] flex items-center justify-center shrink-0">
-                            <Icon name="shield" className="w-4 h-4" />
+                        <div className="w-7 h-7 rounded-lg bg-white border border-black/[0.08] flex items-center justify-center shrink-0">
+                            <SyncOnMark className="w-5 h-5" />
                         </div>
                         <div className="flex items-center space-x-2 min-w-0">
                             <h1 className="text-sm sm:text-base font-semibold text-[#1D1D1F] tracking-tight truncate">관리자 콘솔</h1>

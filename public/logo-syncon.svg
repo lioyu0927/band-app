@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 180" width="1200" height="360">
+  <g transform="translate(30, 34)">
+    <circle cx="44" cy="56" r="42" fill="none" stroke="#1D1D1F" stroke-width="9"/>
+    <circle cx="56" cy="56" r="30" fill="none" stroke="#047857" stroke-width="9"/>
+    <circle cx="67" cy="56" r="18" fill="none" stroke="#6EE7B7" stroke-width="9"/>
+    <circle cx="74" cy="56" r="6" fill="#10B981"/>
+  </g>
+  <text x="158" y="112" font-family="Pretendard, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif" font-size="68" font-weight="800" letter-spacing="4.5" fill="#1D1D1F">SYNC</text>
+  <text x="398" y="112" font-family="Pretendard, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif" font-size="68" font-weight="800" letter-spacing="4.5" fill="#047857">ON</text>
+</svg>

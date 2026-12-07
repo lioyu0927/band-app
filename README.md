@@ -57,6 +57,7 @@
 
 ### 공통 컴포넌트 (`src/components/`)
 - [src/components/Icon.jsx](file:///Users/lio/개발/들불앱/src/components/Icon.jsx) — **중요**: `lucide-react` 아이콘은 `ICON_MAP`에 수동 등록해야 렌더링됨
+- [src/components/BrandLogo.jsx](file:///Users/lio/개발/들불앱/src/components/BrandLogo.jsx) — 공식 SYNC ON 3중 편심 공명 링 심볼(`SyncOnMark`) 및 가로형 워드마크(`SyncOnLogo`, `public/favicon.svg` 연동)
 - [src/components/Layout.jsx](file:///Users/lio/개발/들불앱/src/components/Layout.jsx) — `AppleGlobalNav`(아바타, 알림 벨, 공유, 참여자 팝오버), `MobileBottomNav`, `MobileActionFab`, `NAV_ITEMS`
 - [src/components/Common.jsx](file:///Users/lio/개발/들불앱/src/components/Common.jsx) — `ErrorBoundary`, `SectionHeader`, `LinkifiedText`, `ModalLayout`(ESC/Tab 포커스 트랩 Portal)
 - [src/components/Modals.jsx](file:///Users/lio/개발/들불앱/src/components/Modals.jsx) — `ServerPasscodeModal`, `AuthRequiredModal`, `NoticeModal`, `EditNoticeModal`, `ReservationModal`, `SongAddModal`, `FeedbackModal`, `ServerProfileModal`(업로드·6종 캔버스 프리셋·URL), `ServerShareModal`

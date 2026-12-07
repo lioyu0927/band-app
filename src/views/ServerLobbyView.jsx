@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Icon } from '../components/Icon.jsx';
+import { SyncOnLogo, SyncOnMark } from '../components/BrandLogo.jsx';
 import { ServerAvatar } from '../components/ServerAvatar.jsx';
 import { NotificationCenter } from '../components/NotificationCenter.jsx';
 import { STYLES, helpers } from '../utils/helpers.js';
@@ -231,11 +232,8 @@ export const ServerLobbyView = React.memo(({
             {/* Apple.com/kr 스타일 48px 상단 바 */}
             <header className="sticky top-0 z-30 apple-globalnav">
                 <div className="max-w-[1024px] mx-auto px-4 sm:px-6 h-12 flex items-center justify-between">
-                    <div className="flex items-center space-x-2">
-                        <span className="w-6 h-6 rounded-lg bg-[#6EE7B7] text-[#052E1E] flex items-center justify-center shrink-0">
-                            <Icon name="mic-2" className="w-3.5 h-3.5" />
-                        </span>
-                        <span className="text-[13px] font-semibold text-[#1D1D1F] tracking-tight">SYNC ON</span>
+                    <div className="flex items-center">
+                        <SyncOnLogo size="sm" />
                     </div>
                     <div className="flex items-center space-x-1.5 sm:space-x-2">
                         {globalUser && (
@@ -305,11 +303,12 @@ export const ServerLobbyView = React.memo(({
                 <main id="main-content" tabIndex="-1" className="flex-grow outline-none flex flex-col items-center justify-center px-4 sm:px-6 py-12 sm:py-16 animate-fade-in">
                     <div className="w-full max-w-[420px]">
                         <div className="text-center mb-7">
-                            <div className="w-12 h-12 rounded-2xl bg-[#052E1E] text-[#6EE7B7] flex items-center justify-center mx-auto mb-4 shadow-lg shadow-[#052E1E]/15">
-                                <Icon name="mic-2" className="w-6 h-6" />
+                            <div className="w-14 h-14 rounded-2xl bg-white border border-black/[0.06] flex items-center justify-center mx-auto mb-4 shadow-md shadow-black/[0.05]">
+                                <SyncOnMark className="w-9 h-9" />
                             </div>
-                            <h1 className="text-3xl sm:text-4xl font-bold text-[#1D1D1F] tracking-[-0.03em] leading-tight">
-                                SYNC ON
+                            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-[0.04em] leading-tight">
+                                <span className="text-[#1D1D1F]">SYNC </span>
+                                <span className="text-[#047857]">ON</span>
                             </h1>
                             <p className="text-sm text-[#6E6E73] mt-2">
                                 로그인하고 내가 가입된 밴드 서버를 확인하세요.
