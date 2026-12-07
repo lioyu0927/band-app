@@ -21,6 +21,7 @@ export const EVENT_TYPE_META = {
     server_enter: { label: '서버 입장', color: '#059669' },
     server_create: { label: '서버 생성', color: '#10B981' },
     server_delete: { label: '서버 삭제', color: '#DC2626' },
+    global_login: { label: '통합 로그인', color: '#047857' },
     guest_login: { label: '게스트 로그인', color: '#4F46E5' },
     reservation_add: { label: '예약 등록', color: '#2563EB' },
     reservation_edit: { label: '예약 수정', color: '#4F46E5' },

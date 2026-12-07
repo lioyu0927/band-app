@@ -67,7 +67,8 @@
 - [src/components/NotificationCenter.jsx](file:///Users/lio/개발/들불앱/src/components/NotificationCenter.jsx) — 알림 종 아이콘/배지, 필터(`전체`/`내게 온 알림`/`게시글`/`댓글·답글`), 브라우저 푸시 및 서버별 뮤트 설정
 
 ### 어드민 (`src/admin/`)
-- [src/admin/AdminDashboardView.jsx](file:///Users/lio/개발/들불앱/src/admin/AdminDashboardView.jsx) — 6개 탭(`overview`, `tables_viz`, `feedback`, `servers`, `database`, `system`), DB 탐색기(`전체 테이블 한눈에 보기` / `개별 테이블 상세`)
+- [src/admin/AdminDashboardView.jsx](file:///Users/lio/개발/들불앱/src/admin/AdminDashboardView.jsx) — 7개 탭(`overview`, `servers`, `users`, `feedback`, `tables_viz`, `database`, `system`), 스텔스 입장·서버장/잠금 제어, 이벤트 스트림 필터, DB 탐색기(`전체`/`상세` + CSV/JSON 복사)
+- [src/admin/AdminOperationsPanels.jsx](file:///Users/lio/개발/들불앱/src/admin/AdminOperationsPanels.jsx) — `AdminUsersPanel`(전역 통합 계정·서버별 소속 배정/제거/삭제), `AdminDbIntegrityCard`(고아 레코드·빈 메타 자동 진단 및 일괄 정리)
 - [src/admin/AdminCharts.jsx](file:///Users/lio/개발/들불앱/src/admin/AdminCharts.jsx) — `ADMIN_TABLES`(10개), `EVENT_TYPE_META`, 실시간/시간대/도넛/서버별/트래픽 차트, `AllTablesVisualizationBoard`(10개 전 테이블 개별 시각화 보드)
 
 ### 유틸 & 설정 (`src/config/`, `src/utils/`)

@@ -1187,6 +1187,8 @@ export const App = () => {
                     onCreateServer={handleCreateServer}
                     onRenameServer={handleRenameServer}
                     onUpdateServerProfile={handleUpdateServerProfile}
+                    onUpdateServerMeta={handleUpdateServerMeta}
+                    onUpdateServerPasscode={handleUpdateServerPasscode}
                     onPurgeServer={handlePurgeServer}
                     onRefreshGlobalServers={() => fetchGlobalServers(false)}
                     addToast={addToast}
