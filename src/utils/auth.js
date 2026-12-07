@@ -509,3 +509,51 @@ export const syncGlobalAccountFromServerLogin = async (server, accountName, cred
 
     return { name, loggedInAt: Date.now() };
 };
+
+// 특정 서버에서 탈퇴(나가기): 원격 server_members 삭제 + 로컬 멤버십/참여/세션 정리
+export const leaveServerMembership = async (serverId, accountName) => {
+    const sid = String(serverId || '').trim();
+    const name = security.clampText((accountName || '').trim(), 24);
+    if (!sid || !name) return { error: '잘못된 요청입니다.' };
+
+    // 1) 로컬 멤버십 제거
+    removeLocalMembership(name, sid);
+
+    // 2) 로컬 참여 서버 알림 맵에서 제거
+    try {
+        const joined = readJoinedServersMap();
+        if (joined && sid in joined) {
+            delete joined[sid];
+            localStorage.setItem('band_joined_servers', JSON.stringify(joined));
+            window.dispatchEvent(new CustomEvent('band-joined-servers-updated'));
+        }
+    } catch {}
+
+    // 3) 로컬 서버별 세션 및 게스트 계정 정리
+    try {
+        const cuRaw = localStorage.getItem(`band_s_${sid}_current_user`);
+        const cu = safeParse(cuRaw, null);
+        if (cu?.name === name) {
+            localStorage.removeItem(`band_s_${sid}_current_user`);
+        }
+        const guKey = `band_s_${sid}_guest_users`;
+        const gu = safeParse(localStorage.getItem(guKey), {});
+        if (gu && typeof gu === 'object' && name in gu) {
+            delete gu[name];
+            localStorage.setItem(guKey, JSON.stringify(gu));
+        }
+    } catch {}
+
+    // 4) 원격 Supabase server_members에서 해당 서버 멤버 행 삭제
+    if (supabaseClient) {
+        try {
+            await supabaseClient
+                .from('server_members')
+                .delete()
+                .eq('server_id', sid)
+                .eq('name', name);
+        } catch {}
+    }
+
+    return { ok: true };
+};

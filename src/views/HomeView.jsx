@@ -14,11 +14,13 @@ export const HomeView = React.memo(({
     onOpenSettlement,
     onOpenShareModal,
     onQuickCopyLink,
+    onLeaveServer,
     counts,
     recommendation,
     nextConfirmed,
     currentUser,
     isServerOwner = false,
+    isAdminStealth = false,
     members = [],
     onLogin,
     onAdminAccess
@@ -194,6 +196,24 @@ export const HomeView = React.memo(({
                             >
                                 <Icon name="map" className="w-3 h-3 text-[#047857]" />
                                 <span>합주실 찾기</span>
+                            </button>
+                        )}
+                        {onLeaveServer && !isAdminStealth && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (isServerOwner) {
+                                        onLeaveServer();
+                                        return;
+                                    }
+                                    if (window.confirm(`'${server?.name || '이'}' 서버에서 나가시겠습니까?`)) {
+                                        onLeaveServer();
+                                    }
+                                }}
+                                className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-white border border-black/[0.08] text-[#86868B] hover:text-[#FF3B30] hover:border-[#FF3B30]/30 text-[11px] font-medium transition-all active:scale-95"
+                            >
+                                <Icon name="log-out" className="w-3 h-3" />
+                                <span>서버 나가기</span>
                             </button>
                         )}
                     </div>

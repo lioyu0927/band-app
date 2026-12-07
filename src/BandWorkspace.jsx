@@ -39,9 +39,11 @@ const VIEW_LABELS = {
 export const BandWorkspace = ({
     server,
     globalUser = null,
+    isAdminStealth = false,
     pathname,
     onNavigatePath,
     onExitServer,
+    onLeaveServer,
     onSyncGlobalUser,
     onEnsureMembership,
     onGlobalLogout,
@@ -98,22 +100,29 @@ export const BandWorkspace = ({
     const [authPrompt, setAuthPrompt] = useState(null);
     const [isPlayerOpen, setIsPlayerOpen] = useState(false);
 
+    const effectiveUser = useMemo(
+        () => (isAdminStealth ? { name: '어드민', isAdmin: true } : currentUser),
+        [isAdminStealth, currentUser]
+    );
+
     const ownerName = server?.ownerName || '';
-    const isServerOwner = Boolean(currentUser?.name && ownerName && currentUser.name === ownerName);
+    const isServerOwner = isAdminStealth || Boolean(effectiveUser?.name && ownerName && effectiveUser.name === ownerName);
     const kickedMembers = Array.isArray(server?.kickedMembers) ? server.kickedMembers : [];
     const favoriteStudios = Array.isArray(server?.favoriteStudios) ? server.favoriteStudios : [];
     const defaultAccount = server?.defaultAccount || null;
 
     useEffect(() => {
+        if (isAdminStealth) return;
         if (currentUser?.name && kickedMembers.includes(currentUser.name)) {
             setCurrentUser(null);
             addToast('서버장에 의해 이용이 제한된 계정입니다.');
         }
-    }, [currentUser?.name, kickedMembers, setCurrentUser, addToast]);
+    }, [isAdminStealth, currentUser?.name, kickedMembers, setCurrentUser, addToast]);
 
-    // 전역 로그인 계정 자동 동기화 & 초대 링크 진입 시 자동 서버 가입 처리
+    // 전역 로그인 계정 자동 동기화 & 초대 링크 진입 시 자동 서버 가입 처리 (어드민 스텔스 모드에서는 기록 남기지 않음)
     const syncedMembershipRef = useRef('');
     useEffect(() => {
+        if (isAdminStealth) return;
         const gName = globalUser?.name;
         if (!gName) return;
         if (kickedMembers.includes(gName)) return;
@@ -131,10 +140,10 @@ export const BandWorkspace = ({
                 return [...prev, { id: gName, name: gName, createdAt: Date.now() }];
             });
         }
-    }, [globalUser?.name, serverId, server, kickedMembers, currentUser?.name, setCurrentUser, onEnsureMembership, setRemoteMembers]);
+    }, [isAdminStealth, globalUser?.name, serverId, server, kickedMembers, currentUser?.name, setCurrentUser, onEnsureMembership, setRemoteMembers]);
 
-    const latestUserRef = useRef(currentUser);
-    latestUserRef.current = currentUser;
+    const latestUserRef = useRef(effectiveUser);
+    latestUserRef.current = effectiveUser;
     const guestUsersRef = useRef(guestUsers);
     guestUsersRef.current = guestUsers;
     const reservationsRef = useRef(reservations);
@@ -175,8 +184,9 @@ export const BandWorkspace = ({
     }, [currentView]);
 
     useEffect(() => {
+        if (isAdminStealth) return;
         registerServerParticipation(server, currentUser?.name || '');
-    }, [server?.id, server?.name, server?.code, currentUser?.name]);
+    }, [isAdminStealth, server?.id, server?.name, server?.code, currentUser?.name]);
 
     const persistSongRow = useCallback((songObj) => {
         if (!supabaseClient || !songObj) return;
@@ -203,14 +213,16 @@ export const BandWorkspace = ({
         document.title = `${server.name} · ${label} | SYNC ON`;
         if (prevViewRef.current !== currentView) {
             prevViewRef.current = currentView;
-            trafficTracker.track('page_view', {
-                serverId,
-                path: helpers.buildServerPath(server, currentView),
-                actor: latestUserRef.current?.name || 'guest',
-                detail: `${label} 조회`
-            });
+            if (!isAdminStealth) {
+                trafficTracker.track('page_view', {
+                    serverId,
+                    path: helpers.buildServerPath(server, currentView),
+                    actor: latestUserRef.current?.name || 'guest',
+                    detail: `${label} 조회`
+                });
+            }
         }
-    }, [currentView, server, serverId]);
+    }, [currentView, server, serverId, isAdminStealth]);
 
     // 초기 DB 동기화 + 당겨서 새로고침 (6개 워크스페이스 테이블)
     const loadWorkspaceData = useCallback(async () => {
@@ -299,13 +311,15 @@ export const BandWorkspace = ({
             loadWorkspaceData(),
             onRefreshGlobal ? onRefreshGlobal() : Promise.resolve()
         ]);
-        trafficTracker.track('pull_refresh', {
-            serverId,
-            path: pathname,
-            actor: latestUserRef.current?.name || 'guest',
-            detail: `${server.name} 당겨서 새로고침`
-        });
-    }, [loadWorkspaceData, onRefreshGlobal, serverId, pathname, server.name]);
+        if (!isAdminStealth) {
+            trafficTracker.track('pull_refresh', {
+                serverId,
+                path: pathname,
+                actor: latestUserRef.current?.name || 'guest',
+                detail: `${server.name} 당겨서 새로고침`
+            });
+        }
+    }, [loadWorkspaceData, onRefreshGlobal, serverId, pathname, server.name, isAdminStealth]);
 
     // 5개 워크스페이스 테이블 전체 Supabase Realtime 구독
     useEffect(() => {
@@ -473,6 +487,7 @@ export const BandWorkspace = ({
     }, [serverId, setChatReadMap]);
 
     const markChatRead = useCallback((targetTime) => {
+        if (isAdminStealth) return;
         const nextMark = Number(targetTime) || 0;
         if (nextMark <= 0) return;
         if (nextMark > (Number(lastReadChatAtRef.current) || 0)) {
@@ -508,7 +523,7 @@ export const BandWorkspace = ({
                 }])
             ).catch(() => {});
         }
-    }, [setLastReadChatAt, setChatReadMap, serverId]);
+    }, [isAdminStealth, setLastReadChatAt, setChatReadMap, serverId]);
 
     const handleMarkLatestChatRead = useCallback(() => {
         const latest = Number(latestChatTimeRef.current) || 0;
@@ -679,11 +694,11 @@ export const BandWorkspace = ({
         return () => clearInterval(timer);
     }, [syncIncrementalMessages, syncChatReads]);
 
-    // 서버별 실시간 접속자(Presence) 추적
+    // 서버별 실시간 접속자(Presence) 추적 (어드민 스텔스 모드에서는 track하지 않아 비노출)
     useEffect(() => {
         if (!supabaseClient) return;
         const tabId = Math.random().toString(36).slice(2, 7);
-        const presenceKey = `${currentUser?.name || 'anon'}-${tabId}`;
+        const presenceKey = isAdminStealth ? `stealth-${tabId}` : `${currentUser?.name || 'anon'}-${tabId}`;
         const presenceChannel = supabaseClient.channel(`band-server-presence-${serverId}`, {
             config: { presence: { key: presenceKey } }
         });
@@ -695,13 +710,13 @@ export const BandWorkspace = ({
                     if (!Array.isArray(entries)) return;
                     entries.forEach(entry => {
                         const n = security.clampText(entry?.name || '', 24);
-                        if (n) activeNames.add(n);
+                        if (n && n !== '어드민') activeNames.add(n);
                     });
                 });
                 setOnlineMemberNames(Array.from(activeNames));
             })
             .subscribe(async (status) => {
-                if (status === 'SUBSCRIBED') {
+                if (status === 'SUBSCRIBED' && !isAdminStealth) {
                     try {
                         await presenceChannel.track({
                             name: currentUser?.name || '',
@@ -714,7 +729,7 @@ export const BandWorkspace = ({
         return () => {
             supabaseClient.removeChannel(presenceChannel);
         };
-    }, [serverId, currentUser?.name]);
+    }, [serverId, currentUser?.name, isAdminStealth]);
 
     // 다중 기기 동기화 게스트 로그인 (public.server_members + localStorage 폴백)
     const handleGuestLogin = useCallback(async (rawName, password) => {
@@ -1748,13 +1763,13 @@ export const BandWorkspace = ({
         const orderedNames = [];
         const addName = (raw) => {
             const clean = security.clampText((raw || '').trim(), 24);
-            if (!clean || clean === '익명' || seen.has(clean)) return;
+            if (!clean || clean === '익명' || clean === '어드민' || seen.has(clean)) return;
             seen.add(clean);
             orderedNames.push(clean);
         };
         (remoteMembers || []).forEach(m => addName(m?.name));
         Object.keys(guestUsers || {}).forEach(addName);
-        if (currentUser?.name) addName(currentUser.name);
+        if (!isAdminStealth && currentUser?.name) addName(currentUser.name);
         Object.entries(primarySchedule.slots || {}).forEach(([k, members]) => {
             if (helpers.isDateKey(k) && Array.isArray(members)) members.forEach(addName);
         });
@@ -1767,8 +1782,8 @@ export const BandWorkspace = ({
             name,
             order: idx,
             color: helpers.getColorForKey(name),
-            isMe: Boolean(currentUser?.name && currentUser.name === name),
-            isOnline: Boolean((currentUser?.name && currentUser.name === name) || onlineSet.has(name))
+            isMe: Boolean(!isAdminStealth && currentUser?.name && currentUser.name === name),
+            isOnline: Boolean((!isAdminStealth && currentUser?.name && currentUser.name === name) || onlineSet.has(name))
         }));
         mapped.sort((a, b) => {
             if (a.isMe !== b.isMe) return a.isMe ? -1 : 1;
@@ -1776,7 +1791,7 @@ export const BandWorkspace = ({
             return a.order - b.order;
         });
         return mapped;
-    }, [remoteMembers, guestUsers, currentUser?.name, primarySchedule, reservations, songs, notices, onlineMemberNames]);
+    }, [remoteMembers, guestUsers, currentUser?.name, isAdminStealth, primarySchedule, reservations, songs, notices, onlineMemberNames]);
 
     const memberNames = useMemo(() => serverMembers.map(m => m.name).filter(Boolean), [serverMembers]);
 
@@ -1819,12 +1834,13 @@ export const BandWorkspace = ({
             <AppleGlobalNav
                 server={server}
                 realtimeConnected={realtimeConnected}
+                isAdminStealth={isAdminStealth}
                 onExitServer={onExitServer}
                 currentView={currentView}
                 onNavigate={(v) => navigateTo(v)}
-                onOpenFeedback={() => onOpenFeedback(currentUser?.name || '')}
-                currentUser={currentUser}
-                onLogout={handleLogout}
+                onOpenFeedback={() => onOpenFeedback(effectiveUser?.name || '')}
+                currentUser={effectiveUser}
+                onLogout={isAdminStealth ? onExitServer : handleLogout}
                 onRequestLogin={() => requireAuth('로그인', () => {})}
                 members={serverMembers}
                 unreadChatCount={unreadChatCount}
@@ -1844,18 +1860,20 @@ export const BandWorkspace = ({
                     <HomeView
                         server={server}
                         onNavigate={(v) => navigateTo(v)}
-                        onOpenFeedback={() => onOpenFeedback(currentUser?.name || '')}
+                        onOpenFeedback={() => onOpenFeedback(effectiveUser?.name || '')}
                         onOpenServerSettings={onUpdateServerProfile ? () => setActiveModal('server_profile') : null}
                         onOpenOwnerModal={onUpdateServerMeta ? () => setActiveModal('server_owner') : null}
                         onOpenStudioFinder={() => setActiveModal('studio_finder')}
                         onOpenSettlement={(res) => setSettlementTargetId(res.id)}
                         onOpenShareModal={() => setActiveModal('server_share')}
                         onQuickCopyLink={handleCopyServerLink}
+                        onLeaveServer={(!isAdminStealth && effectiveUser && onLeaveServer) ? () => onLeaveServer(server) : null}
                         counts={counts}
                         recommendation={recommendation}
                         nextConfirmed={nextConfirmed}
-                        currentUser={currentUser}
+                        currentUser={effectiveUser}
                         isServerOwner={isServerOwner}
+                        isAdminStealth={isAdminStealth}
                         members={serverMembers}
                         onLogin={handleGuestLogin}
                         onAdminAccess={onAdminAccess}
@@ -1868,7 +1886,7 @@ export const BandWorkspace = ({
                         serverName={server.name}
                         reservations={reservations}
                         schedule={primarySchedule}
-                        currentUser={currentUser}
+                        currentUser={effectiveUser}
                         isServerOwner={isServerOwner}
                         selectedDate={selectedResDate}
                         onSelectDate={setSelectedResDate}
@@ -1891,7 +1909,7 @@ export const BandWorkspace = ({
                         likedSongIds={likedSongIds}
                         dislikedSongIds={dislikedSongIds}
                         songDislikesMap={songDislikesMap}
-                        currentUser={currentUser}
+                        currentUser={effectiveUser}
                         isServerOwner={isServerOwner}
                         focusTarget={focusTarget}
                         externalAddTrigger={songAddTrigger}
@@ -1912,7 +1930,7 @@ export const BandWorkspace = ({
                     <div className="max-w-[1024px] mx-auto px-4 sm:px-6 py-6 md:py-10">
                         <NoticeSection
                             notices={notices}
-                            currentUser={currentUser}
+                            currentUser={effectiveUser}
                             isServerOwner={isServerOwner}
                             ownerName={ownerName}
                             focusTarget={focusTarget}
@@ -1936,7 +1954,7 @@ export const BandWorkspace = ({
                         chatReadMap={chatReadMap}
                         memberNames={memberNames}
                         onSendMessage={handleSendMessage}
-                        currentUserName={currentUser?.name || ''}
+                        currentUserName={effectiveUser?.name || ''}
                     />
                 )}
                 </div>
@@ -1992,7 +2010,7 @@ export const BandWorkspace = ({
                 messages={allChatMessages}
                 chatReadMap={chatReadMap}
                 unreadCount={unreadChatCount}
-                currentUserName={currentUser?.name || ''}
+                currentUserName={effectiveUser?.name || ''}
                 liftedForFab={currentView === 'schedule' || currentView === 'songs' || currentView === 'notices'}
                 liftedForPlayer={isPlayerOpen}
                 onSendMessage={handleSendMessage}

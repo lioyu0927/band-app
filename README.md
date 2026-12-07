@@ -43,8 +43,8 @@
 ### 코어 (`src/`)
 - [src/main.jsx](file:///Users/lio/개발/들불앱/src/main.jsx) — React 루트 마운트 + `ErrorBoundary`
 - [src/index.css](file:///Users/lio/개발/들불앱/src/index.css) — CSS 변수(`--ease-apple`, `--ease-spring`), Apple 글래스/카드, 토스트, 인터랙티브 애니메이션(`stagger-item`, `interactive-card`, `animate-view-slide-left/right`, `animate-heart-pop`, `animate-bell-ring`, `animate-copy-pop`, `animate-msg-pop`, `animate-highlight-pulse`, `eq-bar`)
-- [src/App.jsx](file:///Users/lio/개발/들불앱/src/App.jsx) — 전역 통합 계정(`globalUser`) 및 가입 서버 필터링(`myServers`), 서버 코드 참여, 메타 폴백(`__server_meta__`), 서버 잠금 해제(`sessionStorage`), 참여 서버 알림 수집/Realtime 구독, 글로벌 토스트
-- [src/BandWorkspace.jsx](file:///Users/lio/개발/들불앱/src/BandWorkspace.jsx) — 전역 계정 자동 로그인·초대 링크 가입 연동, 서버별 6개 테이블 로드 & Realtime 구독, Presence 온라인 멤버 추적, `PullToRefresh` 연동, 알림 발행(`emitServerNotification`), 프로필/공유/예약/공지 모달 제어
+- [src/App.jsx](file:///Users/lio/개발/들불앱/src/App.jsx) — 전역 통합 계정(`globalUser`) 및 가입 서버 필터링(`myServers`), 서버 코드 참여·서버 나가기, 어드민 스텔스 열람 모드(`isAdminStealth`), 메타 폴백(`__server_meta__`), 서버 잠금 해제(`sessionStorage`), 참여 서버 알림 수집/Realtime 구독, 글로벌 토스트
+- [src/BandWorkspace.jsx](file:///Users/lio/개발/들불앱/src/BandWorkspace.jsx) — 전역 계정 자동 로그인·초대 링크 가입 연동, 어드민 스텔스 세션(로그·접속자·참여자 비노출), 서버별 6개 테이블 로드 & Realtime 구독, Presence 온라인 멤버 추적, `PullToRefresh` 연동, 알림 발행(`emitServerNotification`), 프로필/공유/예약/공지 모달 제어
 
 ### 화면 (`src/views/`)
 - [src/views/ServerLobbyView.jsx](file:///Users/lio/개발/들불앱/src/views/ServerLobbyView.jsx) — 미로그인 시 로그인/가입 게이트(전체 서버 목록 비공개), 로그인 후 내 가입 서버 그리드 + 서버 코드 참여/새 서버 만들기 탭

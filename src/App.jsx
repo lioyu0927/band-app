@@ -27,7 +27,8 @@ import {
     authenticateGlobalAccount,
     fetchAccountServerIds,
     ensureServerMembership,
-    syncGlobalAccountFromServerLogin
+    syncGlobalAccountFromServerLogin,
+    leaveServerMembership
 } from './utils/auth.js';
 import { PullToRefresh } from './components/PullToRefresh.jsx';
 import { ServerPasscodeModal, FeedbackModal } from './components/Modals.jsx';
@@ -90,6 +91,7 @@ export const App = () => {
     const [pathname, setPathname] = useState(() => window.location.pathname || '/');
     const [unlockedIds, setUnlockedIds] = useState(readUnlockedServerIds);
     const [isAdminOpen, setIsAdminOpen] = useState(false);
+    const [isAdminStealth, setIsAdminStealth] = useState(false);
     const [onlineCount, setOnlineCount] = useState(1);
     const [serverDbStatus, setServerDbStatus] = useState(supabaseClient ? 'loading' : 'local');
     const [isRefreshingServers, setIsRefreshingServers] = useState(false);
@@ -748,13 +750,21 @@ export const App = () => {
         if (locked && bypassPasscode) {
             markServerUnlocked(srv.id);
         }
-        registerServerParticipation(srv, '');
+        if (bypassPasscode) {
+            // 어드민 대시보드에서 입장: 스텔스 모드 (기록·참여 목록·트래픽 로그 일체 남기지 않음)
+            setIsAdminStealth(true);
+            setIsAdminOpen(false);
+            navigatePath(targetPath);
+            return;
+        }
+        setIsAdminStealth(false);
+        registerServerParticipation(srv, globalUserRef.current?.name || '');
         setIsAdminOpen(false);
         navigatePath(targetPath);
         trafficTracker.track('server_enter', {
             serverId: srv.id,
             path: targetPath,
-            actor: bypassPasscode ? 'admin' : 'guest',
+            actor: globalUserRef.current?.name || 'guest',
             detail: `${srv.name} 입장`
         });
     }, [isServerUnlocked, markServerUnlocked, navigatePath]);
@@ -794,8 +804,36 @@ export const App = () => {
     }, [markServerUnlocked, pendingPasscodeTarget, pathname, navigatePath, addToast]);
 
     const handleExitServer = useCallback(() => {
+        if (isAdminStealth) {
+            setIsAdminStealth(false);
+            setIsAdminOpen(true);
+            navigatePath('/admin');
+            return;
+        }
         navigatePath('/');
-    }, [navigatePath]);
+    }, [isAdminStealth, navigatePath]);
+
+    const handleLeaveServer = useCallback(async (srv) => {
+        if (!srv || !srv.id) return { error: '서버 정보를 찾을 수 없습니다.' };
+        const accountName = globalUserRef.current?.name || '';
+        if (!accountName) return { error: '로그인 후 이용할 수 있습니다.' };
+
+        const sid = String(srv.id);
+        const isOwner = Boolean(srv.ownerName && String(srv.ownerName).trim() === accountName);
+        if (isOwner) {
+            addToast('서버장은 먼저 다른 멤버에게 서버장을 위임하거나 서버 설정에서 서버를 삭제해 주세요.');
+            return { error: 'owner_cannot_leave' };
+        }
+
+        await leaveServerMembership(sid, accountName);
+        setMemberServerIds(prev => prev.filter(id => String(id) !== sid));
+        setJoinedMap(readJoinedServersMap());
+        if (matchedServer && String(matchedServer.id) === sid) {
+            navigatePath('/', { replace: true });
+        }
+        addToast(`'${srv.name}' 서버에서 나갔습니다.`);
+        return { ok: true };
+    }, [matchedServer, navigatePath, addToast]);
 
     const handleGlobalLogin = useCallback(async (rawName, password, mode = 'login') => {
         const res = await authenticateGlobalAccount(rawName, password, mode);
@@ -1163,9 +1201,11 @@ export const App = () => {
                     key={activeServer.id}
                     server={activeServer}
                     globalUser={globalUser}
+                    isAdminStealth={isAdminStealth}
                     pathname={pathname}
                     onNavigatePath={navigatePath}
                     onExitServer={handleExitServer}
+                    onLeaveServer={handleLeaveServer}
                     onSyncGlobalUser={handleSyncGlobalFromWorkspace}
                     onEnsureMembership={handleEnsureWorkspaceMembership}
                     onGlobalLogout={handleGlobalLogout}
@@ -1208,6 +1248,7 @@ export const App = () => {
                         onGlobalLogin={handleGlobalLogin}
                         onGlobalLogout={handleGlobalLogout}
                         onJoinServerByCode={handleJoinServerByCode}
+                        onLeaveServer={handleLeaveServer}
                         onEnterServer={handleEnterServer}
                         onCreateServer={handleCreateServer}
                         onAdminAccess={handleOpenAdmin}

@@ -15,6 +15,7 @@ export const NAV_ITEMS = [
 export const AppleGlobalNav = React.memo(({
     server,
     realtimeConnected,
+    isAdminStealth = false,
     onExitServer,
     currentView,
     onNavigate,
@@ -78,11 +79,11 @@ export const AppleGlobalNav = React.memo(({
                                 else onNavigate('home');
                             }}
                             className="inline-flex items-center justify-center w-7 h-7 sm:w-auto sm:h-auto sm:px-2 sm:py-1 rounded-lg text-[11px] font-medium text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.05] transition-colors shrink-0 no-underline"
-                            title={isHomeView ? '서버 선택 페이지로 이동' : '서버 홈으로 이동'}
-                            aria-label={isHomeView ? '서버 목록으로 이동' : '서버 홈으로 이동'}
+                            title={isHomeView ? (isAdminStealth ? '어드민 콘솔로 돌아가기' : '서버 선택 페이지로 이동') : '서버 홈으로 이동'}
+                            aria-label={isHomeView ? (isAdminStealth ? '어드민 콘솔로 돌아가기' : '서버 목록으로 이동') : '서버 홈으로 이동'}
                         >
                             <Icon name="chevron-left" className="w-4 h-4 sm:w-3 sm:h-3" />
-                            <span className="hidden sm:inline ml-0.5">{isHomeView ? '서버 목록' : '서버 홈'}</span>
+                            <span className="hidden sm:inline ml-0.5">{isHomeView ? (isAdminStealth ? '어드민' : '서버 목록') : '서버 홈'}</span>
                         </a>
                     )}
 
@@ -181,7 +182,19 @@ export const AppleGlobalNav = React.memo(({
                         <span className="tabular-nums">{members.length}</span>
                     </button>
 
-                    {currentUser ? (
+                    {isAdminStealth ? (
+                        <button
+                            type="button"
+                            onClick={() => setOpenPopover(p => (p === 'account' ? null : 'account'))}
+                            aria-expanded={openPopover === 'account'}
+                            aria-label="어드민 비공개 열람 중"
+                            title="어드민 계정 (다른 멤버에게 보이지 않음)"
+                            className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-[#1D1D1F] hover:bg-black text-[#6EE7B7] text-[12px] font-semibold transition-colors shrink-0"
+                        >
+                            <Icon name="shield" className="w-3.5 h-3.5 shrink-0" />
+                            <span className="hidden sm:inline">어드민</span>
+                        </button>
+                    ) : currentUser ? (
                         <button
                             type="button"
                             onClick={() => setOpenPopover(p => (p === 'account' ? null : 'account'))}
@@ -263,9 +276,14 @@ export const AppleGlobalNav = React.memo(({
                     )}
 
                     {openPopover === 'account' && currentUser && (
-                        <div className="absolute right-0 top-[calc(100%+8px)] w-48 rounded-2xl bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-xl shadow-black/[0.08] p-3 z-50 animate-zoom-in">
-                            <p className="text-[10px] text-[#86868B]">내 아이디</p>
+                        <div className="absolute right-0 top-[calc(100%+8px)] w-52 rounded-2xl bg-white/95 backdrop-blur-xl border border-black/[0.08] shadow-xl shadow-black/[0.08] p-3 z-50 animate-zoom-in">
+                            <p className="text-[10px] text-[#86868B]">{isAdminStealth ? '어드민 비공개 세션' : '내 아이디'}</p>
                             <p className="text-sm font-semibold text-[#1D1D1F] truncate mt-0.5">{currentUser.name}</p>
+                            {isAdminStealth && (
+                                <p className="text-[11px] text-[#6E6E73] mt-1 leading-snug">
+                                    참여자 목록·접속자·로그에 기록되지 않습니다.
+                                </p>
+                            )}
                             <button
                                 type="button"
                                 onClick={() => {
@@ -274,7 +292,7 @@ export const AppleGlobalNav = React.memo(({
                                 }}
                                 className="w-full mt-2.5 py-1.5 px-3 rounded-xl bg-[#F5F5F7] hover:bg-[#E8E8ED] text-xs font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition-colors"
                             >
-                                로그아웃
+                                {isAdminStealth ? '어드민 콘솔로 돌아가기' : '로그아웃'}
                             </button>
                         </div>
                     )}

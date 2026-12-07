@@ -16,6 +16,7 @@ export const ServerLobbyView = React.memo(({
     onGlobalLogin,
     onGlobalLogout,
     onJoinServerByCode,
+    onLeaveServer,
     onEnterServer,
     onCreateServer,
     onAdminAccess,
@@ -733,7 +734,26 @@ export const ServerLobbyView = React.memo(({
                                                     </div>
                                                 </div>
                                             </div>
-                                            <Icon name="chevron-right" className="w-4 h-4 text-[#86868B] group-hover:text-[#047857] group-hover:translate-x-0.5 transition-all shrink-0" />
+                                            <div className="flex items-center space-x-1.5 shrink-0">
+                                                {onLeaveServer && !isOwner && (
+                                                    <button
+                                                        type="button"
+                                                        title="서버 나가기"
+                                                        aria-label={`${srv.name} 서버 나가기`}
+                                                        onClick={e => {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            if (window.confirm(`'${srv.name}' 서버에서 나가시겠습니까?`)) {
+                                                                onLeaveServer(srv);
+                                                            }
+                                                        }}
+                                                        className="p-1.5 rounded-lg text-[#86868B] hover:text-[#FF3B30] hover:bg-[#FF3B30]/[0.08] transition-colors"
+                                                    >
+                                                        <Icon name="log-out" className="w-3.5 h-3.5" />
+                                                    </button>
+                                                )}
+                                                <Icon name="chevron-right" className="w-4 h-4 text-[#86868B] group-hover:text-[#047857] group-hover:translate-x-0.5 transition-all shrink-0" />
+                                            </div>
                                         </a>
                                     );
                                 })}
