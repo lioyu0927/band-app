@@ -34,18 +34,185 @@ export const getDateOffsetStr = (offsetDays = 0) => {
 export const normalizeCoordSlots = (rawSlots) => {
     if (!rawSlots || typeof rawSlots !== 'object' || Array.isArray(rawSlots)) return {};
     const keys = Object.keys(rawSlots);
-    const nonMetaKeys = keys.filter(k => k !== '__times');
+    const nonMetaKeys = keys.filter(k => !k.startsWith('__'));
     if (nonMetaKeys.length === 0 || nonMetaKeys.some(k => /^\d{4}-\d{2}-\d{2}$/.test(k))) return rawSlots;
     const migrated = {};
-    if (rawSlots.__times && typeof rawSlots.__times === 'object') migrated.__times = rawSlots.__times;
+    keys.forEach(k => {
+        if (k.startsWith('__')) migrated[k] = rawSlots[k];
+    });
     Object.entries(rawSlots).forEach(([k, members], i) => {
-        if (k === '__times') return;
+        if (k.startsWith('__')) return;
         const offset = (parseInt(k.split('-')[0], 10) || i) % 7 + 1;
         const dk = getDateOffsetStr(offset);
         const merged = new Set([...(migrated[dk] || []), ...(Array.isArray(members) ? members : [])]);
         migrated[dk] = Array.from(merged);
     });
     return migrated;
+};
+
+export const isMemberCoordRow = (row) => Boolean(
+    row && (String(row.id || '').startsWith('schedm:') || Boolean(row?.slots?.__member))
+);
+
+export const getMemberCoordRowOwner = (row) => {
+    if (!row) return '';
+    const fromSlots = typeof row?.slots?.__member === 'string' ? row.slots.__member.trim() : '';
+    if (fromSlots) return fromSlots;
+    const fromCreatedBy = typeof row.createdBy === 'string' ? row.createdBy.trim() : (typeof row.created_by === 'string' ? row.created_by.trim() : '');
+    if (fromCreatedBy) return fromCreatedBy;
+    const idStr = String(row.id || '');
+    if (idStr.startsWith('schedm:')) {
+        const parts = idStr.split(':');
+        if (parts.length >= 3) return parts.slice(2).join(':').trim();
+    }
+    return typeof row.name === 'string' ? row.name.trim() : '';
+};
+
+export const mergeCoordinationRows = (rows = [], canonicalId = '', serverName = '') => {
+    const list = Array.isArray(rows) ? rows.filter(Boolean) : [];
+    const legacyRows = [];
+    const memberRowsByOwner = new Map();
+
+    list.forEach(row => {
+        if (isMemberCoordRow(row)) {
+            const owner = getMemberCoordRowOwner(row);
+            if (!owner) return;
+            const prev = memberRowsByOwner.get(owner);
+            const prevTs = Number(prev?.slots?.__updatedAt) || 0;
+            const nextTs = Number(row?.slots?.__updatedAt) || 0;
+            if (!prev || nextTs >= prevTs) {
+                memberRowsByOwner.set(owner, row);
+            }
+        } else {
+            legacyRows.push(row);
+        }
+    });
+
+    const slotsByDate = {};
+    const timesByDate = {};
+    const memberColorMap = {};
+
+    // 1) 기존 공용 보드(legacy row) 데이터 로드
+    legacyRows.forEach(row => {
+        (Array.isArray(row.members) ? row.members : []).forEach(m => {
+            if (m?.name && !memberColorMap[m.name]) {
+                memberColorMap[m.name] = m.color || helpers.getColorForKey(m.name);
+            }
+        });
+        const rawSlots = row.slots || {};
+        Object.entries(rawSlots).forEach(([dk, arr]) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || !Array.isArray(arr)) return;
+            if (!slotsByDate[dk]) slotsByDate[dk] = [];
+            arr.forEach(name => {
+                if (name && !slotsByDate[dk].includes(name)) slotsByDate[dk].push(name);
+            });
+        });
+        const rawTimes = rawSlots.__times && typeof rawSlots.__times === 'object' ? rawSlots.__times : {};
+        Object.entries(rawTimes).forEach(([dk, perMember]) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || !perMember || typeof perMember !== 'object') return;
+            if (!timesByDate[dk]) timesByDate[dk] = {};
+            Object.entries(perMember).forEach(([mName, pref]) => {
+                if (mName && pref && typeof pref === 'object') {
+                    timesByDate[dk][mName] = pref;
+                }
+            });
+        });
+    });
+
+    // 2) 멤버별 독립 행(schedm:*)을 해당 멤버의 최신 권위 데이터로 오버레이 (타인 데이터 절대 침범 없음)
+    memberRowsByOwner.forEach((row, owner) => {
+        // 기존 legacy row에 남아 있던 이 멤버의 흔적만 제거
+        Object.keys(slotsByDate).forEach(dk => {
+            slotsByDate[dk] = slotsByDate[dk].filter(n => n !== owner);
+            if (slotsByDate[dk].length === 0) delete slotsByDate[dk];
+        });
+        Object.keys(timesByDate).forEach(dk => {
+            if (timesByDate[dk] && owner in timesByDate[dk]) {
+                delete timesByDate[dk][owner];
+                if (Object.keys(timesByDate[dk]).length === 0) delete timesByDate[dk];
+            }
+        });
+
+        const ownerMeta = (Array.isArray(row.members) ? row.members : []).find(m => m?.name === owner);
+        memberColorMap[owner] = ownerMeta?.color || memberColorMap[owner] || helpers.getColorForKey(owner);
+
+        const rawSlots = row.slots || {};
+        Object.entries(rawSlots).forEach(([dk, arr]) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || !Array.isArray(arr) || arr.length === 0) return;
+            if (!slotsByDate[dk]) slotsByDate[dk] = [];
+            if (!slotsByDate[dk].includes(owner)) slotsByDate[dk].push(owner);
+        });
+        const rawTimes = rawSlots.__times && typeof rawSlots.__times === 'object' ? rawSlots.__times : {};
+        Object.entries(rawTimes).forEach(([dk, perMember]) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dk) || !perMember || typeof perMember !== 'object') return;
+            const pref = perMember[owner];
+            if (pref && typeof pref === 'object' && slotsByDate[dk]?.includes(owner)) {
+                if (!timesByDate[dk]) timesByDate[dk] = {};
+                timesByDate[dk][owner] = pref;
+            }
+        });
+    });
+
+    const activeMemberSet = new Set();
+    Object.values(slotsByDate).forEach(arr => {
+        arr.forEach(n => { if (n) activeMemberSet.add(n); });
+    });
+
+    const mergedSlots = { ...slotsByDate };
+    if (Object.keys(timesByDate).length > 0) {
+        mergedSlots.__times = timesByDate;
+    }
+
+    const mergedMembers = Array.from(activeMemberSet).map(name => ({
+        name,
+        color: memberColorMap[name] || helpers.getColorForKey(name)
+    }));
+
+    const firstLegacy = legacyRows[0];
+    return {
+        id: canonicalId || firstLegacy?.id || 'schedule',
+        name: serverName || firstLegacy?.name || '',
+        createdBy: firstLegacy?.createdBy || '',
+        members: mergedMembers,
+        slots: mergedSlots
+    };
+};
+
+export const mergeIncomingCoordRows = (prevList = [], incomingList = [], { replaceSnapshot = false, pendingIds = null } = {}) => {
+    const prevArr = Array.isArray(prevList) ? prevList.filter(Boolean) : [];
+    const incArr = Array.isArray(incomingList) ? incomingList.filter(Boolean) : [];
+    const pendingSet = pendingIds instanceof Set ? pendingIds : new Set();
+
+    const prevMap = new Map(prevArr.map(r => [String(r.id), r]));
+    const nextMap = replaceSnapshot ? new Map() : new Map(prevMap);
+
+    incArr.forEach(inc => {
+        const id = String(inc.id || '');
+        if (!id) return;
+        const local = prevMap.get(id);
+        if (local) {
+            const localTs = Number(local?.slots?.__updatedAt) || 0;
+            const incTs = Number(inc?.slots?.__updatedAt) || 0;
+            // 로컬에 아직 저장 중인 행이거나, 로컬 타임스탬프가 더 최신이면 오래된 원격 응답으로 덮어쓰지 않음
+            if (pendingSet.has(id) || (localTs > 0 && incTs < localTs)) {
+                nextMap.set(id, local);
+                return;
+            }
+        }
+        nextMap.set(id, inc);
+    });
+
+    if (replaceSnapshot) {
+        // 스냅샷 동기화 시 아직 DB 커밋 중인 로컬 행(pending)은 절대 유실시키지 않음
+        prevArr.forEach(local => {
+            const id = String(local.id || '');
+            if (id && pendingSet.has(id) && !nextMap.has(id)) {
+                nextMap.set(id, local);
+            }
+        });
+    }
+
+    return Array.from(nextMap.values());
 };
 
 export const getMemberTimePref = (slots, dateKey, memberName) => {
@@ -361,6 +528,10 @@ export const helpers = {
     },
     findOverlappingReservations,
     normalizeSongKey,
+    isMemberCoordRow,
+    getMemberCoordRowOwner,
+    mergeCoordinationRows,
+    mergeIncomingCoordRows,
     getMemberTimePref,
     formatMemberTimePref,
     summarizeDateTimes,

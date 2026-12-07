@@ -89,7 +89,7 @@
 1. `servers` (`avatar_url`, `description` 포함)
 2. `server_members` (서버별 Salted SHA-256 게스트 계정; `server_id = '__global_account__'`는 전역 통합 계정 저장용으로 내부 사용하며 어드민 집계 시 필터링함)
 3. `reservations` (확정 합주)
-4. `coordinations` (합주 일정 조율 보드; `server_id = '__server_meta__'`는 서버 프로필 메타 폴백용으로 내부 사용하므로 어드민 집계 시 필터링함)
+4. `coordinations` (합주 일정 조율 보드 — 동시 덮어쓰기 방지를 위해 멤버별 독립 행 `schedm:<serverId>:<memberName>`을 기존 공용 행 `schedule-<serverId>` 위에 병합; `server_id`가 `__server_meta__`/`__chat_reads__`/`__song_dislikes__`/`__notif_reads__`인 내부 메타 행은 어드민 집계 시 필터링함)
 5. `songs` (추천곡 + `comments` jsonb + `adjust_song_likes` RPC)
 6. `notices` (공지/게시글 + `comments` jsonb)
 7. `messages` (채팅)

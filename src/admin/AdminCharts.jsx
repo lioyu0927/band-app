@@ -514,13 +514,22 @@ export const AllTablesVisualizationBoard = React.memo(({
 
     const coordStats = useMemo(() => {
         const list = scoped.coordinations || [];
+        const byServer = new Map();
+        list.forEach(c => {
+            const sid = String(c.server_id || 'default');
+            if (!byServer.has(sid)) byServer.set(sid, []);
+            byServer.get(sid).push(c);
+        });
+        const mergedBoards = Array.from(byServer.entries()).map(([sid, rows]) =>
+            helpers.mergeCoordinationRows(rows, `schedule-${sid}`, sid)
+        );
         const timeDist = { all: 0, morning: 0, afternoon: 0, evening: 0, custom: 0 };
         let totalChecks = 0;
         const memberSet = new Set();
-        list.forEach(c => {
+        mergedBoards.forEach(c => {
             const slots = c.slots || {};
             Object.entries(slots).forEach(([k, arr]) => {
-                if (k === '__times' || !Array.isArray(arr)) return;
+                if (k.startsWith('__') || !Array.isArray(arr)) return;
                 totalChecks += arr.length;
                 arr.forEach(n => memberSet.add(n));
             });
@@ -537,7 +546,7 @@ export const AllTablesVisualizationBoard = React.memo(({
             });
         });
         return {
-            boards: list.length,
+            boards: mergedBoards.length,
             totalChecks,
             uniqueMembers: memberSet.size,
             bars: [

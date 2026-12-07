@@ -153,6 +153,10 @@ export const BandWorkspace = ({
     reservationsRef.current = reservations;
     const coordinationsRef = useRef(coordinations);
     coordinationsRef.current = coordinations;
+    const coordsHydratedRef = useRef(!supabaseClient);
+    const pendingCoordIdsRef = useRef(new Set());
+    const coordSaveQueueRef = useRef(Promise.resolve());
+    const coordLatestSaveTsRef = useRef({});
     const noticesRef = useRef(notices);
     noticesRef.current = notices;
     const songsRef = useRef(songs);
@@ -256,7 +260,16 @@ export const BandWorkspace = ({
                 setReservations(resQ.data.map(dbMappers.toReservation));
             }
             if (!coordQ.error && Array.isArray(coordQ.data)) {
-                setCoordinations(coordQ.data.map(dbMappers.toCoordination));
+                const mapped = coordQ.data.map(dbMappers.toCoordination);
+                coordsHydratedRef.current = true;
+                setCoordinations(prev => {
+                    const next = helpers.mergeIncomingCoordRows(prev, mapped, {
+                        replaceSnapshot: true,
+                        pendingIds: pendingCoordIdsRef.current
+                    });
+                    coordinationsRef.current = next;
+                    return next;
+                });
             }
             if (!songQ.error && Array.isArray(songQ.data)) {
                 setSongs(prev => {
@@ -352,12 +365,25 @@ export const BandWorkspace = ({
             .on('postgres_changes', { event: '*', schema: 'public', table: 'coordinations', filter }, (payload) => {
                 if (payload.eventType === 'DELETE') {
                     const delId = payload.old?.id;
-                    if (delId) setCoordinations(prev => prev.filter(c => String(c.id) !== String(delId)));
+                    if (delId && !pendingCoordIdsRef.current.has(String(delId))) {
+                        setCoordinations(prev => {
+                            const next = prev.filter(c => String(c.id) !== String(delId));
+                            coordinationsRef.current = next;
+                            return next;
+                        });
+                    }
                     return;
                 }
                 if (payload.new) {
                     const mapped = dbMappers.toCoordination(payload.new);
-                    setCoordinations(prev => upsertById(prev, mapped));
+                    setCoordinations(prev => {
+                        const next = helpers.mergeIncomingCoordRows(prev, [mapped], {
+                            replaceSnapshot: false,
+                            pendingIds: pendingCoordIdsRef.current
+                        });
+                        coordinationsRef.current = next;
+                        return next;
+                    });
                 }
             })
             .on('postgres_changes', { event: '*', schema: 'public', table: 'songs', filter }, (payload) => {
@@ -629,9 +655,10 @@ export const BandWorkspace = ({
                 const incoming = payload?.row;
                 if (!incoming || !incoming.id) return;
                 setCoordinations(prev => {
-                    const list = Array.isArray(prev) ? prev : [];
-                    const idx = list.findIndex(c => String(c.id) === String(incoming.id));
-                    const next = idx === -1 ? [incoming, ...list] : list.map((c, i) => (i === idx ? incoming : c));
+                    const next = helpers.mergeIncomingCoordRows(prev, [incoming], {
+                        replaceSnapshot: false,
+                        pendingIds: pendingCoordIdsRef.current
+                    });
                     coordinationsRef.current = next;
                     return next;
                 });
@@ -719,8 +746,15 @@ export const BandWorkspace = ({
                 .eq('server_id', String(serverId));
             if (error || !Array.isArray(data)) return;
             const mapped = data.map(dbMappers.toCoordination);
-            coordinationsRef.current = mapped;
-            setCoordinations(mapped);
+            coordsHydratedRef.current = true;
+            setCoordinations(prev => {
+                const next = helpers.mergeIncomingCoordRows(prev, mapped, {
+                    replaceSnapshot: true,
+                    pendingIds: pendingCoordIdsRef.current
+                });
+                coordinationsRef.current = next;
+                return next;
+            });
         } catch {}
     }, [serverId, setCoordinations]);
 
@@ -1086,50 +1120,185 @@ export const BandWorkspace = ({
         addToast('합주비 정산 내역이 저장되었습니다.');
     }, [serverId, setReservations, addToast]);
 
-    // === 서버 공용 합주 조율 보드 (별도 팀 만들기 없이 서버당 1개 자동 관리) ===
+    // === 서버 공용 합주 조율 보드 (멤버별 독립 행 schedm:<serverId>:<memberName>으로 동시 덮어쓰기 원천 차단) ===
     const canonicalScheduleId = `schedule-${serverId}`;
-    const primarySchedule = useMemo(() => {
-        const existing = coordinations.find(c => String(c.id) === canonicalScheduleId) || coordinations[0];
-        if (existing) return existing;
-        return {
-            id: canonicalScheduleId,
-            name: server.name,
-            createdBy: '',
-            members: [],
-            slots: {}
-        };
-    }, [coordinations, canonicalScheduleId, server.name]);
+    const primarySchedule = useMemo(
+        () => helpers.mergeCoordinationRows(coordinations, canonicalScheduleId, server.name),
+        [coordinations, canonicalScheduleId, server.name]
+    );
 
-    const updatePrimarySchedule = useCallback((mutator) => {
-        const currentList = Array.isArray(coordinationsRef.current) ? coordinationsRef.current : [];
-        const idx = currentList.findIndex(c => String(c.id) === canonicalScheduleId);
-        const targetIdx = idx !== -1 ? idx : (currentList.length > 0 ? 0 : -1);
-        const base = targetIdx !== -1
-            ? currentList[targetIdx]
-            : { id: canonicalScheduleId, name: server.name, createdBy: '', members: [], slots: {} };
-        const updatedRow = mutator(base);
-        if (!updatedRow) return null;
-        const nextList = targetIdx === -1
-            ? [updatedRow]
-            : currentList.map((item, i) => (i === targetIdx ? updatedRow : item));
-        coordinationsRef.current = nextList;
-        setCoordinations(nextList);
+    const buildMemberCoordRow = useCallback((rows, memberName, memberMutator) => {
+        const cleanMember = security.clampText((memberName || '').trim(), 24);
+        if (!cleanMember) return null;
+        const memberRowId = `schedm:${serverId}:${cleanMember}`;
+        const currentList = Array.isArray(rows) ? rows : [];
+        const merged = helpers.mergeCoordinationRows(currentList, canonicalScheduleId, server.name);
+        const datesSet = new Set();
+        const timesMap = {};
+        Object.entries(merged.slots || {}).forEach(([dk, list]) => {
+            if (helpers.isDateKey(dk) && Array.isArray(list) && list.includes(cleanMember)) {
+                datesSet.add(dk);
+            }
+        });
+        Object.entries(merged.slots?.__times || {}).forEach(([dk, perMember]) => {
+            if (helpers.isDateKey(dk) && perMember?.[cleanMember] && datesSet.has(dk)) {
+                timesMap[dk] = perMember[cleanMember];
+            }
+        });
+
+        const result = memberMutator({ dates: datesSet, times: timesMap });
+        if (!result) return null;
+        const nextDates = result.dates instanceof Set ? result.dates : new Set(result.dates || []);
+        const nextTimes = result.times && typeof result.times === 'object' ? result.times : {};
+
+        const prevRow = currentList.find(c => String(c.id) === memberRowId);
+        const prevTs = Math.max(
+            Number(prevRow?.slots?.__updatedAt) || 0,
+            Number(coordLatestSaveTsRef.current[memberRowId]) || 0
+        );
+        const nextUpdatedAt = Math.max(Date.now(), prevTs + 1);
+
+        const nextSlots = {
+            __member: cleanMember,
+            __updatedAt: nextUpdatedAt
+        };
+        Array.from(nextDates)
+            .filter(helpers.isDateKey)
+            .sort()
+            .forEach(dk => {
+                nextSlots[dk] = [cleanMember];
+            });
+
+        const cleanTimes = {};
+        Object.entries(nextTimes).forEach(([dk, pref]) => {
+            if (helpers.isDateKey(dk) && nextDates.has(dk) && pref && typeof pref === 'object') {
+                cleanTimes[dk] = { [cleanMember]: pref };
+            }
+        });
+        if (Object.keys(cleanTimes).length > 0) {
+            nextSlots.__times = cleanTimes;
+        }
+
+        return {
+            id: memberRowId,
+            name: security.clampText(cleanMember, 40),
+            createdBy: security.clampText(cleanMember, 30),
+            members: [{ name: cleanMember, color: helpers.getColorForKey(cleanMember) }],
+            slots: nextSlots
+        };
+    }, [serverId, canonicalScheduleId, server.name]);
+
+    const updateMemberSchedule = useCallback((memberName, memberMutator) => {
+        const cleanMember = security.clampText((memberName || '').trim(), 24);
+        if (!cleanMember) return null;
+        const memberRow = buildMemberCoordRow(coordinationsRef.current, cleanMember, memberMutator);
+        if (!memberRow) return null;
+
+        const rowId = String(memberRow.id);
+        const targetUpdatedAt = Number(memberRow.slots.__updatedAt) || Date.now();
+        pendingCoordIdsRef.current.add(rowId);
+        coordLatestSaveTsRef.current[rowId] = targetUpdatedAt;
+
+        const applyRowLocally = (row) => {
+            const list = Array.isArray(coordinationsRef.current) ? coordinationsRef.current : [];
+            const idx = list.findIndex(c => String(c.id) === String(row.id));
+            const nextList = idx === -1 ? [...list, row] : list.map((item, i) => (i === idx ? row : item));
+            coordinationsRef.current = nextList;
+            setCoordinations(nextList);
+        };
+
+        applyRowLocally(memberRow);
+
         if (chatChannelRef.current) {
             Promise.resolve(
                 chatChannelRef.current.send({
                     type: 'broadcast',
                     event: 'coord_sync',
-                    payload: { row: updatedRow }
+                    payload: { row: memberRow }
                 })
             ).catch(() => {});
         }
+
         if (supabaseClient) {
-            Promise.resolve(
-                supabaseClient.from('coordinations').upsert([dbMappers.fromCoordination(updatedRow, serverId)])
-            ).catch(() => {});
+            const wasHydratedAtEnqueue = coordsHydratedRef.current;
+            coordSaveQueueRef.current = coordSaveQueueRef.current
+                .catch(() => {})
+                .then(async () => {
+                    let rowToSave = memberRow;
+
+                    // 초기 DB 로드 완료 전에 클릭한 경우: 원격 데이터를 먼저 불러와 대기 중인 변경분들을 순서대로 재적용
+                    if (!wasHydratedAtEnqueue) {
+                        if (!coordsHydratedRef.current) {
+                            try {
+                                const { data, error } = await supabaseClient
+                                    .from('coordinations')
+                                    .select('*')
+                                    .eq('server_id', String(serverId));
+                                if (!error && Array.isArray(data)) {
+                                    const remoteMapped = data.map(dbMappers.toCoordination);
+                                    coordsHydratedRef.current = true;
+                                    coordinationsRef.current = remoteMapped;
+                                }
+                            } catch {}
+                        }
+                        const rebased = buildMemberCoordRow(coordinationsRef.current, cleanMember, memberMutator);
+                        if (rebased) {
+                            rowToSave = rebased;
+                            coordLatestSaveTsRef.current[rowId] = Number(rebased.slots.__updatedAt) || targetUpdatedAt;
+                            const combined = helpers.mergeIncomingCoordRows(coordinationsRef.current, [rebased], {
+                                replaceSnapshot: false,
+                                pendingIds: new Set()
+                            });
+                            coordinationsRef.current = combined;
+                            setCoordinations(combined);
+                            if (chatChannelRef.current) {
+                                Promise.resolve(
+                                    chatChannelRef.current.send({
+                                        type: 'broadcast',
+                                        event: 'coord_sync',
+                                        payload: { row: rebased }
+                                    })
+                                ).catch(() => {});
+                            }
+                        }
+                    } else {
+                        // 이미 더 최신 클릭/드래그가 대기 중이면 중간 덮어쓰기를 건너뛰고 최신 상태만 DB 반영
+                        const saveTs = Number(rowToSave?.slots?.__updatedAt) || targetUpdatedAt;
+                        if ((Number(coordLatestSaveTsRef.current[rowId]) || 0) > saveTs) {
+                            return;
+                        }
+                    }
+
+                    const saveTs = Number(rowToSave?.slots?.__updatedAt) || targetUpdatedAt;
+                    try {
+                        let res = await supabaseClient
+                            .from('coordinations')
+                            .upsert([dbMappers.fromCoordination(rowToSave, serverId)]);
+                        if (res?.error) {
+                            await new Promise(r => setTimeout(r, 900));
+                            res = await supabaseClient
+                                .from('coordinations')
+                                .upsert([dbMappers.fromCoordination(rowToSave, serverId)]);
+                        }
+                        if (res?.error && addToast) {
+                            addToast('일정 저장에 실패했습니다. 네트워크 연결을 확인 후 다시 시도해 주세요.');
+                        }
+                    } catch {
+                        if (addToast) {
+                            addToast('일정 저장에 실패했습니다. 네트워크 연결을 확인 후 다시 시도해 주세요.');
+                        }
+                    } finally {
+                        if ((Number(coordLatestSaveTsRef.current[rowId]) || 0) <= saveTs) {
+                            pendingCoordIdsRef.current.delete(rowId);
+                        }
+                    }
+                });
+        } else {
+            pendingCoordIdsRef.current.delete(rowId);
         }
-        return updatedRow;
-    }, [canonicalScheduleId, server.name, serverId, setCoordinations]);
+
+        return memberRow;
+    }, [buildMemberCoordRow, serverId, setCoordinations, addToast]);
 
     const handleToggleSlotsBatch = useCallback((dateKeys, action) => {
         const user = latestUserRef.current;
@@ -1137,37 +1306,18 @@ export const BandWorkspace = ({
         const cleanKeys = Array.from(new Set((Array.isArray(dateKeys) ? dateKeys : [dateKeys]).filter(helpers.isDateKey)));
         if (cleanKeys.length === 0) return;
         const memberName = user.name;
-        updatePrimarySchedule((base) => {
-            const nextSlots = { ...(base.slots || {}) };
-            const nextTimes = nextSlots.__times ? { ...nextSlots.__times } : null;
-
+        updateMemberSchedule(memberName, ({ dates, times }) => {
+            const nextDates = new Set(dates);
+            const nextTimes = { ...times };
             cleanKeys.forEach(dateKey => {
-                const current = Array.isArray(nextSlots[dateKey]) ? nextSlots[dateKey] : [];
-                const nextList = action === 'add'
-                    ? (current.includes(memberName) ? current : [...current, memberName])
-                    : current.filter(n => n !== memberName);
-                if (nextList.length > 0) nextSlots[dateKey] = nextList;
-                else delete nextSlots[dateKey];
-
-                if (action === 'remove' && nextTimes?.[dateKey]) {
-                    const dayTimes = { ...nextTimes[dateKey] };
-                    delete dayTimes[memberName];
-                    if (Object.keys(dayTimes).length > 0) nextTimes[dateKey] = dayTimes;
-                    else delete nextTimes[dateKey];
+                if (action === 'add') {
+                    nextDates.add(dateKey);
+                } else {
+                    nextDates.delete(dateKey);
+                    delete nextTimes[dateKey];
                 }
             });
-
-            if (nextTimes) {
-                if (Object.keys(nextTimes).length > 0) nextSlots.__times = nextTimes;
-                else delete nextSlots.__times;
-            }
-
-            const hasMember = (base.members || []).some(m => m.name === memberName);
-            const nextMembers = (action === 'add' && !hasMember)
-                ? [...(base.members || []), { name: memberName, color: helpers.getColorForKey(memberName) }]
-                : (base.members || []);
-
-            return { ...base, members: nextMembers, slots: nextSlots };
+            return { dates: nextDates, times: nextTimes };
         });
         trafficTracker.track('coordination_update', {
             serverId,
@@ -1177,7 +1327,7 @@ export const BandWorkspace = ({
                 ? `${cleanKeys[0]} 외 ${cleanKeys.length - 1}일 ${action === 'add' ? '드래그 체크' : '드래그 해제'}`
                 : `${cleanKeys[0]} ${action === 'add' ? '가능 체크' : '체크 해제'}`
         });
-    }, [serverId, updatePrimarySchedule]);
+    }, [serverId, updateMemberSchedule]);
 
     const handleSetMemberTimeBatch = useCallback((dateKeys, timePref) => {
         const user = latestUserRef.current;
@@ -1194,51 +1344,24 @@ export const BandWorkspace = ({
             ? { presets: ['all'], custom: '' }
             : { presets, custom };
 
-        updatePrimarySchedule((base) => {
-            const nextSlots = { ...(base.slots || {}) };
-            const nextTimes = { ...(base.slots?.__times || {}) };
+        updateMemberSchedule(memberName, ({ dates, times }) => {
+            const nextDates = new Set(dates);
+            const nextTimes = { ...times };
             cleanKeys.forEach(dateKey => {
-                const current = Array.isArray(nextSlots[dateKey]) ? nextSlots[dateKey] : [];
-                if (!current.includes(memberName)) nextSlots[dateKey] = [...current, memberName];
-                nextTimes[dateKey] = { ...(nextTimes[dateKey] || {}), [memberName]: normalizedPref };
+                nextDates.add(dateKey);
+                nextTimes[dateKey] = normalizedPref;
             });
-            nextSlots.__times = nextTimes;
-            const hasMember = (base.members || []).some(m => m.name === memberName);
-            const nextMembers = hasMember
-                ? (base.members || [])
-                : [...(base.members || []), { name: memberName, color: helpers.getColorForKey(memberName) }];
-            return { ...base, members: nextMembers, slots: nextSlots };
+            return { dates: nextDates, times: nextTimes };
         });
-    }, [updatePrimarySchedule]);
+    }, [updateMemberSchedule]);
 
     const handleRemoveSelf = useCallback(() => {
         const user = latestUserRef.current;
         if (!user?.name) return;
         const memberName = user.name;
-        updatePrimarySchedule((base) => {
-            const nextSlots = {};
-            const prevTimes = base.slots?.__times || {};
-            const nextTimes = {};
-            Object.entries(base.slots || {}).forEach(([dk, list]) => {
-                if (dk === '__times') return;
-                const filtered = (Array.isArray(list) ? list : []).filter(n => n !== memberName);
-                if (filtered.length > 0) nextSlots[dk] = filtered;
-            });
-            Object.entries(prevTimes).forEach(([dk, perMember]) => {
-                if (!perMember || typeof perMember !== 'object') return;
-                const copy = { ...perMember };
-                delete copy[memberName];
-                if (Object.keys(copy).length > 0) nextTimes[dk] = copy;
-            });
-            if (Object.keys(nextTimes).length > 0) nextSlots.__times = nextTimes;
-            return {
-                ...base,
-                members: (base.members || []).filter(m => m.name !== memberName),
-                slots: nextSlots
-            };
-        });
+        updateMemberSchedule(memberName, () => ({ dates: new Set(), times: {} }));
         addToast('내가 체크한 가능 날짜를 모두 초기화했습니다.');
-    }, [updatePrimarySchedule, addToast]);
+    }, [updateMemberSchedule, addToast]);
 
     // === 곡 선정 도우미 ===
     const handleAddSong = useCallback((songData) => {
