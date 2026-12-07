@@ -36,9 +36,11 @@ import { ServerLobbyView } from './views/ServerLobbyView.jsx';
 import { BandWorkspace } from './BandWorkspace.jsx';
 import { AdminDashboardView } from './admin/AdminDashboardView.jsx';
 
-const UNLOCKED_SERVERS_KEY = 'band_unlocked_servers';
+const UNLOCKED_SERVERS_KEY = 'band_unlocked_servers_guest';
+const ACCOUNT_UNLOCKED_KEY = 'band_account_unlocked_servers';
+const ADMIN_STEALTH_SESSION_KEY = 'band_admin_stealth_server';
 
-const readUnlockedServerIds = () => {
+const readGuestUnlockedServerIds = () => {
     try {
         const raw = sessionStorage.getItem(UNLOCKED_SERVERS_KEY);
         const parsed = raw ? JSON.parse(raw) : [];
@@ -48,19 +50,24 @@ const readUnlockedServerIds = () => {
     }
 };
 
-const markServerUnlocked = (serverId) => {
+const writeGuestUnlockedServerIds = (ids) => {
     try {
-        const prev = readUnlockedServerIds();
-        const idStr = String(serverId);
-        if (!prev.includes(idStr)) {
-            sessionStorage.setItem(UNLOCKED_SERVERS_KEY, JSON.stringify([...prev, idStr]));
-        }
+        sessionStorage.setItem(UNLOCKED_SERVERS_KEY, JSON.stringify(ids));
     } catch {}
 };
 
-const writeUnlockedServerIds = (ids) => {
+const readAdminStealthServerId = () => {
     try {
-        sessionStorage.setItem(UNLOCKED_SERVERS_KEY, JSON.stringify(ids));
+        return sessionStorage.getItem(ADMIN_STEALTH_SESSION_KEY) || '';
+    } catch {
+        return '';
+    }
+};
+
+const writeAdminStealthServerId = (serverId) => {
+    try {
+        if (serverId) sessionStorage.setItem(ADMIN_STEALTH_SESSION_KEY, String(serverId));
+        else sessionStorage.removeItem(ADMIN_STEALTH_SESSION_KEY);
     } catch {}
 };
 
@@ -86,12 +93,13 @@ export const App = () => {
     const [servers, setServers] = useStorage('band_servers', []);
     const [serverProfiles, setServerProfiles] = useStorage('band_server_profiles', {});
     const [globalUser, setGlobalUser] = useStorage(GLOBAL_CURRENT_USER_KEY, null);
+    const [accountUnlockedMap, setAccountUnlockedMap] = useStorage(ACCOUNT_UNLOCKED_KEY, {});
     const [memberServerIds, setMemberServerIds] = useState([]);
     const [isLoadingMemberships, setIsLoadingMemberships] = useState(false);
     const [pathname, setPathname] = useState(() => window.location.pathname || '/');
-    const [unlockedIds, setUnlockedIds] = useState(readUnlockedServerIds);
+    const [guestUnlockedIds, setGuestUnlockedIds] = useState(readGuestUnlockedServerIds);
     const [isAdminOpen, setIsAdminOpen] = useState(false);
-    const [isAdminStealth, setIsAdminStealth] = useState(false);
+    const [adminStealthServerId, setAdminStealthServerId] = useState(readAdminStealthServerId);
     const [onlineCount, setOnlineCount] = useState(1);
     const [serverDbStatus, setServerDbStatus] = useState(supabaseClient ? 'loading' : 'local');
     const [isRefreshingServers, setIsRefreshingServers] = useState(false);
@@ -113,29 +121,75 @@ export const App = () => {
     const serverColsMissingRef = useRef(false);
     const seenLiveNotifIdsRef = useRef(new Set());
 
-    const markServerUnlocked = useCallback((serverId) => {
+    const setStealthTarget = useCallback((serverId) => {
+        const nextId = serverId ? String(serverId) : '';
+        writeAdminStealthServerId(nextId);
+        setAdminStealthServerId(nextId);
+    }, []);
+
+    // 계정당 1회 비밀번호 인증 영구 기록 (미로그인 게스트는 sessionStorage에만 유지)
+    const markServerUnlocked = useCallback((serverId, accountNameOverride = null) => {
         const idStr = String(serverId);
-        setUnlockedIds(prev => {
+        const accountName = String(accountNameOverride ?? globalUserRef.current?.name ?? '').trim();
+        if (accountName) {
+            setAccountUnlockedMap(prev => {
+                const map = prev && typeof prev === 'object' ? prev : {};
+                const cur = Array.isArray(map[accountName]) ? map[accountName].map(String) : [];
+                if (cur.includes(idStr)) return prev;
+                return { ...map, [accountName]: [...cur, idStr] };
+            });
+            return;
+        }
+        setGuestUnlockedIds(prev => {
             if (prev.includes(idStr)) return prev;
             const next = [...prev, idStr];
-            writeUnlockedServerIds(next);
+            writeGuestUnlockedServerIds(next);
             return next;
         });
-    }, []);
+    }, [setAccountUnlockedMap]);
 
-    const clearServerUnlocked = useCallback((serverId) => {
+    const clearServerUnlocked = useCallback((serverId, accountNameOnly = null) => {
         const idStr = String(serverId);
-        setUnlockedIds(prev => {
+        if (accountNameOnly) {
+            const cleanName = String(accountNameOnly).trim();
+            setAccountUnlockedMap(prev => {
+                const map = prev && typeof prev === 'object' ? prev : {};
+                const cur = Array.isArray(map[cleanName]) ? map[cleanName].map(String) : [];
+                if (!cur.includes(idStr)) return prev;
+                return { ...map, [cleanName]: cur.filter(id => id !== idStr) };
+            });
+            return;
+        }
+        setGuestUnlockedIds(prev => {
             const next = prev.filter(id => id !== idStr);
-            writeUnlockedServerIds(next);
+            writeGuestUnlockedServerIds(next);
             return next;
         });
-    }, []);
+        setAccountUnlockedMap(prev => {
+            const map = prev && typeof prev === 'object' ? prev : {};
+            const next = {};
+            Object.entries(map).forEach(([acc, list]) => {
+                next[acc] = (Array.isArray(list) ? list : []).map(String).filter(id => id !== idStr);
+            });
+            return next;
+        });
+    }, [setAccountUnlockedMap]);
 
-    const isServerUnlocked = useCallback(
-        (serverId) => unlockedIds.includes(String(serverId)),
-        [unlockedIds]
-    );
+    const isServerUnlocked = useCallback((serverId) => {
+        const idStr = String(serverId);
+        if (adminStealthServerId && adminStealthServerId === idStr) return true;
+        const accountName = globalUser?.name || '';
+        if (accountName) {
+            if ((memberServerIds || []).map(String).includes(idStr)) return true;
+            const targetSrv = (servers || []).find(s => String(s.id) === idStr);
+            if (targetSrv?.ownerName && String(targetSrv.ownerName).trim() === accountName) return true;
+            const accList = Array.isArray(accountUnlockedMap?.[accountName])
+                ? accountUnlockedMap[accountName].map(String)
+                : [];
+            return accList.includes(idStr);
+        }
+        return guestUnlockedIds.includes(idStr);
+    }, [adminStealthServerId, globalUser?.name, memberServerIds, servers, accountUnlockedMap, guestUnlockedIds]);
 
     const navigatePath = useCallback((nextPath, { replace = false } = {}) => {
         const normalized = nextPath || '/';
@@ -161,10 +215,13 @@ export const App = () => {
             if (next !== '/admin') {
                 setIsAdminOpen(false);
             }
+            if (next === '/' || next === '/admin') {
+                setStealthTarget('');
+            }
         };
         window.addEventListener('popstate', onPopState);
         return () => window.removeEventListener('popstate', onPopState);
-    }, []);
+    }, [setStealthTarget]);
 
     const addToast = useCallback((message, undoAction = null) => {
         const id = helpers.generateId();
@@ -601,12 +658,16 @@ export const App = () => {
         () => (route.page === 'server' ? helpers.findServerBySlug(servers, route.serverSlug) : null),
         [route, servers]
     );
+    const isAdminStealth = Boolean(
+        matchedServer && adminStealthServerId && String(matchedServer.id) === String(adminStealthServerId)
+    );
     const activeServer = useMemo(() => {
         if (route.page !== 'server' || !matchedServer) return null;
+        if (isAdminStealth) return matchedServer;
         const locked = Boolean(matchedServer.isLocked || matchedServer.passcodeHash);
         if (locked && !isServerUnlocked(matchedServer.id)) return null;
         return matchedServer;
-    }, [route.page, matchedServer, isServerUnlocked]);
+    }, [route.page, matchedServer, isAdminStealth, isServerUnlocked]);
 
     useEffect(() => {
         if (route.page === 'admin' && !isAdminOpen) {
@@ -694,7 +755,7 @@ export const App = () => {
                 [newServer.id]: { avatarUrl: cleanAvatar, description: cleanDesc, ownerName: creatorName }
             }));
         }
-        if (newServer.isLocked) markServerUnlocked(newServer.id);
+        if (newServer.isLocked && !stayInAdmin) markServerUnlocked(newServer.id, creatorName);
         if (!stayInAdmin) {
             registerServerParticipation(newServer, creatorName);
             if (creatorName) {
@@ -742,22 +803,19 @@ export const App = () => {
     const handleEnterServer = useCallback((srv, { bypassPasscode = false } = {}) => {
         if (!srv) return;
         const targetPath = helpers.buildServerPath(srv, 'home');
-        const locked = Boolean(srv.isLocked || srv.passcodeHash || srv.passcode_hash);
-        if (locked && !bypassPasscode && !isServerUnlocked(srv.id)) {
-            setPendingPasscodeTarget({ server: srv, targetPath });
-            return;
-        }
-        if (locked && bypassPasscode) {
-            markServerUnlocked(srv.id);
-        }
         if (bypassPasscode) {
-            // 어드민 대시보드에서 입장: 스텔스 모드 (기록·참여 목록·트래픽 로그 일체 남기지 않음)
-            setIsAdminStealth(true);
+            // 어드민 대시보드에서 입장: 개인 계정과 완전 독립된 스텔스 모드 (잠금 해제·참여·트래픽 일체 기록 안 함)
+            setStealthTarget(srv.id);
             setIsAdminOpen(false);
             navigatePath(targetPath);
             return;
         }
-        setIsAdminStealth(false);
+        const locked = Boolean(srv.isLocked || srv.passcodeHash || srv.passcode_hash);
+        if (locked && !isServerUnlocked(srv.id)) {
+            setPendingPasscodeTarget({ server: srv, targetPath });
+            return;
+        }
+        setStealthTarget('');
         registerServerParticipation(srv, globalUserRef.current?.name || '');
         setIsAdminOpen(false);
         navigatePath(targetPath);
@@ -767,7 +825,7 @@ export const App = () => {
             actor: globalUserRef.current?.name || 'guest',
             detail: `${srv.name} 입장`
         });
-    }, [isServerUnlocked, markServerUnlocked, navigatePath]);
+    }, [isServerUnlocked, setStealthTarget, navigatePath]);
 
     const handleVerifyServerPasscode = useCallback(async (srv, rawPasscode) => {
         if (!security.allowRate(`server_lock_${srv.id}`, 6, 60000)) {
@@ -777,8 +835,8 @@ export const App = () => {
         if (!security.timingSafeEqual(computed, srv.passcodeHash || '')) {
             return { error: '서버 입장 비밀번호가 일치하지 않습니다.' };
         }
-        markServerUnlocked(srv.id);
         const activeAccountName = globalUserRef.current?.name || '';
+        markServerUnlocked(srv.id, activeAccountName);
         if (activeAccountName) {
             setMemberServerIds(prev => Array.from(new Set([...prev, String(srv.id)])));
             ensureServerMembership(srv, activeAccountName).catch(() => {});
@@ -804,14 +862,14 @@ export const App = () => {
     }, [markServerUnlocked, pendingPasscodeTarget, pathname, navigatePath, addToast]);
 
     const handleExitServer = useCallback(() => {
-        if (isAdminStealth) {
-            setIsAdminStealth(false);
+        if (isAdminStealth || adminStealthServerId) {
+            setStealthTarget('');
             setIsAdminOpen(true);
             navigatePath('/admin');
             return;
         }
         navigatePath('/');
-    }, [isAdminStealth, navigatePath]);
+    }, [isAdminStealth, adminStealthServerId, setStealthTarget, navigatePath]);
 
     const handleLeaveServer = useCallback(async (srv) => {
         if (!srv || !srv.id) return { error: '서버 정보를 찾을 수 없습니다.' };
@@ -826,6 +884,7 @@ export const App = () => {
         }
 
         await leaveServerMembership(sid, accountName);
+        clearServerUnlocked(sid, accountName);
         setMemberServerIds(prev => prev.filter(id => String(id) !== sid));
         setJoinedMap(readJoinedServersMap());
         if (matchedServer && String(matchedServer.id) === sid) {
@@ -833,7 +892,7 @@ export const App = () => {
         }
         addToast(`'${srv.name}' 서버에서 나갔습니다.`);
         return { ok: true };
-    }, [matchedServer, navigatePath, addToast]);
+    }, [matchedServer, clearServerUnlocked, navigatePath, addToast]);
 
     const handleGlobalLogin = useCallback(async (rawName, password, mode = 'login') => {
         const res = await authenticateGlobalAccount(rawName, password, mode);
@@ -941,10 +1000,13 @@ export const App = () => {
             setGlobalUser(userObj);
             if (srv?.id) {
                 setMemberServerIds(prev => Array.from(new Set([...prev, String(srv.id)])));
+                if (srv.isLocked || srv.passcodeHash) {
+                    markServerUnlocked(srv.id, cleanName);
+                }
             }
             refreshAccountMemberships(cleanName, true);
         }
-    }, [setGlobalUser, refreshAccountMemberships]);
+    }, [setGlobalUser, markServerUnlocked, refreshAccountMemberships]);
 
     const handleEnsureWorkspaceMembership = useCallback(async (srv, accountName) => {
         if (!srv?.id || !accountName) return;
@@ -1046,7 +1108,9 @@ export const App = () => {
         if (rawPasscode && rawPasscode.length >= 4) {
             passcodeSalt = security.createSalt();
             passcodeHash = await security.hashServerPasscode(rawPasscode, passcodeSalt);
-            markServerUnlocked(sid);
+            if (!isAdminOpen && !isAdminStealth) {
+                markServerUnlocked(sid);
+            }
         }
         const isLocked = Boolean(passcodeHash);
         setServers(prev => prev.map(s => String(s.id) === sid ? { ...s, passcodeSalt, passcodeHash, isLocked } : s));
@@ -1060,7 +1124,7 @@ export const App = () => {
         }
         addToast(isLocked ? '서버 입장 비밀번호가 설정되었습니다.' : '서버 비밀번호 잠금이 해제되었습니다.');
         return { ok: true };
-    }, [setServers, markServerUnlocked, addToast]);
+    }, [setServers, isAdminOpen, isAdminStealth, markServerUnlocked, addToast]);
 
     const handleSelectNotification = useCallback((item) => {
         if (!item) return;
@@ -1142,6 +1206,7 @@ export const App = () => {
     }, [matchedServer, clearServerUnlocked, navigatePath, setServers, setServerProfiles, addToast]);
 
     const handleOpenAdmin = useCallback(() => {
+        setStealthTarget('');
         setIsAdminOpen(true);
         navigatePath('/admin');
         trafficTracker.track('admin_open', {
@@ -1151,7 +1216,7 @@ export const App = () => {
             detail: '관리자 콘솔 접속'
         });
         addToast('관리자 콘솔로 이동했습니다.');
-    }, [activeServer, navigatePath, addToast]);
+    }, [activeServer, setStealthTarget, navigatePath, addToast]);
 
     const handleOpenFeedback = useCallback((defaultAuthor = '') => {
         setFeedbackModalUser(String(defaultAuthor || ''));
@@ -1167,10 +1232,10 @@ export const App = () => {
 
     const deepLinkLoading = route.page === 'server' && !matchedServer && serverDbStatus === 'loading';
     const deepLinkLockedServer = useMemo(() => {
-        if (route.page !== 'server' || !matchedServer) return null;
+        if (route.page !== 'server' || !matchedServer || isAdminStealth) return null;
         const locked = Boolean(matchedServer.isLocked || matchedServer.passcodeHash);
         return locked && !isServerUnlocked(matchedServer.id) ? matchedServer : null;
-    }, [route.page, matchedServer, isServerUnlocked]);
+    }, [route.page, matchedServer, isAdminStealth, isServerUnlocked]);
     const activePasscodeServer = pendingPasscodeTarget?.server || deepLinkLockedServer;
 
     return (
@@ -1180,6 +1245,7 @@ export const App = () => {
                     servers={servers}
                     onlineCount={onlineCount}
                     onClose={() => {
+                        setStealthTarget('');
                         setIsAdminOpen(false);
                         navigatePath('/');
                     }}
@@ -1200,17 +1266,17 @@ export const App = () => {
                 </div>
             ) : activeServer ? (
                 <BandWorkspace
-                    key={activeServer.id}
+                    key={`${activeServer.id}:${isAdminStealth ? 'admin' : 'user'}`}
                     server={activeServer}
-                    globalUser={globalUser}
+                    globalUser={isAdminStealth ? null : globalUser}
                     isAdminStealth={isAdminStealth}
                     pathname={pathname}
                     onNavigatePath={navigatePath}
                     onExitServer={handleExitServer}
-                    onLeaveServer={handleLeaveServer}
-                    onSyncGlobalUser={handleSyncGlobalFromWorkspace}
-                    onEnsureMembership={handleEnsureWorkspaceMembership}
-                    onGlobalLogout={handleGlobalLogout}
+                    onLeaveServer={isAdminStealth ? undefined : handleLeaveServer}
+                    onSyncGlobalUser={isAdminStealth ? undefined : handleSyncGlobalFromWorkspace}
+                    onEnsureMembership={isAdminStealth ? undefined : handleEnsureWorkspaceMembership}
+                    onGlobalLogout={isAdminStealth ? undefined : handleGlobalLogout}
                     onAdminAccess={handleOpenAdmin}
                     onOpenFeedback={handleOpenFeedback}
                     onUpdateServerProfile={handleUpdateServerProfile}
@@ -1219,12 +1285,14 @@ export const App = () => {
                     onDeleteServer={handlePurgeServer}
                     onRefreshGlobal={async () => {
                         await fetchGlobalServers(true);
-                        await refreshAccountMemberships(null, true);
-                        await loadJoinedNotifications();
+                        if (!isAdminStealth) {
+                            await refreshAccountMemberships(null, true);
+                            await loadJoinedNotifications();
+                        }
                     }}
-                    notifications={notifications}
-                    unreadNotifCount={unreadNotifCount}
-                    joinedServers={joinedServersList}
+                    notifications={isAdminStealth ? [] : notifications}
+                    unreadNotifCount={isAdminStealth ? 0 : unreadNotifCount}
+                    joinedServers={isAdminStealth ? [] : joinedServersList}
                     onSelectNotification={handleSelectNotification}
                     onMarkAllNotifsRead={handleMarkAllNotifsRead}
                     onToggleMuteServer={handleToggleMuteServer}

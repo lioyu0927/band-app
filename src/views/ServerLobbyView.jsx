@@ -730,7 +730,7 @@ export const ServerLobbyView = React.memo(({
                                                     <div className="text-xs text-[#86868B] mt-0.5 truncate flex items-center gap-1.5">
                                                         {srv.code && <span className="font-mono text-[#6E6E73]">#{srv.code}</span>}
                                                         <span>·</span>
-                                                        <span>{locked ? '비밀번호 보호' : '입장하기'}</span>
+                                                        <span>{locked ? '인증 완료 · 자유 입장' : '입장하기'}</span>
                                                     </div>
                                                 </div>
                                             </div>

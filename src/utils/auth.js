@@ -325,40 +325,15 @@ export const authenticateGlobalAccount = async (rawName, password, mode = 'login
     };
 };
 
-// 특정 계정이 가입되어 있는 서버 ID 목록 조회 (Supabase + 로컬 + 서버장 폴백)
+// 특정 계정이 가입되어 있는 서버 ID 목록 조회 (원격 DB 우선, 미연결 시 로컬 폴백)
 export const fetchAccountServerIds = async (accountName, allServers = []) => {
     const name = security.clampText((accountName || '').trim(), 24);
     if (!name) return [];
 
     const idSet = new Set();
+    let remoteResolved = false;
 
-    // 1) 로컬 멤버십 캐시
-    const localMemberships = readGlobalMembershipsMap();
-    if (Array.isArray(localMemberships[name])) {
-        localMemberships[name].forEach(id => {
-            if (id && id !== GLOBAL_ACCOUNT_SERVER_ID) idSet.add(String(id));
-        });
-    }
-
-    // 2) 로컬 서버별 계정/참여 기록
-    findLocalServerAccountRecords(name).forEach(item => {
-        if (item.serverId) idSet.add(String(item.serverId));
-    });
-    const joinedMap = readJoinedServersMap();
-    Object.values(joinedMap || {}).forEach(entry => {
-        if (entry?.serverId && entry.userName && String(entry.userName).trim() === name) {
-            idSet.add(String(entry.serverId));
-        }
-    });
-
-    // 3) 서버장으로 등록된 서버 포함
-    (allServers || []).forEach(srv => {
-        if (srv?.id && srv.ownerName && String(srv.ownerName).trim() === name) {
-            idSet.add(String(srv.id));
-        }
-    });
-
-    // 4) 원격 Supabase server_members 조회
+    // 1) 원격 Supabase server_members 조회 (성공 시 DB를 단일 진실 공급원으로 사용해 로컬 잔여 캐시 오염 방지)
     if (supabaseClient) {
         try {
             const { data, error } = await supabaseClient
@@ -368,6 +343,7 @@ export const fetchAccountServerIds = async (accountName, allServers = []) => {
                 .neq('server_id', GLOBAL_ACCOUNT_SERVER_ID);
 
             if (!error && Array.isArray(data)) {
+                remoteResolved = true;
                 data.forEach(row => {
                     if (row?.server_id && String(row.server_id) !== GLOBAL_ACCOUNT_SERVER_ID) {
                         idSet.add(String(row.server_id));
@@ -376,6 +352,32 @@ export const fetchAccountServerIds = async (accountName, allServers = []) => {
             }
         } catch {}
     }
+
+    // 2) 원격 조회 불가 시에만 로컬 캐시 폴백 사용
+    if (!remoteResolved) {
+        const localMemberships = readGlobalMembershipsMap();
+        if (Array.isArray(localMemberships[name])) {
+            localMemberships[name].forEach(id => {
+                if (id && id !== GLOBAL_ACCOUNT_SERVER_ID) idSet.add(String(id));
+            });
+        }
+        findLocalServerAccountRecords(name).forEach(item => {
+            if (item.serverId) idSet.add(String(item.serverId));
+        });
+        const joinedMap = readJoinedServersMap();
+        Object.values(joinedMap || {}).forEach(entry => {
+            if (entry?.serverId && entry.userName && String(entry.userName).trim() === name) {
+                idSet.add(String(entry.serverId));
+            }
+        });
+    }
+
+    // 3) 서버장으로 등록된 서버 포함
+    (allServers || []).forEach(srv => {
+        if (srv?.id && srv.ownerName && String(srv.ownerName).trim() === name) {
+            idSet.add(String(srv.id));
+        }
+    });
 
     // 강퇴된 서버 제외
     const kickedServerIds = new Set();
@@ -387,7 +389,7 @@ export const fetchAccountServerIds = async (accountName, allServers = []) => {
 
     const result = Array.from(idSet).filter(sid => !kickedServerIds.has(sid));
 
-    // 로컬 멤버십 캐시 최신화
+    // 로컬 멤버십 캐시 최신화 (원격 DB 기준과 일치)
     const nextMap = readGlobalMembershipsMap();
     nextMap[name] = result;
     writeGlobalMembershipsMap(nextMap);
