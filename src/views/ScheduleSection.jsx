@@ -234,6 +234,10 @@ export const ScheduleSection = React.memo(({
         [slots, selectedDate]
     );
     const isSelfCheckedOnSelected = Boolean(currentUser?.name && selectedDateMembers.includes(currentUser.name));
+    const myCheckedCount = useMemo(() => {
+        if (!currentUser?.name) return 0;
+        return participants.find(p => p.name === currentUser.name)?.count || 0;
+    }, [participants, currentUser?.name]);
     const selfTimePref = useMemo(() => {
         if (!currentUser?.name || !isSelfCheckedOnSelected) return { presets: ['all'], custom: '' };
         return helpers.getMemberTimePref(slots, selectedDate, currentUser.name);
@@ -265,13 +269,36 @@ export const ScheduleSection = React.memo(({
 
     const handleEnableCheckMode = () => {
         if (isCheckMode) {
-            setIsCheckMode(false);
+            handleFinishCheckMode();
             return;
         }
         onRequireAuth('가능 날짜 체크', () => {
             setFilterMember(null);
             setIsCheckMode(true);
         });
+    };
+
+    const handleFinishCheckMode = () => {
+        if (currentUser?.name && isSelfCheckedOnSelected && showCustomInput) {
+            const clean = security.clampText(customTimeDraft.trim(), 30);
+            if (clean !== (selfTimePref.custom || '')) {
+                const currPresets = (selfTimePref.presets || []).filter(p => p !== 'all');
+                if (!clean && currPresets.length === 0) {
+                    onSetMemberTime(activeTimeTargets, { presets: ['all'], custom: '' });
+                } else {
+                    onSetMemberTime(activeTimeTargets, { presets: currPresets, custom: clean });
+                }
+            }
+        }
+        setBatchTimeDates([]);
+        setIsCheckMode(false);
+        if (addToast) {
+            addToast(
+                myCheckedCount > 0
+                    ? `내 가능일 ${myCheckedCount}일 체크를 완료했습니다.`
+                    : '가능일 체크를 완료했습니다.'
+            );
+        }
     };
 
     const handleCellPointerDown = (e, dateKey) => {
@@ -514,7 +541,17 @@ export const ScheduleSection = React.memo(({
                     </div>
 
                     <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar">
-                        {onOpenStudioFinder && (
+                        {isCheckMode && (
+                            <button
+                                type="button"
+                                onClick={handleFinishCheckMode}
+                                className="inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full bg-[#052E1E] hover:bg-black text-[#6EE7B7] text-xs sm:text-sm font-semibold shadow-sm transition-all active:scale-95 shrink-0"
+                            >
+                                <Icon name="check" className="w-3.5 h-3.5" />
+                                <span>체크 완료{myCheckedCount > 0 ? ` (${myCheckedCount}일)` : ''}</span>
+                            </button>
+                        )}
+                        {onOpenStudioFinder && !isCheckMode && (
                             <button
                                 type="button"
                                 onClick={onOpenStudioFinder}
@@ -832,6 +869,28 @@ export const ScheduleSection = React.memo(({
                                 })}
                             </div>
                         </div>
+                        {isCheckMode && (
+                            <div className="px-3.5 py-3 sm:px-5 sm:py-3.5 border-t border-black/[0.06] bg-[#ECFDF5]/60 rounded-b-2xl flex items-center justify-between gap-3 animate-fade-in">
+                                <div className="min-w-0">
+                                    <div className="text-xs sm:text-sm font-semibold text-[#052E1E] tabular-nums">
+                                        {myCheckedCount > 0
+                                            ? `내 가능일 ${myCheckedCount}일 선택됨`
+                                            : '가능한 날짜를 눌러 체크하세요'}
+                                    </div>
+                                    <div className="text-[11px] text-[#047857] truncate">
+                                        선택한 날짜는 자동 저장되며 완료를 누르면 다같이 보기로 돌아갑니다.
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleFinishCheckMode}
+                                    className="px-5 py-2.5 rounded-xl bg-[#052E1E] hover:bg-black text-[#6EE7B7] text-xs sm:text-sm font-bold inline-flex items-center space-x-1.5 shrink-0 transition-all active:scale-95 shadow-sm"
+                                >
+                                    <Icon name="check" className="w-4 h-4" />
+                                    <span>완료</span>
+                                </button>
+                            </div>
+                        )}
                     </div>
                 </div>
 
