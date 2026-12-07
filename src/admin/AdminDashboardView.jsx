@@ -220,7 +220,7 @@ export const AdminDashboardView = ({ servers, onlineCount, onClose, onEnterServe
                         ? [...rows, ...localSnap.traffic_logs.filter(l => !rows.some(r => r.id === l.id))].slice(0, 400)
                         : tbl.id === 'feedback'
                             ? [...rows, ...localSnap.feedback.filter(f => !rows.some(r => r.id === f.id))].slice(0, 300)
-                            : tbl.id === 'coordinations'
+                            : (tbl.id === 'coordinations' || tbl.id === 'server_members')
                                 ? rows.filter(r => !String(r.server_id || '').startsWith('__'))
                                 : tbl.id === 'notifications'
                                     ? [...rows, ...localSnap.notifications.filter(n => !rows.some(r => r.id === n.id))].slice(0, 300)

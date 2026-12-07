@@ -21,6 +21,14 @@ import {
     maybeTriggerBrowserNotification,
     JOINED_SERVERS_KEY
 } from './utils/notifications.js';
+import {
+    GLOBAL_ACCOUNT_SERVER_ID,
+    GLOBAL_CURRENT_USER_KEY,
+    authenticateGlobalAccount,
+    fetchAccountServerIds,
+    ensureServerMembership,
+    syncGlobalAccountFromServerLogin
+} from './utils/auth.js';
 import { PullToRefresh } from './components/PullToRefresh.jsx';
 import { ServerPasscodeModal, FeedbackModal } from './components/Modals.jsx';
 import { ServerLobbyView } from './views/ServerLobbyView.jsx';
@@ -76,6 +84,9 @@ const mergeServerLists = (remoteList, localList) => {
 export const App = () => {
     const [servers, setServers] = useStorage('band_servers', []);
     const [serverProfiles, setServerProfiles] = useStorage('band_server_profiles', {});
+    const [globalUser, setGlobalUser] = useStorage(GLOBAL_CURRENT_USER_KEY, null);
+    const [memberServerIds, setMemberServerIds] = useState([]);
+    const [isLoadingMemberships, setIsLoadingMemberships] = useState(false);
     const [pathname, setPathname] = useState(() => window.location.pathname || '/');
     const [unlockedIds, setUnlockedIds] = useState(readUnlockedServerIds);
     const [isAdminOpen, setIsAdminOpen] = useState(false);
@@ -93,6 +104,8 @@ export const App = () => {
     const toastTimersRef = useRef({});
     const serversRef = useRef(servers);
     serversRef.current = servers;
+    const globalUserRef = useRef(globalUser);
+    globalUserRef.current = globalUser;
     const serverProfilesRef = useRef(serverProfiles);
     serverProfilesRef.current = serverProfiles;
     const serverColsMissingRef = useRef(false);
@@ -308,6 +321,71 @@ export const App = () => {
         setJoinedMap(synced);
     }, [servers]);
 
+    // 로그인된 전역 계정의 가입 서버 ID 목록 로드 및 실시간 구독
+    const refreshAccountMemberships = useCallback(async (userNameOverride = null, silent = false) => {
+        const name = String(userNameOverride ?? globalUserRef.current?.name ?? '').trim();
+        if (!name) {
+            setMemberServerIds([]);
+            return [];
+        }
+        if (!silent) setIsLoadingMemberships(true);
+        try {
+            const ids = await fetchAccountServerIds(name, serversRef.current);
+            setMemberServerIds(ids);
+            // 가입된 서버들을 알림 참여 맵에도 동기화
+            const srvMap = Object.fromEntries((serversRef.current || []).map(s => [String(s.id), s]));
+            ids.forEach(sid => {
+                const srv = srvMap[String(sid)];
+                if (srv) registerServerParticipation(srv, name);
+            });
+            return ids;
+        } finally {
+            if (!silent) setIsLoadingMemberships(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!globalUser?.name) {
+            setMemberServerIds([]);
+            return;
+        }
+        refreshAccountMemberships(globalUser.name, false);
+    }, [globalUser?.name, servers.length, refreshAccountMemberships]);
+
+    useEffect(() => {
+        const accountName = globalUser?.name;
+        if (!supabaseClient || !accountName) return;
+        const memberChannel = supabaseClient
+            .channel(`band-account-memberships-${accountName}`)
+            .on('postgres_changes', {
+                event: '*',
+                schema: 'public',
+                table: 'server_members',
+                filter: `name=eq.${accountName}`
+            }, (payload) => {
+                const row = payload.new || payload.old;
+                if (!row || String(row.server_id || '') === GLOBAL_ACCOUNT_SERVER_ID) return;
+                refreshAccountMemberships(accountName, true);
+            })
+            .subscribe();
+
+        return () => {
+            supabaseClient.removeChannel(memberChannel);
+        };
+    }, [globalUser?.name, refreshAccountMemberships]);
+
+    const myServers = useMemo(() => {
+        const accountName = globalUser?.name;
+        if (!accountName) return [];
+        const idSet = new Set((memberServerIds || []).map(String));
+        return (servers || []).filter(srv => {
+            if (!srv?.id) return false;
+            if (Array.isArray(srv.kickedMembers) && srv.kickedMembers.includes(accountName)) return false;
+            if (srv.ownerName && String(srv.ownerName).trim() === accountName) return true;
+            return idSet.has(String(srv.id));
+        });
+    }, [servers, memberServerIds, globalUser?.name]);
+
     const loadJoinedNotifications = useCallback(async () => {
         const currentJoined = syncJoinedServersFromStorage(serversRef.current);
         setJoinedMap(currentJoined);
@@ -471,16 +549,28 @@ export const App = () => {
         };
     }, [Object.keys(joinedMap || {}).join(','), addToast]);
 
+    const effectiveJoinedMap = useMemo(() => {
+        if (!globalUser?.name) return joinedMap;
+        const allowedIds = new Set(myServers.map(s => String(s.id)));
+        const filtered = {};
+        Object.entries(joinedMap || {}).forEach(([sid, info]) => {
+            if (allowedIds.has(String(sid))) {
+                filtered[sid] = { ...info, userName: globalUser.name };
+            }
+        });
+        return filtered;
+    }, [joinedMap, myServers, globalUser?.name]);
+
     const notifications = useMemo(() => {
         const srvMap = Object.fromEntries((servers || []).map(s => [String(s.id), s]));
         return mergeAndDecorateNotifications({
             rawItems: rawNotifItems,
-            joinedMap,
+            joinedMap: effectiveJoinedMap,
             readIds: readNotifIds,
             baselineMap: readNotifBaselineMap(),
             serversMap: srvMap
         });
-    }, [rawNotifItems, joinedMap, readNotifIds, servers]);
+    }, [rawNotifItems, effectiveJoinedMap, readNotifIds, servers]);
 
     const unreadNotifCount = useMemo(
         () => notifications.filter(n => n.isUnread).length,
@@ -488,8 +578,8 @@ export const App = () => {
     );
 
     const joinedServersList = useMemo(
-        () => Object.values(joinedMap || {}).sort((a, b) => (b.joinedAt || 0) - (a.joinedAt || 0)),
-        [joinedMap]
+        () => Object.values(effectiveJoinedMap || {}).sort((a, b) => (b.joinedAt || 0) - (a.joinedAt || 0)),
+        [effectiveJoinedMap]
     );
 
     const handleMarkAllNotifsRead = useCallback(() => {
@@ -580,6 +670,7 @@ export const App = () => {
 
         const cleanAvatar = security.sanitizeAvatarUrl(avatarUrl);
         const cleanDesc = security.clampText((description || '').trim(), 160);
+        const creatorName = !stayInAdmin ? (globalUserRef.current?.name || '') : '';
 
         const newServer = {
             id: helpers.generateId(),
@@ -587,6 +678,7 @@ export const App = () => {
             name,
             avatarUrl: cleanAvatar,
             description: cleanDesc,
+            ownerName: creatorName,
             passcodeSalt,
             passcodeHash,
             isLocked: Boolean(passcodeHash),
@@ -594,14 +686,20 @@ export const App = () => {
         };
 
         setServers(prev => mergeServerLists([newServer], prev));
-        if (cleanAvatar || cleanDesc) {
+        if (cleanAvatar || cleanDesc || creatorName) {
             setServerProfiles(prev => ({
                 ...prev,
-                [newServer.id]: { avatarUrl: cleanAvatar, description: cleanDesc }
+                [newServer.id]: { avatarUrl: cleanAvatar, description: cleanDesc, ownerName: creatorName }
             }));
         }
         if (newServer.isLocked) markServerUnlocked(newServer.id);
-        if (!stayInAdmin) registerServerParticipation(newServer, '');
+        if (!stayInAdmin) {
+            registerServerParticipation(newServer, creatorName);
+            if (creatorName) {
+                setMemberServerIds(prev => Array.from(new Set([...prev, String(newServer.id)])));
+                ensureServerMembership(newServer, creatorName).catch(() => {});
+            }
+        }
 
         if (supabaseClient) {
             try {
@@ -616,7 +714,7 @@ export const App = () => {
                 } else if (isDbSetupError(error)) {
                     setServerDbStatus('setup_needed');
                 }
-                if (cleanAvatar || cleanDesc) {
+                if (cleanAvatar || cleanDesc || creatorName) {
                     persistServerMetaFallback(newServer);
                 }
             } catch {}
@@ -626,7 +724,7 @@ export const App = () => {
         trafficTracker.track('server_create', {
             serverId: newServer.id,
             path: targetPath,
-            actor: stayInAdmin ? 'admin' : 'user',
+            actor: stayInAdmin ? 'admin' : (creatorName || 'user'),
             detail: `${newServer.name} 서버 생성${newServer.isLocked ? ' (잠금)' : ''}`
         });
 
@@ -670,6 +768,11 @@ export const App = () => {
             return { error: '서버 입장 비밀번호가 일치하지 않습니다.' };
         }
         markServerUnlocked(srv.id);
+        const activeAccountName = globalUserRef.current?.name || '';
+        if (activeAccountName) {
+            setMemberServerIds(prev => Array.from(new Set([...prev, String(srv.id)])));
+            ensureServerMembership(srv, activeAccountName).catch(() => {});
+        }
         const pendingMatch = pendingPasscodeTarget?.server?.id === srv.id ? pendingPasscodeTarget : null;
         const targetPath = pendingMatch ? pendingMatch.targetPath : pathname;
         const pendingFocus = pendingMatch?.focusTarget || null;
@@ -693,6 +796,123 @@ export const App = () => {
     const handleExitServer = useCallback(() => {
         navigatePath('/');
     }, [navigatePath]);
+
+    const handleGlobalLogin = useCallback(async (rawName, password, mode = 'login') => {
+        const res = await authenticateGlobalAccount(rawName, password, mode);
+        if (res.error) return res;
+        setGlobalUser(res.user);
+        const ids = await refreshAccountMemberships(res.user.name, false);
+        trafficTracker.track('global_login', {
+            serverId: '',
+            path: '/',
+            actor: res.user.name,
+            detail: res.isNew
+                ? `${res.user.name} 신규 계정 가입`
+                : res.migrated
+                    ? `${res.user.name} 기존 서버 계정 자동 연동`
+                    : `${res.user.name} 로그인`
+        });
+        if (res.isNew) {
+            addToast(`${res.user.name}님, 계정이 생성되어 로그인되었습니다.`);
+        } else if (res.migrated) {
+            addToast(`${res.user.name}님, 기존 가입 서버 ${ids.length}개를 자동으로 불러왔습니다!`);
+        } else {
+            addToast(`${res.user.name}님, 환영합니다!`);
+        }
+        return { ok: true, user: res.user, serverCount: ids.length };
+    }, [setGlobalUser, refreshAccountMemberships, addToast]);
+
+    const handleGlobalLogout = useCallback(() => {
+        const prevName = globalUserRef.current?.name;
+        if (prevName) {
+            try {
+                for (let i = 0; i < localStorage.length; i++) {
+                    const key = localStorage.key(i);
+                    if (key && key.startsWith('band_s_') && key.endsWith('_current_user')) {
+                        const raw = localStorage.getItem(key);
+                        const parsed = raw ? JSON.parse(raw) : null;
+                        if (parsed?.name === prevName) {
+                            localStorage.removeItem(key);
+                        }
+                    }
+                }
+            } catch {}
+        }
+        setGlobalUser(null);
+        setMemberServerIds([]);
+        if (prevName) addToast(`${prevName}님, 로그아웃되었습니다.`);
+    }, [setGlobalUser, addToast]);
+
+    const handleJoinServerByCode = useCallback(async (rawCode) => {
+        const accountName = globalUserRef.current?.name;
+        if (!accountName) return { error: '먼저 로그인해 주세요.' };
+        const cleanCode = String(rawCode || '').replace(/^#+/, '').trim().toUpperCase();
+        if (!cleanCode || cleanCode.length < 3) {
+            return { error: '참여할 서버 코드를 입력해 주세요. (예: ABC123)' };
+        }
+        if (!security.allowRate('join_server_code', 15, 60000)) {
+            return { error: '시도 횟수가 많습니다. 잠시 후 다시 시도해 주세요.' };
+        }
+
+        let target = (serversRef.current || []).find(
+            s => String(s?.code || '').trim().toUpperCase() === cleanCode
+        );
+
+        if (!target && supabaseClient) {
+            try {
+                const { data, error } = await supabaseClient
+                    .from('servers')
+                    .select('*')
+                    .ilike('code', cleanCode)
+                    .maybeSingle();
+                if (!error && data) {
+                    const fallback = serverProfilesRef.current?.[String(data.id)] || null;
+                    target = dbMappers.toServer(data, fallback);
+                    setServers(prev => mergeServerLists([target], prev));
+                }
+            } catch {}
+        }
+
+        if (!target) {
+            return { error: `코드 '#${cleanCode}'와 일치하는 서버를 찾을 수 없습니다.` };
+        }
+        if (Array.isArray(target.kickedMembers) && target.kickedMembers.includes(accountName)) {
+            return { error: '서버장에 의해 이용이 제한된 서버입니다.' };
+        }
+
+        const locked = Boolean(target.isLocked || target.passcodeHash || target.passcode_hash);
+        const targetPath = helpers.buildServerPath(target, 'home');
+        if (locked && !isServerUnlocked(target.id)) {
+            setPendingPasscodeTarget({ server: target, targetPath });
+            return { ok: true, requiresPasscode: true, server: target };
+        }
+
+        setMemberServerIds(prev => Array.from(new Set([...prev, String(target.id)])));
+        await ensureServerMembership(target, accountName);
+        setIsAdminOpen(false);
+        navigatePath(targetPath);
+        addToast(`'${target.name}' 서버에 참여했습니다.`);
+        return { ok: true, server: target };
+    }, [setServers, isServerUnlocked, navigatePath, addToast]);
+
+    const handleSyncGlobalFromWorkspace = useCallback(async (srv, accountName, creds = null) => {
+        const cleanName = security.clampText((accountName || '').trim(), 24);
+        if (!cleanName) return;
+        const userObj = await syncGlobalAccountFromServerLogin(srv, cleanName, creds);
+        if (userObj) {
+            setGlobalUser(userObj);
+            if (srv?.id) {
+                setMemberServerIds(prev => Array.from(new Set([...prev, String(srv.id)])));
+            }
+            refreshAccountMemberships(cleanName, true);
+        }
+    }, [setGlobalUser, refreshAccountMemberships]);
+
+    const handleEnsureWorkspaceMembership = useCallback(async (srv, accountName) => {
+        if (!srv?.id || !accountName) return;
+        setMemberServerIds(prev => (prev.includes(String(srv.id)) ? prev : [...prev, String(srv.id)]));
+        await ensureServerMembership(srv, accountName);
+    }, []);
 
     const handleRenameServer = useCallback(async (serverId, rawName) => {
         const name = security.clampText((rawName || '').trim(), 40);
@@ -942,9 +1162,13 @@ export const App = () => {
                 <BandWorkspace
                     key={activeServer.id}
                     server={activeServer}
+                    globalUser={globalUser}
                     pathname={pathname}
                     onNavigatePath={navigatePath}
                     onExitServer={handleExitServer}
+                    onSyncGlobalUser={handleSyncGlobalFromWorkspace}
+                    onEnsureMembership={handleEnsureWorkspaceMembership}
+                    onGlobalLogout={handleGlobalLogout}
                     onAdminAccess={handleOpenAdmin}
                     onOpenFeedback={handleOpenFeedback}
                     onUpdateServerProfile={handleUpdateServerProfile}
@@ -953,6 +1177,7 @@ export const App = () => {
                     onDeleteServer={handlePurgeServer}
                     onRefreshGlobal={async () => {
                         await fetchGlobalServers(true);
+                        await refreshAccountMemberships(null, true);
                         await loadJoinedNotifications();
                     }}
                     notifications={notifications}
@@ -967,20 +1192,29 @@ export const App = () => {
             ) : (
                 <PullToRefresh onRefresh={async () => {
                     await fetchGlobalServers(true);
+                    await refreshAccountMemberships(null, true);
                     await loadJoinedNotifications();
                 }}>
                     <ServerLobbyView
-                        servers={servers}
+                        servers={myServers}
+                        globalUser={globalUser}
+                        isLoadingMemberships={isLoadingMemberships}
                         dbStatus={serverDbStatus}
                         isRefreshing={isRefreshingServers}
-                        onRefresh={() => fetchGlobalServers(false)}
+                        onRefresh={async () => {
+                            await fetchGlobalServers(false);
+                            await refreshAccountMemberships(null, false);
+                        }}
+                        onGlobalLogin={handleGlobalLogin}
+                        onGlobalLogout={handleGlobalLogout}
+                        onJoinServerByCode={handleJoinServerByCode}
                         onEnterServer={handleEnterServer}
                         onCreateServer={handleCreateServer}
                         onAdminAccess={handleOpenAdmin}
-                        onOpenFeedback={() => handleOpenFeedback('')}
-                        notifications={notifications}
-                        unreadNotifCount={unreadNotifCount}
-                        joinedServers={joinedServersList}
+                        onOpenFeedback={() => handleOpenFeedback(globalUser?.name || '')}
+                        notifications={globalUser ? notifications : []}
+                        unreadNotifCount={globalUser ? unreadNotifCount : 0}
+                        joinedServers={globalUser ? joinedServersList : []}
                         onSelectNotification={handleSelectNotification}
                         onMarkAllNotifsRead={handleMarkAllNotifsRead}
                         onToggleMuteServer={handleToggleMuteServer}

@@ -38,9 +38,13 @@ const VIEW_LABELS = {
 
 export const BandWorkspace = ({
     server,
+    globalUser = null,
     pathname,
     onNavigatePath,
     onExitServer,
+    onSyncGlobalUser,
+    onEnsureMembership,
+    onGlobalLogout,
     onAdminAccess,
     onOpenFeedback,
     onUpdateServerProfile,
@@ -106,6 +110,28 @@ export const BandWorkspace = ({
             addToast('서버장에 의해 이용이 제한된 계정입니다.');
         }
     }, [currentUser?.name, kickedMembers, setCurrentUser, addToast]);
+
+    // 전역 로그인 계정 자동 동기화 & 초대 링크 진입 시 자동 서버 가입 처리
+    const syncedMembershipRef = useRef('');
+    useEffect(() => {
+        const gName = globalUser?.name;
+        if (!gName) return;
+        if (kickedMembers.includes(gName)) return;
+        if (currentUser?.name !== gName) {
+            setCurrentUser({ name: gName });
+        }
+        const syncKey = `${serverId}::${gName}`;
+        if (syncedMembershipRef.current !== syncKey) {
+            syncedMembershipRef.current = syncKey;
+            if (onEnsureMembership) {
+                onEnsureMembership(server, gName);
+            }
+            setRemoteMembers(prev => {
+                if (prev.some(m => m.name === gName)) return prev;
+                return [...prev, { id: gName, name: gName, createdAt: Date.now() }];
+            });
+        }
+    }, [globalUser?.name, serverId, server, kickedMembers, currentUser?.name, setCurrentUser, onEnsureMembership, setRemoteMembers]);
 
     const latestUserRef = useRef(currentUser);
     latestUserRef.current = currentUser;
@@ -751,10 +777,13 @@ export const BandWorkspace = ({
             }
         }
 
-        const finishLogin = (userObj, isNew) => {
+        const finishLogin = (userObj, isNew, creds = null) => {
             latestUserRef.current = userObj;
             setCurrentUser(userObj);
             registerServerParticipation(server, userObj.name);
+            if (onSyncGlobalUser) {
+                onSyncGlobalUser(server, userObj.name, creds);
+            }
             if (!ownerNameRef.current && onUpdateServerMeta) {
                 onUpdateServerMeta(serverId, { ownerName: userObj.name });
             }
@@ -780,7 +809,7 @@ export const BandWorkspace = ({
                 ...prev,
                 [name]: { salt: remoteFound.salt, hash: remoteFound.hash, updatedAt: Date.now() }
             }));
-            return finishLogin({ name }, false);
+            return finishLogin({ name }, false, { salt: remoteFound.salt, hash: remoteFound.hash });
         }
 
         // 2) 로컬에 기존 계정이 있는 경우 (오프라인 생성분 검증 + DB 자동 마이그레이션)
@@ -801,7 +830,7 @@ export const BandWorkspace = ({
                     password_hash: hash
                 }])).catch(() => {});
             }
-            return finishLogin({ name }, false);
+            return finishLogin({ name }, false, { salt, hash });
         }
 
         // 2-b) 원격 DB 연결 오류가 발생했고 로컬 기록도 없으면 계정 탈취 방지를 위해 신규 생성 차단
@@ -831,15 +860,19 @@ export const BandWorkspace = ({
             } catch {}
         }
         setGuestUsers(prev => ({ ...prev, [name]: { salt, hash, createdAt: Date.now() } }));
-        return finishLogin({ name }, true);
-    }, [server, serverId, onUpdateServerMeta, setGuestUsers, setCurrentUser, setRemoteMembers, addToast]);
+        return finishLogin({ name }, true, { salt, hash });
+    }, [server, serverId, onSyncGlobalUser, onUpdateServerMeta, setGuestUsers, setCurrentUser, setRemoteMembers, addToast]);
 
     const handleLogout = useCallback(() => {
         const prevName = latestUserRef.current?.name;
         latestUserRef.current = null;
         setCurrentUser(null);
-        if (prevName) addToast(`${prevName}님, 로그아웃되었습니다.`);
-    }, [setCurrentUser, addToast]);
+        if (onGlobalLogout && globalUser?.name) {
+            onGlobalLogout();
+        } else if (prevName) {
+            addToast(`${prevName}님, 로그아웃되었습니다.`);
+        }
+    }, [setCurrentUser, onGlobalLogout, globalUser?.name, addToast]);
 
     // 로그인 필수 액션 가드 (미로그인 시 인라인 로그인 모달 후 바로 이어서 실행)
     const requireAuth = useCallback((actionLabel, callback) => {

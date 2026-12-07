@@ -21,7 +21,7 @@
 
 | 경로 | 렌더링 컴포넌트 | 설명 |
 | :--- | :--- | :--- |
-| `/` | `ServerLobbyView` | 밴드 서버 목록, 새 서버 생성(프로필 사진·소개 포함), 전역 알림 |
+| `/` | `ServerLobbyView` | 로그인 게이트(통합 간편 로그인·회원가입) → 내 가입 서버 목록, 서버 코드 참여, 새 서버 생성, 참여 서버 알림 |
 | `/s/:slug` | `BandWorkspace` → `HomeView` | 서버 홈 (좌측 정렬 프로필 헤더, 간편 로그인, 벤토 메뉴) |
 | `/s/:slug/schedule` | `ScheduleSection` | 확정 합주 캘린더 + 내 가능일 드래그 체크 & 시간대 설정 |
 | `/s/:slug/songs` | `SongSelectorView` | 음악 검색/직접 등록, 좋아요 RPC 투표, 댓글·답글, 오디오 미니플레이어 |
@@ -43,11 +43,11 @@
 ### 코어 (`src/`)
 - [src/main.jsx](file:///Users/lio/개발/들불앱/src/main.jsx) — React 루트 마운트 + `ErrorBoundary`
 - [src/index.css](file:///Users/lio/개발/들불앱/src/index.css) — CSS 변수(`--ease-apple`, `--ease-spring`), Apple 글래스/카드, 토스트, 인터랙티브 애니메이션(`stagger-item`, `interactive-card`, `animate-view-slide-left/right`, `animate-heart-pop`, `animate-bell-ring`, `animate-copy-pop`, `animate-msg-pop`, `animate-highlight-pulse`, `eq-bar`)
-- [src/App.jsx](file:///Users/lio/개발/들불앱/src/App.jsx) — 전역 서버 목록(`servers` + `serverProfiles`), 메타 폴백(`__server_meta__`), 서버 잠금 해제(`sessionStorage`), 참여 서버 알림 수집/Realtime 구독, 글로벌 토스트
-- [src/BandWorkspace.jsx](file:///Users/lio/개발/들불앱/src/BandWorkspace.jsx) — 서버별 6개 테이블 로드 & Realtime 구독, Presence 온라인 멤버 추적, `PullToRefresh` 연동, 알림 발행(`emitServerNotification`), 프로필/공유/예약/공지 모달 제어
+- [src/App.jsx](file:///Users/lio/개발/들불앱/src/App.jsx) — 전역 통합 계정(`globalUser`) 및 가입 서버 필터링(`myServers`), 서버 코드 참여, 메타 폴백(`__server_meta__`), 서버 잠금 해제(`sessionStorage`), 참여 서버 알림 수집/Realtime 구독, 글로벌 토스트
+- [src/BandWorkspace.jsx](file:///Users/lio/개발/들불앱/src/BandWorkspace.jsx) — 전역 계정 자동 로그인·초대 링크 가입 연동, 서버별 6개 테이블 로드 & Realtime 구독, Presence 온라인 멤버 추적, `PullToRefresh` 연동, 알림 발행(`emitServerNotification`), 프로필/공유/예약/공지 모달 제어
 
 ### 화면 (`src/views/`)
-- [src/views/ServerLobbyView.jsx](file:///Users/lio/개발/들불앱/src/views/ServerLobbyView.jsx) — 로비 상단 바(알림 벨·의견함), 새 서버 생성(아바타 업로드), 서버 카드 그리드
+- [src/views/ServerLobbyView.jsx](file:///Users/lio/개발/들불앱/src/views/ServerLobbyView.jsx) — 미로그인 시 로그인/가입 게이트(전체 서버 목록 비공개), 로그인 후 내 가입 서버 그리드 + 서버 코드 참여/새 서버 만들기 탭
 - [src/views/HomeView.jsx](file:///Users/lio/개발/들불앱/src/views/HomeView.jsx) — 좌측 정렬 서버 프로필 헤더(원형 사진 + 서버명/메타/공유·복사·설정 버튼/참여자) + `GuestLoginCard` + 벤토 메뉴
 - [src/views/GuestLoginCard.jsx](file:///Users/lio/개발/들불앱/src/views/GuestLoginCard.jsx) — 콤팩트 1줄 간편 로그인 (`간편 로그인` 제목 옆 작은 안내문구 배치)
 - [src/views/ScheduleSection.jsx](file:///Users/lio/개발/들불앱/src/views/ScheduleSection.jsx) — 캘린더, 포인터 드래그 다중 날짜 체크(`data-date-key`, `touch-none`), 시간대 프리셋, 합주 확정 공유
@@ -74,6 +74,7 @@
 - [src/config/supabase.js](file:///Users/lio/개발/들불앱/src/config/supabase.js) — Supabase 클라이언트 초기화
 - [src/utils/helpers.js](file:///Users/lio/개발/들불앱/src/utils/helpers.js) — `STYLES`, 날짜/추천일/시간겹침, 슬러그 라우팅, `copyText`, `compressImageFile`(240×240 WebP/JPEG), `searchSongsItunes`
 - [src/utils/mappers.js](file:///Users/lio/개발/들불앱/src/utils/mappers.js) — `isDbSetupError`, `dbMappers`
+- [src/utils/auth.js](file:///Users/lio/개발/들불앱/src/utils/auth.js) — 전역 통합 계정 인증(`server_members.__global_account__` + 기존 서버 계정 자동 마이그레이션), 가입 서버 목록 조회, 서버 멤버십 보장
 - [src/utils/security.js](file:///Users/lio/개발/들불앱/src/utils/security.js) — `clampText`, `sanitizeHttpsUrl`, `sanitizeAvatarUrl`, Salted SHA-256, `allowRate`, `isOwner`, 관리자 패스코드 검증
 - [src/utils/useStorage.js](file:///Users/lio/개발/들불앱/src/utils/useStorage.js) — `localStorage` 훅 + 탭 간 `storage` 동기화
 - [src/utils/notifications.js](file:///Users/lio/개발/들불앱/src/utils/notifications.js) — 참여 서버 관리, 알림 발행 및 `notices`/`songs` 기반 자동 파생·중복 제거
@@ -84,7 +85,7 @@
 ## 4. DB 테이블 (10개) & 무중단 폴백 패턴
 
 1. `servers` (`avatar_url`, `description` 포함)
-2. `server_members` (서버별 Salted SHA-256 게스트 계정)
+2. `server_members` (서버별 Salted SHA-256 게스트 계정; `server_id = '__global_account__'`는 전역 통합 계정 저장용으로 내부 사용하며 어드민 집계 시 필터링함)
 3. `reservations` (확정 합주)
 4. `coordinations` (합주 일정 조율 보드; `server_id = '__server_meta__'`는 서버 프로필 메타 폴백용으로 내부 사용하므로 어드민 집계 시 필터링함)
 5. `songs` (추천곡 + `comments` jsonb + `adjust_song_likes` RPC)
@@ -97,7 +98,7 @@
 - **폴백 규칙**: Supabase에 신규 컬럼/테이블이 아직 적용되지 않아 `isDbSetupError(error)`가 발생해도 앱이 깨지지 않도록 설계됨 (`servers` 메타 → `coordinations.__server_meta__` + `localStorage`, `notifications` → `notices`/`songs` 파생 + `localStorage`, `feedback` → `traffic_logs` 미러링 + `localStorage`).
 
 ### 주요 Storage 키
-- 전역: `band_servers`, `band_server_profiles`, `band_joined_servers`, `band_read_notif_ids`, `band_notif_baseline`, `band_local_notifications`, `band_browser_notif_enabled`, `band_traffic_logs`, `band_user_feedback`
+- 전역: `band_global_users`, `band_global_current_user`, `band_global_memberships`, `band_servers`, `band_server_profiles`, `band_joined_servers`, `band_read_notif_ids`, `band_notif_baseline`, `band_local_notifications`, `band_browser_notif_enabled`, `band_traffic_logs`, `band_user_feedback`
 - 세션(`sessionStorage`): `band_unlocked_servers`
 - 서버별(`band_s_<serverId>_*`): `guest_users`, `current_user`, `reservations`, `songs`, `liked_songs`, `notices`, `coordinations`, `messages`, `chat_last_read`, `members_list`
 
